@@ -93,6 +93,39 @@ class Check(unittest.TestCase):
         self.assertTrue(any("WS5-9" in e for e in self.errors(d)))
 
 
+class Plan(unittest.TestCase):
+    def errors(self, data):
+        return ws.check(data, SVG)
+
+    def test_task_needs_a_phase_and_owner(self):
+        d = copy.deepcopy(DATA)
+        task(d, "WS2-1")["phase"] = "someday"
+        task(d, "WS2-1")["owner"] = ""
+        errors = self.errors(d)
+        self.assertTrue(any("WS2-1 phase must be" in e for e in errors))
+        self.assertTrue(any("WS2-1 needs an 'owner'" in e for e in errors))
+
+    def test_no_task_waits_on_a_later_phase(self):
+        d = copy.deepcopy(DATA)
+        task(d, "WS5-2")["depends"].append("WS8-1")
+        self.assertTrue(any("later phase" in e for e in self.errors(d)))
+
+    def test_planning_doc_gates_exist(self):
+        self.assertEqual([p["key"] for p in DATA["phases"]], ["setup", "core", "vision", "polish", "ship"])
+        self.assertEqual(task(DATA, "WS8-5")["phase"], "core")
+
+    def test_issue_body_shows_phase_and_owner(self):
+        t = task(DATA, "WS5-1")
+        body = ws.issue_body(stream(DATA, "WS5"), t, {}, phase=ws.phase_of(DATA, t))
+        self.assertIn("**Phase:** Vision (hours 12 to 24)", body)
+        self.assertIn("**Owner (planning doc):** Barha", body)
+
+    def test_stale_single_valued_labels_are_replaced(self):
+        old = ["size:S", "phase:core", "stream:blocks", "agent-ready:KitheK", "area:code", "human"]
+        new = ["stream:blocks", "area:code", "size:M", "phase:vision"]
+        self.assertEqual(ws.stale_labels(old, new), ["size:S", "phase:core"])
+
+
 class Layout(unittest.TestCase):
     def test_current_tree_fits_the_structure(self):
         self.assertEqual(ws.check_layout(DATA), [])

@@ -27,15 +27,18 @@ block lights up while it runs, and the panel shows the commands sent.
 Each folder under `src/` belongs to one workstream from the architecture diagram, so pull requests
 for different parts don't collide. CI checks that every file sits in a folder some workstream owns.
 
-| Folder | Workstream | Diagram |
-| --- | --- | --- |
-| `src/app/`, `src/main.tsx`, `src/index.css` | WS0 Contracts and scaffold | Smartboard web app (the shell) |
-| `src/frames/` | WS1 Phone capture | end of T3 and R2 |
-| `src/vision/` | WS2 Vision module | Image model, classifier, saved examples (T4, R3) |
-| `src/teach/` | WS3 Teach panel | Teach panel (T2, T5) |
-| `src/blocks/` | WS4 Block editor | Block editor (R1) |
-| `src/runtime/`, `src/robot/`, `src/run/` | WS5 Runtime and run controls | Program runtime, Run controls (R4) |
-| `capture/` | WS1 Phone capture | the phone's page (start of T3 and R2) |
+| Folder                                    | Workstream                                | Diagram                                          |
+| ----------------------------------------- | ----------------------------------------- | ------------------------------------------------ |
+| `src/main.tsx`                            | WS0 Contracts and scaffold                | entry point                                      |
+| `src/app/`, `src/setup/`, `src/index.css` | WS9 App shell and UI                      | layout, top bar, setup screen                    |
+| `src/sim/`                                | WS10 Simulator                            | top-down Roomba on a grid                        |
+| `src/levels/`                             | WS11 Challenge cards and levels (stretch) | not in the diagram                               |
+| `src/frames/`                             | WS1 Phone capture                         | end of T3 and R2                                 |
+| `src/vision/`                             | WS2 Vision module                         | Image model, classifier, saved examples (T4, R3) |
+| `src/teach/`                              | WS3 Teach panel                           | Teach panel (T2, T5)                             |
+| `src/blocks/`                             | WS4 Block editor                          | Block editor (R1)                                |
+| `src/runtime/`, `src/robot/`, `src/run/`  | WS5 Runtime and run controls              | Program runtime, Run controls (R4)               |
+| `capture/`                                | WS1 Phone capture                         | the phone's page (start of T3 and R2)            |
 
 Empty folders have a README saying which issues fill them.
 
@@ -47,11 +50,10 @@ Empty folders have a README saying which issues fill them.
 | `src/robot/fakeRobot.ts` | Pretend Roomba: turns `drive` into encoder counts and a pose. Use it until the real robot works. |
 | `src/robot/wsRobot.ts` | The real Roomba via the ESP32 WebSocket: contract messages, auto-reconnect, connection status (`connected` / `silent` / `reconnecting`). |
 | `src/robot/simWorld.ts` | Simulator arena for the fake robot: walls, boxes, collisions and front-bumper sensing. |
-| `src/app/SimView.tsx` | Top-down canvas of the simulated Roomba, its trail and bumpers (free play in the simulator). |
-| `src/app/TrackView.tsx` | Map of a level's path and where the robot is, from odometry (levels, and the real robot). |
-| `src/app/levels/` | The levels, and the path tracker that judges them. |
 | `src/robot/odometry.ts` | Works out the robot's position from its wheel encoders; same for both robots. |
 | `src/robot/encoders.ts` | Roomba encoder maths (mm per count, turn counts, 16-bit wraparound). |
+| `src/sim/SimulatorView.tsx` | Top-down view of the simulated Roomba, its trail and bumpers. |
+| `src/levels/` | The levels, the path tracker that judges them, and `TrackView` (map of a level's path from odometry). |
 | `src/blocks/blocks.ts` | Block definitions and the code each one generates. |
 | `src/blocks/toolbox.ts` | The block menu and the starter program. |
 | `src/runtime/runtime.ts` | Runs generated code in JS-Interpreter: encoder-based moves, 200 ms drive heartbeat, highlighting, STOP, "robot not answering" timeout. |

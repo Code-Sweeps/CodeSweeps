@@ -101,6 +101,7 @@ def check(data: dict, svg: Path) -> list[str]:
             elif dep == tid:
                 errors.append(f"{tid} depends on itself")
     errors += _cycles(task_ids)
+    errors += _phases(data, task_ids)
 
     # The diagram decides the split.
     try:
@@ -170,6 +171,30 @@ def check_layout(data: dict, root: Path = ROOT) -> list[str]:
     return errors
 
 
+def _phases(data: dict, task_ids: dict) -> list[str]:
+    """Every task sits in one phase of the plan's timeline, and never waits on a later phase."""
+    order = {p["key"]: i for i, p in enumerate(data.get("phases", []))}
+    if not order:
+        return ["workstreams.json needs 'phases', the timeline tasks are scheduled in"]
+    errors = []
+    for tid, t in task_ids.items():
+        if t.get("phase") not in order:
+            errors.append(f"{tid} phase must be one of {list(order)}")
+        if not t.get("owner"):
+            errors.append(f"{tid} needs an 'owner': the role that does it in the planning doc")
+    for tid, t in task_ids.items():
+        for dep in t.get("depends", []):
+            mine, theirs = order.get(t.get("phase")), order.get(task_ids.get(dep, {}).get("phase"))
+            if mine is not None and theirs is not None and theirs > mine:
+                errors.append(f"{tid} is in phase {t['phase']} but depends on {dep} from the later phase "
+                              f"{task_ids[dep]['phase']}")
+    return errors
+
+
+def phase_of(data: dict, t: dict) -> dict:
+    return next((p for p in data.get("phases", []) if p["key"] == t.get("phase")), {})
+
+
 def _cycles(task_ids: dict) -> list[str]:
     state: dict[str, int] = {}
     errors: list[str] = []
@@ -212,6 +237,13 @@ def render_md(data: dict) -> str:
         paths = ", ".join(f"`{p}`" for p in s["paths"])
         out.append(f"| **{s['id']} {s['title']}** (`stream:{s['key']}`) | {comps} | {steps} | {len(s['tasks'])} | {paths} |")
 
+    out += ["", "## Timeline", "", f"From the planning doc: {data.get('source', '')}. If a gate slips, cut scope "
+            "rather than push the next phase.", "",
+            "| Phase | Hours | Gate | Tasks |", "| --- | --- | --- | --- |"]
+    for ph in data.get("phases", []):
+        ids = ", ".join(t["id"] for _, t in tasks(data) if t.get("phase") == ph["key"]) or "—"
+        out.append(f"| {ph['name']} | {ph['hours']} | {ph['gate']} | {ids} |")
+
     out += ["", "## Which workstreams wait on which", "",
             "An arrow means a task in the second workstream needs a task in the first to be done.", "",
             "```mermaid", "flowchart LR"]
@@ -227,13 +259,15 @@ def render_md(data: dict) -> str:
         out += [f"## {s['id']} {s['title']}", "", s["goal"], ""]
         out += [f"- **Owns:** {', '.join(s['diagram']['components']) or '—'}"
                 + (f"; steps {', '.join(s['diagram']['steps'])}" if s["diagram"]["steps"] else ""),
-                f"- **Works in:** {', '.join(f'`{p}`' for p in s['paths'])}", "",
-                "| Task | Runs on | Size | Who | Needs |", "| --- | --- | --- | --- | --- |"]
+                f"- **Works in:** {', '.join(f'`{p}`' for p in s['paths'])}", ""]
+        if not s["tasks"]:
+            continue
+        out += ["| Task | Phase | Owner (planning doc) | Size | Who | Needs |", "| --- | --- | --- | --- | --- | --- |"]
         for t in s["tasks"]:
             who = "person" if t.get("human") else "anyone or the agent"
             needs = ", ".join(t["depends"]) or "—"
-            runs = t["runs_on"].split(".")[0]
-            out.append(f"| **{t['id']}** {t['title']} | {runs} | {t['size']} | {who} | {needs} |")
+            out.append(f"| **{t['id']}** {t['title']} | {phase_of(data, t).get('name', '—')} | {t.get('owner', '—')} "
+                       f"| {t['size']} | {who} | {needs} |")
         out.append("")
     return "\n".join(out)
 
@@ -256,7 +290,8 @@ def issue_title(t: dict) -> str:
     return f"[{t['id']}] {t['title']}"
 
 
-def issue_body(s: dict, t: dict, numbers: dict[str, int], after: list[str] | None = None) -> str:
+def issue_body(s: dict, t: dict, numbers: dict[str, int], after: list[str] | None = None,
+               phase: dict | None = None) -> str:
     def ref(tid: str) -> str:
         return f"#{numbers[tid]} ({tid})" if tid in numbers else tid
 
@@ -265,7 +300,10 @@ def issue_body(s: dict, t: dict, numbers: dict[str, int], after: list[str] | Non
     comps = ", ".join(s["diagram"]["components"]) or "—"
     steps = ", ".join(s["diagram"]["steps"])
     bullets = lambda items: [f"- {i}" for i in items] or ["- none"]
+    when = ([f"**Phase:** {phase['name']} ({phase['hours']}) · **Gate:** {phase['gate']}",
+             f"**Owner (planning doc):** {t.get('owner', '—')}"] if phase else [])
     lines = [
+        *when,
         f"**Workstream:** {s['id']} {s['title']} · `stream:{s['key']}`",
         f"**Diagram:** {comps}" + (f" · steps {steps}" if steps else ""),
         f"**Works in:** {', '.join(f'`{p}`' for p in task_paths(s, t))}",
@@ -295,6 +333,7 @@ def issue_body(s: dict, t: dict, numbers: dict[str, int], after: list[str] | Non
         "<details>", "<summary>Agent context</summary>", "",
         f"Generated from `workstreams.json` ({t['id']}). Edit it there, not here: syncing rewrites this body.",
         "",
+        "The contracts, block list and timeline come from the team's planning doc, summarised in this issue. "
         "The spec is `OVERVIEW.md` and `architecture.svg`; message shapes are in OVERVIEW.md's "
         "Interfaces section and `shared/schemas/` (WS0-1). Stay inside \"Works in\". Follow the guide's "
         "steps and decisions; if one turns out wrong, say why in the PR. If the spec looks wrong, "
@@ -311,6 +350,18 @@ def keep_ticks(new: str, old: str) -> str:
     lines = ["- [x] " + line[6:] if line.startswith("- [ ] ") and line[6:] in ticked else line
              for line in new.splitlines()]
     return "\n".join(lines) + ("\n" if new.endswith("\n") else "")
+
+
+def task_labels(s: dict, t: dict) -> list[str]:
+    labels = [f"stream:{s['key']}", f"area:{t['area']}", f"size:{t['size']}"]
+    if t.get("phase"):
+        labels.append(f"phase:{t['phase']}")
+    return labels + (["human"] if t.get("human") else [])
+
+
+def stale_labels(old: list[str], new: list[str]) -> list[str]:
+    """Outdated labels of the kinds an issue can only have one of."""
+    return [x for x in old if x.startswith(("stream:", "size:", "phase:")) and x not in new]
 
 
 def gh(*args: str, input: str | None = None) -> str:
@@ -330,6 +381,7 @@ def sync(data: dict, repo: str, apply: bool) -> int:
     for name, color, desc in [("human", "5319e7", "Needs a person: hardware or a decision; the agent skips it"),
                               ("area:code", "0e8a16", "Application or firmware code"),
                               ("area:hardware", "fbca04", "Wiring, power, mounting, devices"),
+                              *[(f"phase:{p['key']}", "bfd4f2", f"{p['name']}, {p['hours']}") for p in data.get("phases", [])],
                               ("size:S", "c5def5", "Small"), ("size:M", "c5def5", "Medium"), ("size:L", "c5def5", "Large")]:
         do(f"label {name}", "label", "create", name, "--force", "-R", repo, "--color", color, "--description", desc)
 
@@ -343,35 +395,40 @@ def sync(data: dict, repo: str, apply: bool) -> int:
             if out:
                 milestones[title] = json.loads(out)["number"]
 
-    existing, old_bodies = {}, {}
+    existing, old_bodies, old_labels = {}, {}, {}
     for i in json.loads(gh("issue", "list", "-R", repo, "--state", "all", "--limit", "500",
-                           "--json", "number,title,body")):
+                           "--json", "number,title,body,labels")):
         m = re.match(r"^\[(WS[0-9]+-[0-9]+)\]", i["title"])
         if m:
             existing[m.group(1)] = i["number"]
             old_bodies[m.group(1)] = i.get("body") or ""
+            old_labels[m.group(1)] = [lb["name"] for lb in i.get("labels") or []]
 
     # Pass 1: create missing issues so dependencies can link to them.
     numbers = dict(existing)
     for s, t in tasks(data):
         if t["id"] in numbers:
             continue
-        labels = [f"stream:{s['key']}", f"area:{t['area']}", f"size:{t['size']}"] + (["human"] if t.get("human") else [])
+        labels = task_labels(s, t)
         url = do(f"create {issue_title(t)}", "issue", "create", "-R", repo, "--title", issue_title(t),
                  "--body", "(syncing)", "--label", ",".join(labels), "--milestone", f"{s['id']} {s['title']}")
         if url:
             numbers[t["id"]] = int(url.strip().rsplit("/", 1)[1])
 
-    # Pass 2: write every body with dependency links; add labels, never remove any.
+    # Pass 2: write every body with dependency links. Labels are only added, except an outdated
+    # stream, size or phase label, which the new one replaces. Owner and queue labels stay.
     after = unblocks(data)
     for s, t in tasks(data):
         n = numbers.get(t["id"])
         if n is None:
             continue
-        labels = [f"stream:{s['key']}", f"area:{t['area']}", f"size:{t['size']}"] + (["human"] if t.get("human") else [])
+        labels = task_labels(s, t)
+        stale = stale_labels(old_labels.get(t["id"], []), labels)
+        body = issue_body(s, t, numbers, after.get(t["id"]), phase_of(data, t))
         do(f"update #{n} {issue_title(t)}", "issue", "edit", str(n), "-R", repo, "--title", issue_title(t),
            "--body-file", "-", "--add-label", ",".join(labels), "--milestone", f"{s['id']} {s['title']}",
-           input=keep_ticks(issue_body(s, t, numbers, after.get(t["id"])), old_bodies.get(t["id"], "")))
+           *(["--remove-label", ",".join(stale)] if stale else []),
+           input=keep_ticks(body, old_bodies.get(t["id"], "")))
     return 0
 
 
