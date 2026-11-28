@@ -1,6 +1,6 @@
 {
   "_about": "The work breakdown, derived from architecture.svg and OVERVIEW.md. Each workstream owns parts of the diagram and the steps between them; each task becomes a GitHub issue titled [ID] via tools/workstreams.py sync, with its implementation guide. Edit tasks here, not in the issues.",
-  "topology": "Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node) --WS on loopback--> Smartboard tab [Teach panel, Block editor, Run controls, Vision module, Program runtime, all in memory in one tab] --WS over local Wi-Fi--> ESP32 --UART 115200 8N1 via mini-DIN--> Roomba 650. Sensor data flows back ESP32 -> tab on the same WebSocket.",
+  "topology": "Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node) --WS on loopback--> Smartboard tab [Teach panel, Block editor, Run controls, Vision module, Program runtime, all in memory in one tab] --WS over local Wi-Fi--> ESP32-S3 --UART 115200 8N1 (Serial1, TX GPIO 17, RX GPIO 18) via mini-DIN--> Roomba 650. Sensor data flows back ESP32 -> tab on the same WebSocket.",
   "streams": [
     {
       "id": "WS0",
@@ -110,8 +110,8 @@
         },
         {
           "id": "WS0-2",
-          "title": "Project scaffold: relay and firmware (web app done)",
-          "summary": "The web app is already scaffolded (PR #28: React 19, Vite, Blockly, JS-Interpreter, vitest, oxlint), and the workstream folders exist with a README each. What's left is the relay and firmware projects, each with a test command, so WS1 and WS6 have somewhere to put code.",
+          "title": "Project scaffold: relay, and native tests for the firmware",
+          "summary": "The web app (PR #28) and the firmware's PlatformIO project (PR #30, `esp32s3` environment) exist. What's left: the relay project, and a `native` test environment for the firmware, so WS1 and WS6 have somewhere to put tested code.",
           "runs_on": "relay/: Node 22 on the laptop. firmware/: the ESP32, plus a native build that runs the tests on a computer.",
           "inputs": [
             "OVERVIEW.md, Software components: which component runs where",
@@ -119,15 +119,15 @@
           ],
           "outputs": [
             "relay/ for WS1-2",
-            "firmware/ for WS6"
+            "A `native` environment in firmware/platformio.ini for WS6's tests"
           ],
           "steps": [
-            "web/: nothing to scaffold. Already in place from PR #28; `npm test`, `npm run lint` and `npm run build` pass. Don't restructure it; each folder under `web/src/` already belongs to one workstream.",
+            "web/: nothing to scaffold. Already in place from PR #28; `npm test`, `npm run lint` and `npm run build` pass.",
             "relay/: `npm init`, ES modules (`\"type\": \"module\"`), Node 22 (`\"engines\"`), dependency `ws`, and `node --test` as the `test` script. Add an empty `src/server.mjs` and a `start` script.",
-            "firmware/: a PlatformIO project with two environments: `esp32dev` (framework arduino) and `native` (host, with the Unity test framework). Keep `src/` for Arduino code and `lib/` for pure C++ that builds in both.",
-            "Add `firmware/include/secrets.example.h` with `WIFI_SSID` and `WIFI_PASSWORD` placeholders, and gitignore `secrets.h`.",
-            "Add one passing placeholder test in each, so CI (WS0-5) has something to run.",
-            "Keep the existing READMEs in relay/ and firmware/ up to date with the commands."
+            "firmware/: Already in place from PR #30: `platformio.ini` with `[env:esp32s3]` (ESP32-S3 DevKitC, Arduino, built-in USB-JTAG), and the `Roomba` class in `src/`. Keep that environment as it is.",
+            "Add `[env:native]` (`platform = native`, `test_framework = unity`) and a `lib/` folder for plain C++ that builds in both environments. Add `test_build_src = no` to the native environment so it doesn't try to compile the Arduino code in `src/`.",
+            "Add `firmware/include/secrets.example.h` with `WIFI_SSID` and `WIFI_PASSWORD` placeholders, and add `include/secrets.h` to `firmware/.gitignore`.",
+            "Add one passing placeholder test in relay/ and in firmware/test/, so CI (WS0-5) has something to run."
           ],
           "decisions": [
             {
@@ -139,32 +139,32 @@
               "why": "Five workstreams share one browser tab. With one folder each, pull requests don't touch each other's files, which is what makes parallel delegation work. CI checks every file sits in an owned folder."
             },
             {
-              "choice": "PlatformIO with a `native` environment **[suggested]**",
-              "why": "Firmware logic (Open Interface bytes, the packet parser, the watchdog) can then be unit-tested on any computer and in CI, without an ESP32 or a Roomba."
-            },
-            {
               "choice": "Pure C++ in firmware/lib/, Arduino glue in firmware/src/",
               "why": "Code that includes `Arduino.h` can't build in the native environment, so keeping the logic free of it is what makes it testable."
+            },
+            {
+              "choice": "Add a `native` environment next to `esp32s3`",
+              "why": "The bring-up firmware can only be tested on the robot today. Firmware logic (Open Interface bytes, the packet parser, the watchdog) moved into `lib/` can be unit-tested on any computer and in CI, without an ESP32-S3 or a Roomba."
             }
           ],
           "files": [
             "relay/package.json",
             "relay/src/server.mjs",
             "relay/test/placeholder.test.mjs",
-            "firmware/platformio.ini",
+            "firmware/platformio.ini ([env:native] only)",
             "firmware/include/secrets.example.h",
             "firmware/.gitignore",
             "firmware/test/test_placeholder/test_main.cpp"
           ],
           "done_when": [
             "relay/ is a Node 22 project where `npm test` runs and passes",
-            "firmware/ is a PlatformIO project with `esp32dev` and `native` environments, and `pio test -e native` runs and passes",
+            "firmware/platformio.ini has a `native` environment, and `pio test -e native` runs and passes; `pio run -e esp32s3` still builds",
             "`secrets.h` is gitignored and `secrets.example.h` documents the settings",
             "The web app is unchanged and still passes `npm test`, `npm run lint` and `npm run build`"
           ],
           "test_plan": [
             "`npm test` in relay/",
-            "`pio test -e native` and `pio run -e esp32dev` in firmware/",
+            "`pio test -e native` and `pio run -e esp32s3` in firmware/",
             "`npm test` and `npm run build` in web/"
           ],
           "pitfalls": [
@@ -318,7 +318,7 @@
           ],
           "steps": [
             "Copy the `web` job in .github/workflows/ci.yml for `relay` and `shared` (`npm ci`, `npm test`), with actions/setup-node pinned by SHA.",
-            "Add a `firmware` job: install PlatformIO with pip, cache `~/.platformio`, and run `pio test -e native` and `pio run -e esp32dev`.",
+            "Add a `firmware` job: install PlatformIO with pip, cache `~/.platformio`, and run `pio test -e native` and `pio run -e esp32s3`.",
             "Add each new job to the `needs:` list of the `ci` gate job, so it counts towards the required check.",
             "Run each job only when its folder changed, using the existing `changes` job, so a docs-only PR stays fast."
           ],
@@ -328,7 +328,7 @@
               "why": "It edits .github/, which holds the secrets and decides what the agents may do. AGENTS.md and CODEOWNERS keep it with the repo owner."
             },
             {
-              "choice": "Building the esp32dev environment too, not just the native tests",
+              "choice": "Building the esp32s3 environment too, not just the native tests",
               "why": "The native tests can't catch code that only fails to compile against the Arduino core."
             }
           ],
@@ -336,7 +336,7 @@
             ".github/workflows/ci.yml"
           ],
           "done_when": [
-            "CI runs the relay, shared and firmware tests and the esp32dev build on every PR that touches them",
+            "CI runs the relay, shared and firmware tests and the esp32s3 build on every PR that touches them",
             "All of them are part of the required `ci` check"
           ],
           "test_plan": [
@@ -1305,14 +1305,15 @@
         ]
       },
       "paths": [
-        "firmware/"
+        "firmware/",
+        "firmware-idf/"
       ],
       "tasks": [
         {
           "id": "WS6-1",
           "title": "Wi-Fi and WebSocket server",
-          "summary": "The ESP32 joins the classroom network and accepts commands from the smartboard tab over a WebSocket: the receiving end of R4.",
-          "runs_on": "The ESP32 (Arduino core on PlatformIO).",
+          "summary": "Replace the bring-up serial console with the real command source: the ESP32-S3 joins the classroom network and accepts commands from the smartboard tab over a WebSocket. This is the receiving end of R4.",
+          "runs_on": "The ESP32-S3 (Arduino core on PlatformIO, `esp32s3` environment).",
           "inputs": [
             "Command messages from the tab (WS5-2) on port 81"
           ],
@@ -1321,14 +1322,19 @@
             "A socket for sensor updates back to the tab (WS6-3)"
           ],
           "steps": [
-            "Add the libraries `links2004/WebSockets` and `bblanchon/ArduinoJson` (v7) to `platformio.ini`.",
-            "Connect to Wi-Fi using `WIFI_SSID` and `WIFI_PASSWORD` from `include/secrets.h`, retrying every 5 seconds, and print the IP over USB serial.",
+            "Already in place from PR #30: `src/main.cpp` reads commands from the USB serial console and calls the `Roomba` class. Keep the console for debugging; add the WebSocket as a second command source next to it.",
+            "Add the libraries `links2004/WebSockets` and `bblanchon/ArduinoJson` (v7) to `[env:esp32s3]` in `platformio.ini`.",
+            "Connect to Wi-Fi using `WIFI_SSID` and `WIFI_PASSWORD` from `include/secrets.h`, without blocking the loop (start the connection, then check `WiFi.status()` each loop), and print the IP on the console.",
             "Run a `WebSocketsServer` on port 81. Allow one client: when a new one connects, close the old one.",
-            "Put parsing in `lib/protocol/` (pure C++): `parseCommand(const char*, size_t) -> Command` returning Drive{l,r}, Stop, Sound{id} or Invalid. Reject unknown `cmd`, extra fields, non-integers and out-of-range values, matching `command.schema.json`.",
-            "Hand valid commands to the driver (WS6-2) and record the time for the watchdog (WS6-4). Ignore invalid ones, and count them for the serial log.",
-            "On client disconnect, stop the wheels immediately."
+            "Put parsing in `lib/protocol/` (plain C++, no `Arduino.h`): `parseCommand(const char*, size_t) -> Command` returning Drive{l,r}, Stop, Sound{id} or Invalid. Reject unknown `cmd`, extra fields, non-integers and out-of-range values, matching `command.schema.json`.",
+            "Map valid commands onto the existing `Roomba` methods (`driveDirect`, `stop`) and record the time for the watchdog (WS6-4). Ignore invalid ones and count them on the console.",
+            "On client disconnect, call `roomba.stop()` immediately."
           ],
           "decisions": [
+            {
+              "choice": "Keep the serial console alongside the WebSocket",
+              "why": "The console from PR #30 is how the team checks wiring (`beep`, `status`). Keeping it means hardware problems can still be told apart from network problems."
+            },
             {
               "choice": "Plain ws:// on port 81, no TLS",
               "why": "The tab connects from http://localhost, which may open ws:// (WS0-4). TLS on the ESP32 would need certificate handling on a microcontroller for no gain on a closed local network."
@@ -1338,16 +1344,16 @@
               "why": "Only the smartboard should drive the robot. Newest-wins means reloading the tab takes control back instead of being locked out by its own stale connection."
             },
             {
-              "choice": "Parse into a small Command struct in pure C++",
-              "why": "The parser can then be tested natively against the shared fixtures, and the rest of the firmware never touches JSON."
-            },
-            {
               "choice": "Stop on disconnect",
               "why": "Losing the connection is the commonest failure (Risk 6). Stopping straight away is faster than waiting 500 ms for the watchdog."
+            },
+            {
+              "choice": "Parse into a small Command struct in plain C++ under lib/",
+              "why": "The parser can then be tested in the native environment against the shared fixtures, and the Arduino code never handles raw JSON."
             }
           ],
           "files": [
-            "firmware/platformio.ini",
+            "firmware/platformio.ini (libraries)",
             "firmware/src/main.cpp",
             "firmware/src/net.cpp",
             "firmware/lib/protocol/protocol.h",
@@ -1358,7 +1364,8 @@
             "Joins the travel router's network; the SSID and password come from include/secrets.h, which is not committed",
             "Runs a WebSocket server on port 81 that accepts commands matching the command schema and ignores anything else",
             "Stops the wheels when the client disconnects",
-            "Native tests parse every command in shared/fixtures and agree with the schema on which are valid"
+            "Native tests parse every command in shared/fixtures and agree with the schema on which are valid",
+            "The serial console from PR #30 still works"
           ],
           "test_plan": [
             "`pio test -e native`: load each fixture file from shared/fixtures/command/ and check `parseCommand` accepts the valid ones and rejects the invalid ones"
@@ -1380,8 +1387,8 @@
         {
           "id": "WS6-2",
           "title": "Roomba Open Interface driver",
-          "summary": "Turn commands into the Roomba's serial bytes (step R5 out), per the Roomba 600 Open Interface spec linked in OVERVIEW.md, starting in Safe mode.",
-          "runs_on": "The ESP32, writing to UART2 wired to the Roomba's mini-DIN port (WS7-1).",
+          "summary": "The `Roomba` class (PR #30) already does Start, Safe, Drive Direct, beep and a status query. Make its byte encoding testable, add the songs the web app plays, and wake the Roomba with BRC (step R5 out).",
+          "runs_on": "The ESP32-S3, writing to `Serial1` (TX GPIO 17 to Roomba pin 3, RX GPIO 18 from pin 4 through the divider).",
           "inputs": [
             "Command structs from WS6-1"
           ],
@@ -1389,50 +1396,50 @@
             "Open Interface bytes to the Roomba at 115200 baud, 8N1"
           ],
           "steps": [
-            "Put the byte encoding in `lib/oi/` (pure C++) with functions that fill a buffer: `start() -> {128}`, `safe() -> {131}`, `driveDirect(l, r) -> {145, rh, rl, lh, ll}`, `song(n, notes)`, `play(n) -> {141, n}`.",
-            "`driveDirect` clamps both speeds to -500 to 500, writes the right wheel first, and encodes each as a signed 16-bit big-endian value (two's complement).",
-            "In `src/roomba.cpp`, open `Serial2` at 115200 baud on GPIO16 (RX) and GPIO17 (TX).",
-            "At boot: pulse the BRC pin low for 500 ms to wake the Roomba (GPIO from WS7-1), send Start, wait 20 ms, send Safe, wait 20 ms, then define songs with Song (140). Songs 0 to 3 must match `SONGS` in `web/src/blocks/blocks.ts` (happy, beep beep, victory, oh no); slot 4 is free.",
-            "Map commands: Drive goes to driveDirect, Stop to driveDirect(0, 0), and Sound{id} to play(id).",
-            "Never send Full mode (132)."
+            "Already in place from PR #30: `src/Roomba.h` and `src/Roomba.cpp` with `begin`, `startSafe` (128 then 131), `safe`, `driveDirect` (clamped, right wheel first), `stop`, `beep` and `readStatus` (packet 35 mode, bumps, wheel drops). Keep its interface.",
+            "Move the byte encoding into `lib/oi/` (plain C++): functions that fill a buffer for Start, Safe, Drive Direct, Song (140) and Play (141). Make `Roomba::send` paths call them, so behaviour is unchanged and the bytes are testable natively.",
+            "Add `defineSongs()` and `play(id)` to `Roomba`. Songs 0 to 3 must match `SONGS` in `web/src/blocks/blocks.ts` (happy, beep beep, victory, oh no); slot 4 stays free. Call `defineSongs()` after `startSafe()`.",
+            "Wire BRC (WS7-1) to a free GPIO, and pulse it low for 500 ms in `begin` to wake the Roomba, so nobody has to press CLEAN.",
+            "Keep the existing rule: after a cliff or wheel drop the Roomba is in Passive, and `safe()` is sent again only when a new move command arrives. Never send Full mode (132)."
           ],
           "decisions": [
+            {
+              "choice": "Build on the existing `Roomba` class",
+              "why": "It was brought up on the real robot in PR #30, so its pins, timings and Safe-mode handling are known to work. A rewrite would lose that."
+            },
             {
               "choice": "Safe mode, never Full",
               "why": "In Safe mode the Roomba keeps its own cliff, wheel-drop and charger protections and stops if lifted or at a stair edge. Full mode switches them off. OVERVIEW.md requires Safe."
             },
             {
+              "choice": "Re-enter Safe only on a new command, never on its own",
+              "why": "A Roomba that dropped to Passive was lifted or found a cliff. Driving again by itself could send it off the edge; waiting for the next command from a person is the safe choice, and it's what the bring-up code already does."
+            },
+            {
               "choice": "Right wheel first in Drive Direct",
-              "why": "That is the byte order the Open Interface spec defines for opcode 145. Getting it backwards makes the robot turn the wrong way, and only a byte-level test would catch it."
-            },
-            {
-              "choice": "UART2 on GPIO16 and 17",
-              "why": "UART0 is the USB serial used for flashing and logs. Sharing it would send log text to the Roomba as commands."
-            },
-            {
-              "choice": "Wait 20 ms after mode changes",
-              "why": "The spec asks for a short delay after a mode change before the next command, or it may be ignored."
-            },
-            {
-              "choice": "Wake with BRC",
-              "why": "In Passive mode the Roomba sleeps after 5 minutes of inactivity and then ignores serial. Pulsing BRC low wakes it, so the kit starts reliably."
+              "why": "That's the byte order the Open Interface spec defines for opcode 145. A native test of the exact bytes catches it if it ever flips."
             },
             {
               "choice": "Song numbers fixed by the web app's `SONGS` list",
-              "why": "The play-song block sends an id (0 to 3) that the firmware must have defined at boot. One list, in the web app, avoids a block that plays the wrong tune or nothing."
+              "why": "The play-song block sends an id (0 to 3) that must already be defined on the Roomba. One list, in the web app, avoids a block that plays the wrong tune or nothing."
+            },
+            {
+              "choice": "Wake with BRC",
+              "why": "In Passive mode the Roomba sleeps after 5 minutes and then ignores serial. The README's first step today is 'press CLEAN'; a BRC pulse does that from software."
             }
           ],
           "files": [
+            "firmware/src/Roomba.h",
+            "firmware/src/Roomba.cpp",
             "firmware/lib/oi/oi.h",
             "firmware/lib/oi/oi.cpp",
-            "firmware/src/roomba.cpp",
             "firmware/test/test_oi/test_main.cpp"
           ],
           "done_when": [
-            "Serial at 115200 baud, 8N1, on UART2",
+            "Serial at 115200 baud, 8N1, on Serial1 (GPIO 17 TX, GPIO 18 RX), as in PR #30",
             "Sends Start (128) then Safe (131) at boot, never Full mode",
             "drive becomes Drive Direct (145) with the right wheel first, speeds clamped to -500 to 500",
-            "sound uses Song (140) at boot and Play (141) per command, for songs 0 to 3 matching the web app's `SONGS`",
+            "Songs 0 to 3 matching the web app's `SONGS` are defined at boot with Song (140), and sound plays them with Play (141)",
             "Native tests check the exact bytes for each command"
           ],
           "test_plan": [
@@ -1458,7 +1465,7 @@
           "id": "WS6-3",
           "title": "Sensor stream",
           "summary": "Read bumps and wheel encoders from the Roomba's sensor stream and send them to the tab: the return half of step R5.",
-          "runs_on": "The ESP32.",
+          "runs_on": "The ESP32-S3, reading `Serial1`.",
           "inputs": [
             "Open Interface stream packets from the Roomba on UART2"
           ],
@@ -1466,6 +1473,7 @@
             "Sensor updates (`sensor.schema.json`) to the tab over the WebSocket, 10 to 20 times a second"
           ],
           "steps": [
+            "Already in place from PR #30: `Roomba::readStatus()` polls packet 35 and the bump/wheel-drop byte for the console's `status` command. Keep it for the console; the stream below is what feeds the tab.",
             "After entering Safe mode, send Stream (148) with 3 packets: `{148, 3, 7, 43, 44}`. The Roomba then sends a frame every 15 ms.",
             "Write a byte-by-byte parser in `lib/oi/stream.cpp` (pure C++): wait for header 19, read the length byte (8 for these packets), read that many bytes plus a checksum, and accept the frame only if all bytes from the header through the checksum sum to 0 modulo 256. On a bad checksum, search for the next 19.",
             "Decode packet 7: bit 0 is bump right and bit 1 is bump left. Packets 43 and 44 are left and right encoder counts, unsigned 16-bit big-endian.",
@@ -1519,7 +1527,7 @@
           "id": "WS6-4",
           "title": "Watchdog",
           "summary": "Risk 6: if no command arrives for 500 ms, stop the wheels. This catches a closed laptop lid, a dropped Wi-Fi link and a crashed tab, which all look like silence.",
-          "runs_on": "The ESP32 main loop.",
+          "runs_on": "The ESP32-S3 main loop.",
           "inputs": [
             "The time of the last valid command (WS6-1)"
           ],
@@ -1527,6 +1535,7 @@
             "A Drive Direct 0, 0 to the Roomba (WS6-2)"
           ],
           "steps": [
+            "Already in place from PR #30: console moves are timed (`stopAtMs`) and stop on their own. That protects console moves only; commands from the tab need the watchdog below.",
             "Put the logic in `lib/watchdog/` (pure C++): `Watchdog(timeoutMs)`, `feed(nowMs)`, and `check(nowMs) -> bool`. `check` returns true once, the first time the timeout passes since the last feed.",
             "Feed on every valid command. Call `check(millis())` every loop iteration, and send driveDirect(0, 0) when it returns true.",
             "Don't let anything in the loop block for more than 50 ms (no `delay()`, non-blocking Wi-Fi reconnect), so the check runs in time.",
@@ -1597,13 +1606,14 @@
             "The pin table in OVERVIEW.md's Roomba serial cheat sheet"
           ],
           "outputs": [
-            "The physical link WS6-2 and WS6-3 use: ESP32 GPIO17 to Roomba RXD (pin 3), Roomba TXD (pin 4) to ESP32 GPIO16 through a divider, and BRC (pin 5) to a GPIO"
+            "The physical link WS6 uses: ESP32-S3 GPIO 17 to Roomba RXD (pin 3), Roomba TXD (pin 4) to GPIO 18 through a divider, and BRC (pin 5) to a free GPIO"
           ],
           "steps": [
+            "Already in place from PR #30: the TX, RX-with-divider and GND wiring in `firmware/README.md`. What's left is BRC and the written record.",
             "Use a 7-pin mini-DIN cable or a cut-down PS/2-style lead. Identify pins with the Roomba spec's diagram: 3 RXD, 4 TXD, 5 BRC, 6 and 7 GND.",
-            "Roomba TXD (pin 4, 5 V) to ESP32 GPIO16 through a voltage divider: 1 kΩ in series, then 2 kΩ to ground at the ESP32 side. That gives 5 × 2/3 = 3.3 V.",
-            "ESP32 GPIO17 (3.3 V) straight to Roomba RXD (pin 3). Check with a test sketch that the Roomba accepts it; add a level shifter if it doesn't.",
-            "BRC (pin 5) to an ESP32 GPIO (GPIO4 suggested) through a 1 kΩ resistor; firmware drives it low to wake the Roomba.",
+            "Roomba TXD (pin 4, 5 V) to ESP32-S3 GPIO 18 through a voltage divider: 1 kΩ in series, then 2 kΩ to ground at the ESP32 side. That gives 5 × 2/3 = 3.3 V.",
+            "ESP32-S3 GPIO 17 (3.3 V) straight to Roomba RXD (pin 3). Check with a test sketch that the Roomba accepts it; add a level shifter if it doesn't.",
+            "BRC (pin 5) to a free ESP32-S3 GPIO through a 1 kΩ resistor; firmware drives it low to wake the Roomba.",
             "Join grounds: Roomba pin 6 or 7 to ESP32 GND.",
             "Measure the divider output with a meter while the Roomba streams (WS6-3), and record the reading, a wiring diagram and a photo in docs/hardware.md."
           ],

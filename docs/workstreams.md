@@ -8,7 +8,7 @@ Pick up a task by adding `agent-ready:<your username>` to its issue. Then build 
 
 ## The system, end to end
 
-Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node) --WS on loopback--> Smartboard tab [Teach panel, Block editor, Run controls, Vision module, Program runtime, all in memory in one tab] --WS over local Wi-Fi--> ESP32 --UART 115200 8N1 via mini-DIN--> Roomba 650. Sensor data flows back ESP32 -> tab on the same WebSocket.
+Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node) --WS on loopback--> Smartboard tab [Teach panel, Block editor, Run controls, Vision module, Program runtime, all in memory in one tab] --WS over local Wi-Fi--> ESP32-S3 --UART 115200 8N1 (Serial1, TX GPIO 17, RX GPIO 18) via mini-DIN--> Roomba 650. Sensor data flows back ESP32 -> tab on the same WebSocket.
 
 ## Overview
 
@@ -20,7 +20,7 @@ Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node)
 | **WS3 Teach panel** (`stream:teach`) | Teach panel | T2, T5 | 2 | `web/src/teach/` |
 | **WS4 Block editor** (`stream:blocks`) | Block editor | R1 | 2 | `web/src/blocks/` |
 | **WS5 Program runtime and run controls** (`stream:runtime`) | Program runtime, Run controls | R4 | 3 | `web/src/runtime/`, `web/src/robot/`, `web/src/run/` |
-| **WS6 ESP32 firmware** (`stream:firmware`) | ESP32 | R5 | 4 | `firmware/` |
+| **WS6 ESP32 firmware** (`stream:firmware`) | ESP32 | R5 | 4 | `firmware/`, `firmware-idf/` |
 | **WS7 Robot hardware** (`stream:hardware`) | Roomba 650 | — | 3 | `docs/hardware.md` |
 | **WS8 Integration and classroom demo** (`stream:integration`) | Student | — | 2 | `docs/` |
 
@@ -69,7 +69,7 @@ Agree the four message shapes and set up the projects, so every other stream can
 | Task | Runs on | Size | Who | Needs |
 | --- | --- | --- | --- | --- |
 | **WS0-1** Message schemas for the four interfaces | Nowhere at run time: these files are the contract | S | anyone or the agent | — |
-| **WS0-2** Project scaffold: relay and firmware (web app done) | relay/: Node 22 on the laptop | S | anyone or the agent | — |
+| **WS0-2** Project scaffold: relay, and native tests for the firmware | relay/: Node 22 on the laptop | S | anyone or the agent | — |
 | **WS0-3** Stubs for each seam | Laptop (Node scripts) and the smartboard tab (fake vision) | M | anyone or the agent | WS0-1, WS0-2 |
 | **WS0-4** Network and serving setup | The travel router, the laptop, the phone and the ESP32 | M | person | — |
 | **WS0-5** CI jobs for the relay, shared schemas and firmware | GitHub Actions | S | person | WS0-2 |
@@ -142,14 +142,14 @@ Run the student's program safely, react to what the robot sees, and drive the Ro
 Bridge Wi-Fi to the Roomba's serial port, and stop the robot if the laptop goes quiet.
 
 - **Owns:** ESP32; steps R5
-- **Works in:** `firmware/`
+- **Works in:** `firmware/`, `firmware-idf/`
 
 | Task | Runs on | Size | Who | Needs |
 | --- | --- | --- | --- | --- |
-| **WS6-1** Wi-Fi and WebSocket server | The ESP32 (Arduino core on PlatformIO) | M | anyone or the agent | WS0-1, WS0-2 |
-| **WS6-2** Roomba Open Interface driver | The ESP32, writing to UART2 wired to the Roomba's mini-DIN port (WS7-1) | M | anyone or the agent | WS6-1 |
-| **WS6-3** Sensor stream | The ESP32 | M | anyone or the agent | WS6-2 |
-| **WS6-4** Watchdog | The ESP32 main loop | S | anyone or the agent | WS6-2 |
+| **WS6-1** Wi-Fi and WebSocket server | The ESP32-S3 (Arduino core on PlatformIO, `esp32s3` environment) | M | anyone or the agent | WS0-1, WS0-2 |
+| **WS6-2** Roomba Open Interface driver | The ESP32-S3, writing to `Serial1` (TX GPIO 17 to Roomba pin 3, RX GPIO 18 from pin 4 through the divider) | M | anyone or the agent | WS6-1 |
+| **WS6-3** Sensor stream | The ESP32-S3, reading `Serial1` | M | anyone or the agent | WS6-2 |
+| **WS6-4** Watchdog | The ESP32-S3 main loop | S | anyone or the agent | WS6-2 |
 
 ## WS7 Robot hardware
 

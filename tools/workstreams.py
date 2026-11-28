@@ -128,7 +128,7 @@ def check(data: dict, svg: Path) -> list[str]:
 
 # ---------- project structure: every code file belongs to one workstream ----------
 
-CODE_ROOTS = ("web", "relay", "firmware", "shared")
+CODE_ROOTS = ("web", "relay", "firmware", "firmware-idf", "shared")
 SKIP_DIRS = {"node_modules", "dist", ".tmp", ".pio", "__pycache__", ".vite"}
 
 
