@@ -90,6 +90,31 @@
     "description": "Touches a privacy claim; the diagram and the Privacy section must agree"
   },
   {
+    "name": "phase:setup",
+    "color": "bfd4f2",
+    "description": "Setup, hours 0 to 4"
+  },
+  {
+    "name": "phase:core",
+    "color": "bfd4f2",
+    "description": "Core, hours 4 to 12"
+  },
+  {
+    "name": "phase:vision",
+    "color": "bfd4f2",
+    "description": "Vision, hours 12 to 24"
+  },
+  {
+    "name": "phase:polish",
+    "color": "bfd4f2",
+    "description": "Polish, hours 24 to 36"
+  },
+  {
+    "name": "phase:ship",
+    "color": "bfd4f2",
+    "description": "Ship, hours 36 to 48"
+  },
+  {
     "name": "review:pass",
     "color": "0e8a16",
     "description": "Agent reviewer approved"

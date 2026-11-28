@@ -1,5 +1,5 @@
 {
-  "_about": "The work breakdown, derived from architecture.svg and OVERVIEW.md. Each workstream owns parts of the diagram and the steps between them; each task becomes a GitHub issue titled [ID] via tools/workstreams.py sync, with its implementation guide. Edit tasks here, not in the issues.",
+  "_about": "The work breakdown, derived from the Hackathon Planning Doc, architecture.svg and OVERVIEW.md. Each workstream owns parts of the diagram and the steps between them; each task becomes a GitHub issue titled [ID] via tools/workstreams.py sync, with its implementation guide. Edit tasks here, not in the issues.",
   "topology": "Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node) --WS on loopback--> Smartboard tab [Teach panel, Block editor, Run controls, Vision module, Program runtime, all in memory in one tab] --WS over local Wi-Fi--> ESP32-S3 --UART 115200 8N1 (Serial1, TX GPIO 17, RX GPIO 18) via mini-DIN--> Roomba 650. Sensor data flows back ESP32 -> tab on the same WebSocket.",
   "streams": [
     {
@@ -8,9 +8,7 @@
       "title": "Contracts and scaffold",
       "goal": "Agree the four message shapes and set up the projects, so every other stream can be built and tested against a stub in parallel.",
       "diagram": {
-        "components": [
-          "Smartboard web app"
-        ],
+        "components": [],
         "steps": []
       },
       "paths": [
@@ -24,8 +22,6 @@
         "web/README.md",
         "web/public/",
         "web/src/main.tsx",
-        "web/src/index.css",
-        "web/src/app/",
         "shared/",
         "relay/package.json",
         "firmware/platformio.ini",
@@ -46,7 +42,7 @@
           ],
           "steps": [
             "Create `shared/schemas/` with four JSON Schema (draft 2020-12) files: `frame.schema.json`, `vision-result.schema.json`, `command.schema.json`, `sensor.schema.json`. Set `additionalProperties: false` on every object.",
-            "`command.schema.json`: a `oneOf` of three objects keyed by `cmd` with `const` values. `drive` has integer `left` and `right` from -500 to 500. `stop` has no other fields. `sound` has integer `id` from 0 to 4.",
+            "`command.schema.json`: a `oneOf` of three objects keyed by `cmd` with `const` values. `drive` has integer `left` and `right` from -500 to 500. `stop` has no other fields. `sound` has integer `id` from 0 to 3.",
             "`sensor.schema.json`: booleans `bumpLeft`, `bumpRight`; integers `encLeft`, `encRight` from 0 to 65535.",
             "`vision-result.schema.json`: `variable` is a string matching `^[A-Za-z_][A-Za-z0-9_]*$` or null; `confidence` is a number from 0 to 1.",
             "`frame.schema.json` (phone to laptop): `type` const `frame`, integer `seq`, integer `t` (ms since the capture page loaded), `w` and `h` const 224, and `jpeg`, a base64 string.",
@@ -60,8 +56,8 @@
               "why": "The firmware is C++ and the relay is Node, so a TypeScript type can't be the contract for all three. JSON Schema is language-neutral, and the same fixture files can be checked in the browser, Node and the firmware's native tests."
             },
             {
-              "choice": "`sound.id` limited to 0 to 4",
-              "why": "The Roomba 600 Open Interface stores five songs (numbers 0 to 4) of up to 16 notes. A larger id would be accepted by the web app and then silently fail on the robot."
+              "choice": "`sound.id` limited to 0 to 3",
+              "why": "The planning doc has the firmware load 3 to 4 songs at start-up, and the web app's `SONGS` list defines four (0 to 3). A larger id would be accepted by the app and then play nothing on the robot."
             },
             {
               "choice": "Encoder counts 0 to 65535",
@@ -88,7 +84,7 @@
           ],
           "done_when": [
             "shared/schemas/ has a schema each for: phone frame envelope, vision result, runtime-to-ESP32 command, ESP32-to-runtime sensor update",
-            "The command schema allows `drive` (left and right wheel speeds, integers from -500 to 500), `stop` and `sound` (id 0 to 4), and nothing else",
+            "The command schema allows `drive` (left and right wheel speeds, integers from -500 to 500), `stop` and `sound` (id 0 to 3), and nothing else",
             "The vision result allows `variable` to be a string or null and `confidence` from 0 to 1",
             "shared/fixtures/ has valid and invalid examples for each schema, and `npm test` in shared/ checks that each validates as expected",
             "The schemas accept the JSON examples in OVERVIEW.md exactly as written"
@@ -99,14 +95,17 @@
           ],
           "pitfalls": [
             "Don't add fields the OVERVIEW.md examples don't have (for example a timestamp on commands). That changes the spec, so it needs its own PR to OVERVIEW.md first.",
-            "JSON has no integer type: use `\"type\": \"integer\"` in the schema so 150.5 is rejected."
+            "JSON has no integer type: use `\"type\": \"integer\"` in the schema so 150.5 is rejected.",
+            "The planning doc owns these contracts: write any change there first and tell the other side, then change the schema."
           ],
           "out_of_scope": [
             "Code that sends or receives these messages (WS1, WS5, WS6)"
           ],
           "depends": [],
           "size": "S",
-          "area": "code"
+          "area": "code",
+          "phase": "setup",
+          "owner": "Everyone"
         },
         {
           "id": "WS0-2",
@@ -177,7 +176,9 @@
           ],
           "depends": [],
           "size": "S",
-          "area": "infra"
+          "area": "infra",
+          "phase": "setup",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS0-3",
@@ -245,7 +246,9 @@
             "WS0-2"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "setup",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS0-4",
@@ -264,7 +267,8 @@
             "On the laptop, allow inbound TCP 8443 (the phone's HTTPS page and WSS) in the firewall, on this network only.",
             "Serve a test page over HTTPS on 8443 with a self-signed certificate (`npx http-server -S` is enough for this test). Open it on the phone, accept the certificate, and confirm the camera permission prompt appears.",
             "Open `http://localhost` on the laptop, and from that page connect a WebSocket to `ws://<esp32-ip>:81` (an ESP32 running any WebSocket echo sketch). Confirm the browser allows it.",
-            "Write the exact steps, IPs and ports in docs/network.md."
+            "Write the exact steps, IPs and ports in docs/network.md.",
+            "Confirm the venue allows your own router or hotspot, and record which phone is the camera."
           ],
           "decisions": [
             {
@@ -294,7 +298,8 @@
           ],
           "pitfalls": [
             "Some hotspots isolate clients by default, so the phone can't reach the laptop. Check this first.",
-            "Android Chrome forgets a certificate exception when site data is cleared, so write that down for teachers."
+            "Android Chrome forgets a certificate exception when site data is cleared, so write that down for teachers.",
+            "If the camera is an iPhone, Safari handles a self-signed certificate differently from Android Chrome (the certificate may need to be installed and trusted in Settings). Test the actual phone on day one."
           ],
           "out_of_scope": [
             "The relay itself (WS1-2)",
@@ -303,7 +308,9 @@
           "depends": [],
           "size": "M",
           "area": "hardware",
-          "human": true
+          "human": true,
+          "phase": "setup",
+          "owner": "Hardware team with Partner: app and camera"
         },
         {
           "id": "WS0-5",
@@ -356,7 +363,9 @@
           "human": true,
           "paths": [
             ".github/workflows/ci.yml"
-          ]
+          ],
+          "phase": "core",
+          "owner": "Repo owner"
         }
       ]
     },
@@ -450,7 +459,9 @@
             "WS0-2"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS1-2",
@@ -462,7 +473,8 @@
           ],
           "outputs": [
             "The same envelopes to the tab over `ws://127.0.0.1:8080/frames`",
-            "`ImageBitmap` frames from `web/src/frames/` to the vision module (WS2) and the Teach panel's live view (WS3)"
+            "`ImageBitmap` frames from `web/src/frames/` to the vision module (WS2) and the Teach panel's live view (WS3)",
+            "A `<CameraView/>` React component for the Teach panel (WS3-1) and the Code mode right panel (WS9-1)"
           ],
           "steps": [
             "relay: an HTTPS server on `0.0.0.0:8443` serves the built capture page and accepts a WebSocket at `/phone`. It loads its certificate from `relay/certs/` (created once by `npm run cert`, which uses the `selfsigned` package; certs are gitignored).",
@@ -470,7 +482,8 @@
             "For each message on `/phone`, validate it against `frame.schema.json`, then forward it to every `/frames` client whose `bufferedAmount` is under 256 KB, and drop it for the others. Keep no history.",
             "Show a 4-digit pairing code on the smartboard. Only accept `/phone` connections whose URL has `?code=<that code>`. **[suggested]**",
             "web/src/frames/: connect to `ws://127.0.0.1:8080/frames`, decode each envelope with `createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}))`, and expose `onFrame(cb)` and `latestFrame()`. Close the previous bitmap when a new one arrives.",
-            "Write `relay/README.md`: the two listeners, why each binds where it does, and how to accept the certificate on the phone."
+            "Write `relay/README.md`: the two listeners, why each binds where it does, and how to accept the certificate on the phone.",
+            "Add `web/src/frames/CameraView.tsx`, which draws `latestFrame()` into a canvas and shows 'No camera yet' when no frame has arrived for 2 seconds."
           ],
           "decisions": [
             {
@@ -492,6 +505,10 @@
             {
               "choice": "Decode with createImageBitmap in the tab",
               "why": "It decodes JPEG off the main thread where the browser supports it, and `tf.browser.fromPixels` accepts an ImageBitmap directly, so nothing is drawn to a canvas twice."
+            },
+            {
+              "choice": "One shared camera component",
+              "why": "The planning doc shows the camera in both Teach mode and the Code mode right panel. One component keeps them identical and decodes each frame once."
             }
           ],
           "files": [
@@ -500,7 +517,8 @@
             "relay/test/relay.test.mjs",
             "relay/README.md",
             "web/src/frames/index.ts",
-            "web/src/frames/client.ts"
+            "web/src/frames/client.ts",
+            "web/src/frames/CameraView.tsx"
           ],
           "done_when": [
             "Serves the capture page over HTTPS with a self-signed certificate, and relays frames to the smartboard tab over WebSocket",
@@ -508,7 +526,8 @@
             "Writes nothing to disk while relaying: a test runs the relay with frames and checks no files are created or written",
             "Works with no internet connection",
             "Drops frames rather than queueing them when the smartboard tab is slow",
-            "web/src/frames/ gives the rest of the tab `onFrame` and `latestFrame()` as ImageBitmaps"
+            "web/src/frames/ gives the rest of the tab `onFrame` and `latestFrame()` as ImageBitmaps",
+            "`<CameraView/>` shows the live phone camera and says when there is none"
           ],
           "test_plan": [
             "relay test: start the relay in a temp directory, send 100 frames from a fake phone, receive them on a fake tab, and check that the directory is unchanged and `fs` write functions were never called (spy on them)",
@@ -529,12 +548,14 @@
             "WS0-2"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS1-3",
-          "title": "Test capture on the old Android phone",
-          "summary": "Measure what the real phone and router can do, so the frame rate and stopping speed are chosen from data.",
+          "title": "Test capture on the old Android/iphone phone",
+          "summary": "Measure what the real phone and router can do, so the frame rate and stopping speed are chosen from data. You should be able to take a picture of an option and have the phone basically understand where the object is as well as identifying what the object is\n\n**Needs a team decision:** finding *where* an object is goes beyond the planning doc, whose vision module returns only a name and a confidence. Decide it in WS8-3 before building anything for it.",
           "runs_on": "The real phone, travel router and laptop.",
           "inputs": [
             "WS1-1 and WS1-2 running on the real devices"
@@ -565,7 +586,8 @@
             "Repeat each measurement three times and record the middle value"
           ],
           "pitfalls": [
-            "Old phones throttle when hot. Measure after 10 minutes, not in the first minute."
+            "Old phones throttle when hot. Measure after 10 minutes, not in the first minute.",
+            "Answer the planning doc's open question: does this phone's browser accept the self-signed HTTPS capture page?"
           ],
           "out_of_scope": [
             "Changing code; file issues for anything that needs fixing"
@@ -577,7 +599,9 @@
           ],
           "size": "S",
           "area": "hardware",
-          "human": true
+          "human": true,
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         }
       ]
     },
@@ -669,7 +693,9 @@
             "WS0-2"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS2-2",
@@ -686,7 +712,7 @@
           "steps": [
             "Add `@tensorflow-models/knn-classifier`. In `web/src/vision/classifier.ts`, wrap it in a class that takes an `Embedder`.",
             "`addExample(name, vector)` calls `knn.addExample(vector, name)`. Never keep the frame itself.",
-            "`classify(vector)` calls `knn.predictClass(vector, K)` with `K = 3`. Confidence is the winning label's share of the K votes. Return `{variable: null, confidence}` when the label is the nothing class or the confidence is below `THRESHOLD = 0.67`.",
+            "`classify(vector)` calls `knn.predictClass(vector, K)` with `K = 3`. Confidence is the winning label's share of the K votes. Return `{variable: null, confidence}` when the label is the nothing class or the confidence is below `THRESHOLD = 0.7`.",
             "Nothing class: `captureNothing(vectors)` saves 20 vectors of the empty scene under the reserved label `__nothing__`. The Teach panel calls it at start-up.",
             "`removeVariable(name)` calls `knn.clearClass(name)`. `counts()` returns `knn.getClassExampleCount()` without the nothing class.",
             "With no taught variables, `classify` returns `{variable: null, confidence: 0}` without calling the KNN."
@@ -701,8 +727,8 @@
               "why": "A nearest-example classifier always picks its closest class. With one variable taught, it would report that variable for an empty room at full confidence (Risk 3). A nothing class gives the empty scene somewhere to go."
             },
             {
-              "choice": "K = 3 and threshold 2/3",
-              "why": "With K = 3 the possible confidences are 1/3, 2/3 and 1, so a threshold of 2/3 means at least two of the three nearest examples must agree. Both are named constants, so WS8-1 can tune them with real measurements."
+              "choice": "Threshold 0.7 with K = 3",
+              "why": "The planning doc sets the starting threshold at 0.7. With K = 3 the possible confidences are 1/3, 2/3 and 1, so 0.7 means all three nearest examples must agree: strict enough for a classroom, and it works from 3 examples. Both are named constants, to be tuned on the demo floor (WS7-4)."
             },
             {
               "choice": "In memory only",
@@ -726,7 +752,8 @@
           ],
           "pitfalls": [
             "Dispose the vectors you pass to `predictClass` (the KNN keeps the ones from `addExample`, not those).",
-            "The label `__nothing__` must never reach the Block editor's dropdown."
+            "The label `__nothing__` must never reach the Block editor's dropdown.",
+            "The planning doc's fix for confused objects is very different objects, 15 or more examples each, and a plain background. Don't paper over it by lowering the threshold."
           ],
           "out_of_scope": [
             "The Teach panel UI (WS3-1)"
@@ -736,58 +763,72 @@
             "WS2-1"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS2-3",
-          "title": "Vision store and the frame loop",
-          "summary": "The one in-memory store that the Teach panel, Block editor and runtime all read, and the loop that classifies the latest frame. It sits at the boundary of the Vision module and carries step R3 to the runtime.",
+          "title": "Vision module API and the frame loop",
+          "summary": "Expose the vision module exactly as the planning doc's contract describes it (`addExample`, `listLabels`, `clearLabel`, `onPrediction`), backed by one in-memory store, and run the loop that classifies the newest frame. This is where step R3 reaches the rest of the app.",
           "runs_on": "The smartboard tab.",
           "inputs": [
             "Frames from web/src/frames/ (WS1-2)",
             "The classifier (WS2-2)"
           ],
           "outputs": [
-            "`latest()` vision result for the runtime (WS5-1, step R3)",
-            "`variables()` with counts for the Teach panel (WS3) and the Block editor (WS4)",
-            "Change events"
+            "`addExample(name, frame)` for the Teach panel",
+            "`listLabels()` as `[{name, count}]` for the Teach panel and block editor",
+            "`clearLabel(name)` for the Teach panel",
+            "`onPrediction(cb)` calling `cb({variable, confidence})` for the runtime and run controls"
           ],
           "steps": [
-            "`web/src/vision/store.ts`: a small typed event emitter with `variables()`, `latest()`, `subscribe(event, cb)` and the events `variables-changed` and `result`. Add a `useVision()` hook built on `useSyncExternalStore` for React components.",
-            "The frame loop: whenever a frame arrives and no inference is running, embed it, classify it, dispose the vector, and publish the result. Frames that arrive during inference are skipped.",
-            "`teach(name)`: embed the latest frame and call `addExample`, then emit `variables-changed`. `forget(name)` does the opposite.",
-            "Hook in the `?fakeVision=` switch from WS0-3: when it's set, publish results from the script instead of the loop.",
-            "Export the store from `web/src/vision/index.ts` and document it with a short example in `web/src/vision/README.md`."
+            "`web/src/vision/index.ts` exports `addExample(name, frame)`, `listLabels()`, `clearLabel(name)` and `onPrediction(cb)` (returning an unsubscribe function), with those exact names and shapes.",
+            "Add two helpers the contract implies: `captureNothing(frames)` for the empty scene at start-up, and `clearAll()` for the teacher's 'reset session' (WS9-2).",
+            "`addExample` embeds the frame, passes the vector to the classifier and disposes the vector. It never keeps the frame.",
+            "Frame loop: while anyone is subscribed through `onPrediction` (a running program, or the Teach panel's 'Test it'), embed the newest frame, classify it and call the subscribers. Skip frames that arrive during inference.",
+            "Add a `labels-changed` subscription and a `useLabels()` hook with `useSyncExternalStore` for React components.",
+            "Hook in the `?fakeVision=` switch from WS0-3: publish scripted predictions instead of running the model.",
+            "Document the API with a short example in `web/src/vision/README.md`."
           ],
           "decisions": [
             {
-              "choice": "One store, read by everyone in the tab",
-              "why": "The Teach panel, Block editor and runtime all share the same variables and the same latest result. One owner avoids three copies drifting apart, and it is the in-memory link the diagram shows (components 1 to 3 share data with no network hop)."
+              "choice": "The planning doc's function names, exactly",
+              "why": "The contract was agreed so the blocks, runtime and Teach panel can be built in parallel against it. Renaming anything breaks the other side silently."
             },
             {
-              "choice": "Skip frames while inference runs",
-              "why": "If inference is slower than the frame rate, processing every frame builds a backlog, so the runtime would act on old results (Risk 7)."
+              "choice": "`addExample` takes a frame, not a vector",
+              "why": "Callers (the Teach panel) only have frames. Embedding inside the module keeps TensorFlow.js out of every other folder."
             },
             {
-              "choice": "A plain TypeScript store, not React state",
-              "why": "The runtime (`ProgramRunner`) runs outside React and must read the latest result on every frame. React components subscribe with `useSyncExternalStore`, so both sides read one store."
+              "choice": "Run the model only while someone listens",
+              "why": "The contract says predictions are delivered while running. Idle inference wastes an old laptop's GPU and heats it for nothing."
+            },
+            {
+              "choice": "Skip frames during inference",
+              "why": "Processing every frame builds a backlog when inference is slower than the camera, so the robot would react to old frames."
+            },
+            {
+              "choice": "In memory only",
+              "why": "The privacy promise: closing the tab forgets every taught object."
             }
           ],
           "files": [
+            "web/src/vision/index.ts",
             "web/src/vision/store.ts",
             "web/src/vision/store.test.ts",
-            "web/src/vision/index.ts",
             "web/src/vision/README.md"
           ],
           "done_when": [
-            "Exposes the list of variables with example counts, the latest vision result, and change events",
-            "Classifies the newest frame and skips frames that arrive while it is busy",
-            "Nothing is persisted: reloading the tab starts empty",
-            "Documented with a short usage example in web/src/vision/README.md"
+            "`addExample`, `listLabels`, `clearLabel` and `onPrediction` behave as in the planning doc's contract",
+            "Predictions are `{variable, confidence}` with `variable` null when nothing matches well enough",
+            "Classifies the newest frame only while there is a subscriber, and skips frames while busy",
+            "Nothing is persisted: reloading the tab starts empty"
           ],
           "test_plan": [
-            "With a fake embedder and a fake frame source that sends 10 frames during one slow inference, check that only the newest is classified next",
-            "Check that `teach` emits `variables-changed` with the right counts"
+            "With a fake embedder and frame source: send 10 frames during one slow inference and check only the newest is classified next",
+            "Check no inference runs with zero subscribers",
+            "Check `listLabels()` never includes the nothing class"
           ],
           "pitfalls": [
             "Close the ImageBitmap only after embedding has read it."
@@ -800,7 +841,9 @@
             "WS1-2"
           ],
           "size": "S",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         }
       ]
     },
@@ -825,106 +868,122 @@
         {
           "id": "WS3-1",
           "title": "Teach panel UI",
-          "summary": "The touch panel where a student names an object and captures examples: step T2 (name + capture) into the vision module.",
+          "summary": "Teach mode: a large live camera, a 'What is this?' name field, a big Capture button, the learned objects ('water_bottle: 12 pictures') with delete, and a 'Test it' toggle. Step T2 into the vision module.",
           "runs_on": "The smartboard tab, used by touch.",
           "inputs": [
-            "Live frames from web/src/frames/ (WS1-2)",
-            "Variables and counts from the vision store (WS2-3)"
+            "`<CameraView/>` (WS1-2)",
+            "`listLabels()` and `onPrediction` (WS2-3)",
+            "The Teach mode slot in the app shell (WS9-1)"
           ],
           "outputs": [
-            "`store.teach(name)` and `store.forget(name)` calls (step T2 into T4)"
+            "`addExample(name, frame)` and `clearLabel(name)` calls (step T2 into T4)",
+            "The nothing class, captured at start-up"
           ],
           "steps": [
-            "Write `web/src/teach/TeachPanel.tsx`: a live view (draw `latestFrame()` into a 224 x 224 canvas at 8 fps, scaled up with CSS), a name field, a big Capture button, and the learned variables with counts and a delete button each. Mount it in `web/src/app/App.tsx` next to the Blockly workspace.",
-            "First-run flow: before anything else, ask the student to point the camera at the empty room and tap Ready. That captures the nothing class (20 frames, about 2.5 seconds) through the store.",
-            "Validate the name as the student types: `^[A-Za-z_][A-Za-z0-9_]*$`, at most 24 characters, not already used, and not `nothing`. Show why it's invalid in plain words.",
-            "Capture: one tap saves one example. Holding the button saves one example every 200 ms while held.",
-            "Make touch targets at least 48 px, and the name field large enough for the smartboard's on-screen keyboard."
+            "Write `web/src/teach/TeachPanel.tsx`: a large `<CameraView/>`, a field labelled 'What is this?', a big Capture button, and the list of learned objects as '<name>: N pictures' with a delete button each.",
+            "On first use, ask the kid to point the camera at the empty scene and tap Ready; send those frames to `captureNothing`.",
+            "Names: turn spaces into underscores as the kid types ('water bottle' becomes `water_bottle`), allow letters, digits and underscores up to 24 characters, and reject `nothing` and names already used by another object.",
+            "Capture: one tap saves one example; holding the button saves one every 200 ms.",
+            "Show progress towards 15 pictures for the current object ('7 of 15'), and keep letting them capture after that.",
+            "Add a 'Test it' toggle that subscribes with `onPrediction` and shows 'Robot sees: water_bottle (87%)' or 'nothing', so kids can check before they code with it."
           ],
           "decisions": [
             {
-              "choice": "Names limited to letters, digits and underscores",
-              "why": "The name becomes a block and a string in generated JavaScript (WS4). Limiting it rules out quoting bugs and keeps names readable in code, like `water_bottle` in the diagram."
+              "choice": "Hold to capture several frames",
+              "why": "More examples make nearest-example recognition better, and holding while turning the object collects different views quickly."
             },
             {
-              "choice": "Hold-to-capture",
-              "why": "A nearest-example classifier works better with several views of an object. Holding while turning the object collects them quickly, without 20 separate taps."
+              "choice": "Aim for 15 pictures",
+              "why": "The planning doc's fallback for confused objects is 15 or more examples each. A visible target gets kids there without reading instructions."
             },
             {
-              "choice": "Capture the nothing class first",
-              "why": "Until it exists, any one taught variable matches everything (Risk 3). Doing it first means every later result is meaningful."
+              "choice": "'Test it' before coding",
+              "why": "It lets a kid find out the robot learned wrongly while the object is still in their hand, instead of debugging it as a program problem."
+            },
+            {
+              "choice": "Spaces become underscores",
+              "why": "Kids name things in words; the name must still be safe in a block dropdown and generated JavaScript."
             }
           ],
           "files": [
             "web/src/teach/TeachPanel.tsx",
             "web/src/teach/validate.ts",
             "web/src/teach/teach.test.ts",
-            "web/src/teach/TeachPanel.css",
-            "web/src/app/App.tsx (mount only)"
+            "web/src/teach/TeachPanel.css"
           ],
           "done_when": [
-            "Shows the live frames from the phone",
-            "Asks for the empty room first and captures the nothing class",
-            "The name field only accepts names that work as block variables (letters, digits and underscores, not starting with a digit, not already used, not `nothing`)",
-            "Each tap of capture saves one example and the count goes up; holding saves one every 200 ms",
-            "Lists learned variables with example counts, and can delete one",
+            "Teach mode shows a large live camera, the 'What is this?' field and a big Capture button",
+            "Asks for the empty scene first and captures the nothing class",
+            "A tap saves one example; holding saves one every 200 ms",
+            "Lists learned objects with picture counts and a delete button each",
+            "'Test it' shows the live prediction",
             "Touch targets are at least 48 px"
           ],
           "test_plan": [
-            "Unit test `validate.ts` with good and bad names",
-            "With the fake frames and a fake store, simulate tap and hold and check the `teach` calls"
+            "Unit test `validate.ts`: spaces, `nothing`, duplicates, too long",
+            "With a fake vision module: tap, hold and delete call the right API functions",
+            "Toggle 'Test it' and check it subscribes and unsubscribes"
           ],
           "pitfalls": [
-            "Smartboards send touch events, not mouse events; use Pointer Events.",
-            "Don't show the raw `__nothing__` label anywhere."
+            "Smartboards send touch events; use Pointer Events and handle `pointercancel`, or a hold never stops.",
+            "Never show the raw nothing-class label."
           ],
           "out_of_scope": [
             "Making the variable appear as a block (WS3-2)"
           ],
           "depends": [
             "WS2-3",
-            "WS1-2"
+            "WS1-2",
+            "WS9-1"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS3-2",
-          "title": "New variable becomes a block",
-          "summary": "Step T5: a variable taught in the Teach panel appears straight away in the Block editor's 'when I see' dropdown, and disappears cleanly when deleted.",
+          "title": "Taught objects become blocks and dropdown choices",
+          "summary": "Step T5: an object a kid teaches appears straight away in the Seeing blocks' dropdowns and as its own object chip in the Seeing toolbox, with the kid's name for it. Deleting it leaves the kid's program intact.",
           "runs_on": "The smartboard tab.",
           "inputs": [
-            "`variables-changed` events from the vision store (WS2-3)"
+            "`labels-changed` from the vision module (WS2-3)",
+            "The Seeing blocks (WS4-1)"
           ],
           "outputs": [
             "Updated dropdown options and warnings in the Blockly workspace (WS4-1)"
           ],
           "steps": [
-            "Subscribe to `variables-changed` in `web/src/teach/link-blocks.ts`.",
-            "The `when I see` block's dropdown (WS4-1) reads its options from a function, so new variables appear the next time it opens. Get the workspace from `BlocklyWorkspace`'s `onReady` (as `App.tsx` does) and call `workspace.refreshToolboxSelection()` so the flyout updates too.",
-            "On delete: find every block whose variable field is the deleted name and call `block.setWarningText('Teach this object again')`. Clear the warning if the name comes back.",
-            "Flash the new block in the toolbox for 1 second when a variable is added, so students notice step T5."
+            "In `web/src/teach/linkBlocks.ts`, subscribe to label changes.",
+            "Rebuild the Seeing toolbox category with one object chip per taught object (as defined in WS4-1) and call `workspace.updateToolbox(...)`, getting the workspace from `BlocklyWorkspace`'s `onReady`.",
+            "The dropdowns read `listLabels()` when opened (WS4-1), so they need no refresh.",
+            "On delete: find blocks using that name and call `block.setWarningText('Teach this object again')`; clear it if the name is taught again.",
+            "Briefly highlight the new chip so kids notice it appeared."
           ],
           "decisions": [
             {
-              "choice": "Dropdown options read from the store when opened",
-              "why": "Blockly calls a dropdown's option function each time it opens, so the store stays the single source of truth with nothing to keep in sync."
+              "choice": "Chips and dropdowns both update",
+              "why": "The planning doc requires taught objects to appear automatically, with the kid's own name, in the Seeing blocks."
             },
             {
-              "choice": "A warning, not deleting the student's blocks",
-              "why": "Deleting a variable is often a mistake, or a step before teaching it again. Removing blocks would destroy a student's program; a warning keeps it."
+              "choice": "A warning, not deleting blocks",
+              "why": "Deleting an object is often a mistake or a step before re-teaching it. Removing blocks would destroy a kid's program."
+            },
+            {
+              "choice": "Options read when opened",
+              "why": "Blockly calls a dropdown's option function each time, so the vision module stays the only source of truth."
             }
           ],
           "files": [
-            "web/src/teach/link-blocks.ts",
-            "web/src/teach/link-blocks.test.ts"
+            "web/src/teach/linkBlocks.ts",
+            "web/src/teach/linkBlocks.test.ts"
           ],
           "done_when": [
-            "Teaching a new name adds it to the variable choices in the Block editor without a reload",
-            "Deleting a variable leaves the blocks that used it in place with a warning, and the warning clears if the name is taught again"
+            "Teaching a new object adds its chip and dropdown choice without a reload",
+            "Deleting an object leaves its blocks in place with a warning, which clears if it is taught again"
           ],
           "test_plan": [
-            "Using Blockly in a headless workspace (jsdom), teach, delete and re-teach a name and check the dropdown options and warnings"
+            "In a headless Blockly workspace: teach, delete and re-teach a name; check the toolbox, options and warnings"
           ],
           "pitfalls": [
             "`refreshToolboxSelection` only exists once the toolbox is rendered; guard it."
@@ -937,7 +996,9 @@
             "WS4-1"
           ],
           "size": "S",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Barha: blocks and runtime"
         }
       ]
     },
@@ -945,7 +1006,7 @@
       "id": "WS4",
       "key": "blocks",
       "title": "Block editor",
-      "goal": "Drag-and-drop blocks for the kit, including a block for every taught variable.",
+      "goal": "The planning doc's twelve MVP blocks, kid-friendly and big enough for fingers. Eight exist (Start, Forward, Backward, Turn left, Turn right, Play song, Repeat, Wait); this adds When bumped, When I see, If I see and the object chip.",
       "diagram": {
         "components": [
           "Block editor"
@@ -960,38 +1021,34 @@
       "tasks": [
         {
           "id": "WS4-1",
-          "title": "Add the 'when I see' block to the existing blocks",
-          "summary": "The kit's movement blocks exist (PR #28): when Run pressed, move forward/back N steps, turn left/right, play song, repeat, wait. Add the block that makes the Teach flow matter: `when I see [variable]`, whose dropdown lists the variables the students taught. This is the Block editor end of step T5 and the start of R1.",
+          "title": "Seeing blocks: When I see, If I see, and object chips",
+          "summary": "Add the three Seeing blocks of the planning doc: 'when I see [object]', 'if I see [object] ... else ...', and an object chip for each taught object. Dropdowns come from `listLabels()`.",
           "runs_on": "The smartboard tab, in the Blockly workspace mounted by `web/src/blocks/BlocklyWorkspace.tsx`.",
           "inputs": [
-            "Variable names from the vision store (WS2-3)"
+            "`listLabels()` from the vision module (WS2-3)"
           ],
           "outputs": [
-            "A `when_i_see` hat block in the workspace, which WS4-2 turns into code (step R1)"
+            "`when_i_see` and `if_i_see` blocks and per-object chips, which WS4-2 turns into code"
           ],
           "steps": [
-            "Already in place from PR #28: `defineBlocks()` and the generators in `web/src/blocks/blocks.ts`, the toolbox and starter program in `toolbox.ts`, and the zelos renderer and local media in `BlocklyWorkspace.tsx`. Follow the same patterns and colours (`COLOURS`).",
-            "In `defineBlocks()`, add a hat block `when_i_see` with a `field_dropdown` named `VAR`, styled like `when_run` but in a new `COLOURS.see` colour.",
-            "Make `VAR`'s options a function that returns `store.variables()` as `[name, name]` pairs, or `[['(teach something first)', '']]` when there are none. Never include the nothing class.",
-            "Add an 'Seeing' category to `toolbox.ts` with the new block, and leave the starter program unchanged.",
-            "Add a `stop moving` statement block (`stop_moving`), so a student can write the R1 example 'when I see water_bottle: stop, play sound'."
+            "Already in place (PR #28): eight blocks in `web/src/blocks/blocks.ts`, the categories in `toolbox.ts`, `COLOURS`, and the zelos workspace. Follow the same patterns.",
+            "Add `COLOURS.see` and a 'Seeing' toolbox category.",
+            "Add `when_i_see`, a hat labelled '👁 when I see %1' with a dropdown whose options function returns `listLabels()` names, or `[['(teach something first)', '']]` when empty.",
+            "Add `if_i_see`, a statement block 'if I see %1' with `DO` and `ELSE` statement inputs and the same dropdown.",
+            "Object chip **[suggested]**: for each taught object, list a pre-filled `when_i_see` entry in the Seeing category, labelled with the object's name. WS3-2 rebuilds the category when labels change."
           ],
           "decisions": [
             {
-              "choice": "Keep the step and turn blocks instead of raw wheel speeds",
-              "why": "PR #28 chose 'move 3 steps' and 'turn right' because children reason in steps and quarter turns, not mm/s. The runtime turns them into drive commands with the encoders, so the robot contract is unchanged."
+              "choice": "Exactly the planning doc's Seeing blocks",
+              "why": "The MVP is twelve blocks and anything else is a stretch goal, so there is no separate 'stop' or custom-angle block."
             },
             {
-              "choice": "A hat block for 'when I see'",
-              "why": "It reads the way students describe the behaviour (R1 in OVERVIEW.md), and the runtime decides when to fire it (WS5-1), which keeps the 'fire once per sighting' rule out of students' code."
+              "choice": "The object chip as a pre-filled 'when I see' **[suggested]**",
+              "why": "The doc lists a chip 'auto-created for each taught object' and puts names in dropdowns, with no block that takes a value. A pre-filled hat gives kids their object to drag without a thirteenth kind of input. Confirm in WS8-3."
             },
             {
-              "choice": "Dropdown options computed when opened",
-              "why": "Blockly calls the options function each time the dropdown opens, so the vision store stays the single source of truth and nothing has to be kept in sync."
-            },
-            {
-              "choice": "Add a 'stop moving' block",
-              "why": "The R1 example in OVERVIEW.md needs it, and the STOP button stops the whole program, which is not the same thing."
+              "choice": "Computed dropdown options",
+              "why": "Blockly calls the function each time the dropdown opens, so it can't go stale."
             }
           ],
           "files": [
@@ -1000,58 +1057,65 @@
             "web/src/blocks/blocks.test.ts"
           ],
           "done_when": [
-            "A `when I see [variable]` hat block exists, in its own toolbox category",
-            "Its dropdown lists the variables from the vision store, and a placeholder when there are none",
-            "A `stop moving` block exists",
-            "The existing blocks, starter program and 8 existing tests are unchanged and pass"
+            "'when I see' and 'if I see ... else' exist in a Seeing category with their own colour",
+            "Their dropdowns list the taught objects, with a placeholder when there are none",
+            "The toolbox can show one chip per taught object",
+            "The existing blocks, starter program and tests are unchanged and pass"
           ],
           "test_plan": [
-            "In a headless workspace, create `when_i_see` with a fake store and check the dropdown options before and after teaching",
-            "`npm test` still passes the existing runtime and code generation tests"
+            "In a headless workspace with a fake `listLabels`, check the dropdown options before and after teaching",
+            "`npm test` still passes the existing tests"
           ],
           "pitfalls": [
-            "Blockly validates a dropdown's current value against its options; an empty option list throws, hence the placeholder."
+            "Blockly validates a dropdown's value against its options and throws on an empty list, hence the placeholder."
           ],
           "out_of_scope": [
-            "Running the handler (WS5-1)",
-            "Teaching (WS3)"
+            "Code generation (WS4-2)",
+            "Running the events (WS5-1)",
+            "Stretch blocks"
           ],
           "depends": [
             "WS2-3"
           ],
-          "size": "S",
-          "area": "code"
+          "size": "M",
+          "area": "code",
+          "phase": "vision",
+          "owner": "Barha: blocks and runtime"
         },
         {
           "id": "WS4-2",
-          "title": "Generate code for 'when I see'",
-          "summary": "`generateProgram()` already turns the movement blocks into calls like `moveSteps(3);` and `turn(1);` (PR #28). Add generators for `when_i_see` and `stop_moving` that register a handler the runtime can fire, in ES5 so JS-Interpreter can run it.",
+          "title": "Generate code for the Seeing blocks",
+          "summary": "Turn 'when I see' and 'if I see' into ES5 the runtime can run, and make `generateProgram` include event hats, not only 'when Run is pressed' stacks.",
           "runs_on": "The smartboard tab.",
           "inputs": [
             "The Blockly workspace (WS4-1)"
           ],
           "outputs": [
-            "A JavaScript string for `ProgramRunner.run()` (WS5-1): step R1 'program'"
+            "A JavaScript string for `ProgramRunner.run()` (step R1 'program')"
           ],
           "steps": [
-            "Already in place from PR #28: `g.forBlock[...]` generators and `generateProgram(workspace)` in `web/src/blocks/blocks.ts`; the runtime API they call is installed by `installApi()` in `web/src/runtime/runtime.ts`.",
-            "`when_i_see` generates `onSee('water_bottle', function () { … });` with the variable as a quoted string literal, wrapping the statements inside the hat.",
-            "`stop_moving` generates `stopMoving();`.",
-            "Make sure `generateProgram` still emits the top-level `when_run` code first, followed by the `onSee` registrations, and only ES5 (`var`, `function`).",
-            "List the new API names (`onSee`, `stopMoving`) in a comment next to `installApi()` callers so WS5-1 adds them."
+            "`when_i_see` generates a named function for its stack plus a registration: `function on_see_0() {...}` and `onSee('water_bottle', on_see_0);`.",
+            "`if_i_see` generates `if (seesNow('water_bottle')) {...} else {...}`.",
+            "Change `generateProgram` to include every top-level hat (`when_run`, `when_i_see`, `when_bumped`), with event registrations emitted before the `when_run` code, so events are live from the first move.",
+            "A program with only event hats is valid; keep the 'Add blocks' message only when there is no hat at all.",
+            "Reserve the new API names with `addReservedWords`."
           ],
           "decisions": [
             {
-              "choice": "The handler is registered, not run straight away",
-              "why": "The runtime, not the student's code, decides when 'when I see' fires. That way it fires once per sighting instead of every frame, and STOP can drop every handler at once."
+              "choice": "Hats register functions",
+              "why": "The runtime decides when an event fires, so the stability rule and STOP stay in one place instead of in kids' code."
             },
             {
-              "choice": "The variable as a string literal",
-              "why": "Names are validated as identifiers (WS3-1), but a string can never collide with a JavaScript keyword or a runtime function name."
+              "choice": "Registrations before the main stack",
+              "why": "A bump or sighting during the first move must already have a handler."
+            },
+            {
+              "choice": "Object names as string literals",
+              "why": "A string can never collide with a JavaScript keyword or an API name."
             },
             {
               "choice": "ES5 output",
-              "why": "JS-Interpreter only understands ES5, and the existing generators already follow that."
+              "why": "JS-Interpreter only understands ES5, and the existing generators follow that."
             }
           ],
           "files": [
@@ -1059,16 +1123,16 @@
             "web/src/blocks/blocks.test.ts"
           ],
           "done_when": [
-            "`when_i_see` generates an `onSee('<name>', function () { … });` registration and `stop_moving` generates `stopMoving();`",
+            "Both Seeing blocks generate calls to `onSee` and `seesNow`",
+            "Programs with only event hats generate code",
             "The output parses with JS-Interpreter (ES5)",
-            "A test covers the R1 example from OVERVIEW.md: when I see water_bottle: stop moving, play song"
+            "A test covers the demo program: when I see water_bottle, play happy song, turn right, turn right"
           ],
           "test_plan": [
-            "Build the R1 example in a headless workspace and snapshot the generated code",
-            "Parse the snapshot with JS-Interpreter"
+            "Snapshot the demo program from a headless workspace and parse it with JS-Interpreter"
           ],
           "pitfalls": [
-            "Blockly's generator may prepend `var` declarations; keep them, JS-Interpreter needs them."
+            "The planning doc's demo says 'turn around': with fixed 90 degree turns that is two turn blocks."
           ],
           "out_of_scope": [
             "Firing handlers (WS5-1)"
@@ -1077,7 +1141,122 @@
             "WS4-1"
           ],
           "size": "S",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Barha: blocks and runtime"
+        },
+        {
+          "id": "WS4-3",
+          "title": "'When bumped' block",
+          "summary": "The Sensing block of the planning doc: 'when I bump into something', an event hat that runs its stack when a bumper is hit.",
+          "runs_on": "The smartboard tab, in the Blockly workspace.",
+          "inputs": [
+            "Nothing at design time; at run time, `bumpLeft`/`bumpRight` telemetry reaches the runtime (WS5-1)"
+          ],
+          "outputs": [
+            "A `when_bumped` hat and its generated code"
+          ],
+          "steps": [
+            "Add `COLOURS.sensing` and a 'Sensing' toolbox category.",
+            "Add `when_bumped`, a hat labelled '💥 when I bump into something'.",
+            "Generate `function on_bump_0() {...}` and `onBump(on_bump_0);`.",
+            "Include it among the hats `generateProgram` emits (shared with WS4-2)."
+          ],
+          "decisions": [
+            {
+              "choice": "A hat, not an 'if bumped' condition",
+              "why": "The doc makes 'when bumped' the MVP block and 'if bumped' a stretch goal: a bump is a moment, which a condition checked later would miss."
+            },
+            {
+              "choice": "One block for both bumpers",
+              "why": "Grades 2 to 4 think of 'bumping into something', not left and right sensors."
+            }
+          ],
+          "files": [
+            "web/src/blocks/blocks.ts",
+            "web/src/blocks/toolbox.ts",
+            "web/src/blocks/blocks.test.ts"
+          ],
+          "done_when": [
+            "'when I bump into something' exists in a Sensing category",
+            "It generates an `onBump` registration that parses as ES5"
+          ],
+          "test_plan": [
+            "Snapshot the generated code for a bump stack"
+          ],
+          "pitfalls": [
+            "If WS4-2 lands first, extend its hat handling instead of adding a second one."
+          ],
+          "out_of_scope": [
+            "Firing the event (WS5-1)",
+            "'if bumped' (stretch)"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "code",
+          "phase": "vision",
+          "owner": "Barha: blocks and runtime"
+        },
+        {
+          "id": "WS4-4",
+          "title": "Kid-proof the blocks for the smartboard",
+          "summary": "Polish the twelve blocks against the planning doc's design rules: icons and few words, one colour per group, safe number limits, and nothing a kid can break by accident.",
+          "runs_on": "The smartboard tab, in the Blockly workspace.",
+          "inputs": [
+            "All twelve blocks (WS4-1, WS4-3 and PR #28)"
+          ],
+          "outputs": [
+            "A toolbox and workspace that grades 2 to 4 can use unaided"
+          ],
+          "steps": [
+            "Check each block's label against the doc's 'Kid sees' column (icon plus a few words, no cm or degrees).",
+            "One colour per group, keeping Scratch conventions: blue motion, purple sound, orange control.",
+            "Keep the limits: steps 1 to 10, repeats 1 to 10; the wait field stays within 0.5 to 10 seconds.",
+            "Make the 'when Run is pressed' block undeletable **[suggested]**.",
+            "Raise the workspace start scale and font size until blocks are readable from the back of the room, and check dragging with a finger on the smartboard."
+          ],
+          "decisions": [
+            {
+              "choice": "Kid units on blocks",
+              "why": "'Steps' and 'turn left' are things kids can picture; centimetres and degrees are not (planning doc design rules)."
+            },
+            {
+              "choice": "Hard limits on numbers",
+              "why": "So nobody sends the Roomba across the room."
+            },
+            {
+              "choice": "Undeletable start block **[suggested]**",
+              "why": "A program without it does nothing, which a young kid reads as a broken robot."
+            }
+          ],
+          "files": [
+            "web/src/blocks/blocks.ts",
+            "web/src/blocks/toolbox.ts",
+            "web/src/blocks/BlocklyWorkspace.tsx"
+          ],
+          "done_when": [
+            "Every block matches the design rules (icon, few words, group colour)",
+            "Number inputs cannot leave their limits",
+            "A finger can drag, connect and delete blocks on the real smartboard"
+          ],
+          "test_plan": [
+            "Walk through the demo program on the smartboard using touch only",
+            "Test that field validators clamp out-of-range values"
+          ],
+          "pitfalls": [
+            "Don't rename block types: saved programs and tests depend on them."
+          ],
+          "out_of_scope": [
+            "Stretch blocks (custom angles, lights, say, variables)"
+          ],
+          "depends": [
+            "WS4-1",
+            "WS4-3"
+          ],
+          "size": "S",
+          "area": "code",
+          "phase": "polish",
+          "owner": "Barha: blocks and runtime"
         }
       ]
     },
@@ -1103,70 +1282,87 @@
       "tasks": [
         {
           "id": "WS5-1",
-          "title": "Fire 'when I see' handlers in the runtime",
-          "summary": "`ProgramRunner` already runs generated code step by step in JS-Interpreter, highlights blocks, drives with encoder feedback, re-sends drive every 200 ms and stops instantly (PR #28). Add vision: register `onSee` handlers and fire them when the variable comes into view (step R3 into R4).",
+          "title": "Event hats in the runtime: when I see, if I see, when bumped",
+          "summary": "Extend `ProgramRunner` with the planning doc's events and the 'robot sees' readout: fire 'when I see' on a stable prediction, answer 'if I see' from the latest one, and fire 'when bumped' when a bumper turns on.",
           "runs_on": "The smartboard tab, in `web/src/runtime/runtime.ts`.",
           "inputs": [
-            "Generated code from WS4-2",
-            "Vision results from the store (WS2-3), step R3"
+            "Generated code from WS4-2 and WS4-3",
+            "`onPrediction` from the vision module (WS2-3), step R3",
+            "Bump telemetry from the `Robot` interface"
           ],
           "outputs": [
-            "Robot calls through the `Robot` interface (`web/src/robot/types.ts`), step R4"
+            "Robot calls through the `Robot` interface (step R4)",
+            "The 'Robot sees: water_bottle (87%)' readout component"
           ],
           "steps": [
-            "Already in place from PR #28: `ProgramRunner` (`run`, `stop`, status events), `installApi()` with `moveSteps`, `turn`, `playSong`, `wait`, the 200 ms drive heartbeat and the telemetry timeout. Extend it; don't restructure it.",
-            "Give `ProgramRunner` an optional vision source in its constructor (anything with `latest()` and `subscribe('result', cb)`), so tests and the fake vision feed can drive it.",
-            "In `installApi()`, add `onSee(name, fn)` (store the handler) and `stopMoving()` (send `robot.stop()`, keep the program running).",
-            "Firing rule: on each vision result, for each handler, fire when `name` becomes seen (not seen in the previous result). Don't fire again while that handler is running or while the object stays in view.",
-            "Run a fired handler in the same interpreter, after the current top-level step finishes, so moves never overlap. If the main program has finished, keep the runner alive while handlers exist, until STOP.",
-            "On STOP, drop all handlers as well as halting the interpreter."
+            "Already in place: `ProgramRunner` (`run`, `stop`, status), `installApi()` with `moveSteps`, `turn`, `playSong`, `wait`, the 200 ms drive heartbeat, `stopOnBump` and the telemetry timeout. Extend it.",
+            "Inject a vision source (anything with `onPrediction`) so tests and the fake vision feed can drive the runner.",
+            "Add `onSee(name, fn)`, `onBump(fn)` and `seesNow(name)` to the interpreter. Keep handlers as interpreter functions and queue events.",
+            "Add a small ES5 prelude `__events()` that runs queued handlers one at a time (guarded against re-entry), and call it at every statement boundary by extending `STATEMENT_PREFIX`.",
+            "Stable sighting: fire `onSee` once when the same variable has held for `STABLE_FRAMES = 3` predictions in a row **[suggested]**; re-arm only after it stops being seen.",
+            "Bump: fire `onBump` when `bumpLeft` or `bumpRight` changes from false to true.",
+            "When an event fires during a move, end that move early so the handler runs straight away **[suggested]**. After the main stack finishes, stay running while handlers exist, until STOP (use `appendCode('__events();')`).",
+            "`seesNow(name)` is true when the latest prediction's variable is `name`.",
+            "Put the readout in `web/src/run/RobotSees.tsx`, for the right panel under the camera."
           ],
           "decisions": [
             {
-              "choice": "Extend `ProgramRunner` rather than writing a new runtime",
-              "why": "It already solves the hard parts (stoppable JS-Interpreter, the drive heartbeat, encoder-based moves), and its 8 tests cover them."
+              "choice": "A stability rule before firing",
+              "why": "The planning doc requires a 'when I see' rule to fire only when the same variable holds for several frames. Single-frame misreads would otherwise send the robot off. Three frames at 8 fps is under half a second."
             },
             {
-              "choice": "Fire on the transition to seen (edge), not while seen (level)",
-              "why": "Vision results arrive about 8 times a second. Firing at that rate would restart 'stop, play song' over and over. The edge rule matches what students mean by 'when I see'."
+              "choice": "Fire once per sighting",
+              "why": "Re-firing every frame would restart 'play song, turn around' endlessly while the object is in view."
             },
             {
-              "choice": "Handlers wait for the current move to finish",
-              "why": "Two moves at once would send conflicting drive commands. Queueing keeps the robot's motion one thing at a time, which children can follow."
+              "choice": "Events run at statement boundaries, one at a time",
+              "why": "JS-Interpreter is single-threaded. Running handlers between statements means two stacks never send conflicting drive commands."
             },
             {
-              "choice": "The vision source is injected",
-              "why": "Tests and the `?fakeVision=` feed (WS0-3) can then drive the runtime without a camera."
+              "choice": "End the current move on an event **[suggested]**",
+              "why": "A robot that finishes ten steps before reacting looks broken. The runtime already ends moves early on a bump."
+            },
+            {
+              "choice": "'If I see' uses the latest prediction",
+              "why": "The doc defines it as checking the latest prediction: it is a question asked at that moment, unlike the event."
             }
           ],
           "files": [
             "web/src/runtime/runtime.ts",
-            "web/src/runtime/runtime.test.ts"
+            "web/src/runtime/runtime.test.ts",
+            "web/src/run/RobotSees.tsx"
           ],
           "done_when": [
-            "`onSee` handlers fire once when the variable comes into view, not on every frame",
-            "A handler never runs at the same time as a move from the main program",
-            "STOP drops all handlers and halts within 100 ms",
-            "The existing 8 runtime tests still pass, plus new ones for the cases above"
+            "'when I see' fires once, only after the same object has held for several frames in a row",
+            "'if I see' follows the latest prediction",
+            "'when bumped' fires once per bump",
+            "STOP drops all handlers and halts at once",
+            "Shows 'Robot sees: <name> (<confidence>%)' or 'nothing'",
+            "The existing runtime tests still pass, with new ones for each event"
           ],
           "test_plan": [
-            "With the fake robot and a fake vision source: feed seen, seen, not seen, seen and check the handler fired twice",
-            "Run the R1 example end to end against the fake robot",
+            "Fake vision: 2 frames of a name do not fire, 3 do; seen, lost, seen fires twice",
+            "Use `fakeRobot.bump('left')` to test 'when bumped' during and after the main stack",
+            "Run the demo program end to end against the fake robot",
             "STOP while a handler is waiting"
           ],
           "pitfalls": [
-            "JS-Interpreter async functions must call their callback exactly once, even when stopped mid-wait (the existing code already handles this for `wait`; follow it)."
+            "Async interpreter functions must call their callback exactly once, even when a move is ended by an event.",
+            "`STATEMENT_PREFIX` also runs inside handlers, so the re-entry guard is required."
           ],
           "out_of_scope": [
-            "The WebSocket to the ESP32 (WS5-2)",
-            "Buttons (WS5-3)"
+            "The WebSocket link (WS5-2)",
+            "Run and STOP buttons (WS5-3)"
           ],
           "depends": [
             "WS4-2",
+            "WS4-3",
             "WS2-3"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "vision",
+          "owner": "Barha: blocks and runtime"
         },
         {
           "id": "WS5-2",
@@ -1179,7 +1375,8 @@
           ],
           "outputs": [
             "Command messages (`command.schema.json`) to `ws://<esp32-ip>:81/`",
-            "`Telemetry` to `onTelemetry` subscribers"
+            "`Telemetry` to `onTelemetry` subscribers",
+            "Connected or disconnected status for the connection light (WS9-1)"
           ],
           "steps": [
             "Already in place from PR #28: the `Robot` interface and `Telemetry` type (`web/src/robot/types.ts`), the fake robot that implements it, and the runtime's 200 ms drive heartbeat. The heartbeat lives in the runtime, so the link sends exactly what it is given.",
@@ -1187,7 +1384,7 @@
             "Parse incoming messages, check them against the `Telemetry` shape, and call every `onTelemetry` subscriber.",
             "Reconnect with backoff (0.5, 1, 2, then every 4 seconds), and expose a connected/disconnected status for WS5-3.",
             "Send `stop` on `pagehide`, best effort; the firmware watchdog (WS6-4) is the guarantee.",
-            "Read the ESP32's address from a settings field saved in localStorage (an IP address, not student data). Switch `App.tsx` to the real robot when an address is set, and keep the fake robot otherwise."
+            "Take the ESP32's address as a parameter; the teacher setup screen (WS9-2) stores it. Until that exists, read it from a `?robot=<ip>` URL parameter. Never switch to the real robot by itself: the simulator stays the default."
           ],
           "decisions": [
             {
@@ -1203,19 +1400,18 @@
               "why": "The firmware rejects anything outside `command.schema.json` (integers from -500 to 500). Clamping here means a tuning mistake slows the robot instead of making it ignore commands."
             },
             {
-              "choice": "A settings field for the ESP32's IP",
+              "choice": "The address comes from the teacher setup screen",
               "why": "The IP is reserved on the router (WS0-4), and `.local` names don't resolve reliably in classroom browsers."
             }
           ],
           "files": [
             "web/src/robot/esp32Robot.ts",
-            "web/src/robot/esp32Robot.test.ts",
-            "web/src/app/App.tsx (swap the robot)"
+            "web/src/robot/esp32Robot.test.ts"
           ],
           "done_when": [
             "`createEsp32Robot(url)` implements `Robot`, and the runtime works with it unchanged",
             "Sends only messages that match the command schema, with speeds clamped to -500 to 500 and rounded",
-            "Sends stop when the page closes, and shows whether the robot is connected",
+            "Sends stop when the page closes, and reports whether the robot is connected",
             "Telemetry from the ESP32 reaches `onTelemetry` subscribers"
           ],
           "test_plan": [
@@ -1232,62 +1428,72 @@
             "WS0-3"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "core",
+          "owner": "Partner: app and camera"
         },
         {
           "id": "WS5-3",
-          "title": "Run controls",
-          "summary": "Run, STOP and the 'robot sees' readout: the Run controls box. Run and STOP exist in the top bar of `App.tsx` (PR #28); move them into `web/src/run/` and add the readout and the connection status.",
+          "title": "Run and STOP: simulator first, real robot on purpose",
+          "summary": "The Run controls: a big green Run, an always-visible big red STOP, and running on the real robot as a separate, deliberate choice. Kids can press Run in the simulator at any time.",
           "runs_on": "The smartboard tab, in `#run`.",
           "inputs": [
-            "Runner state (WS5-1)",
-            "Robot link status (WS5-2)",
-            "Latest vision result (WS2-3)"
+            "Runner state",
+            "Robot connection status (WS5-2)",
+            "The top bar slot in the app shell (WS9-1)"
           ],
           "outputs": [
-            "start and stop calls to the runner (the 'start / stop' arrow)"
+            "start and stop calls to the runner, on the simulator or the real robot"
           ],
           "steps": [
-            "Already in place from PR #28: Run and STOP buttons and the status text in `web/src/app/App.tsx`, wired to `ProgramRunner`.",
-            "Move them into `web/src/run/RunControls.tsx`, taking the runner, the robot status and the vision store as props. `App.tsx` just mounts it.",
-            "Add the text `robot sees: <variable> (<confidence as %>)` or `robot sees: nothing`, from the vision store.",
-            "Disable Run while the robot is disconnected or a program is running. STOP is never disabled, and is also bound to the Escape and space keys.",
-            "Keep the buttons at least 96 px tall on the smartboard."
+            "Already in place (PR #28): Run and STOP buttons and the status text in `App.tsx`, wired to `ProgramRunner`. Move them into `web/src/run/RunControls.tsx`.",
+            "Default target is the simulator (`createFakeRobot`). Add a separate 'Run on robot' control, or the teacher's real/simulator toggle (WS9-2), to choose the real robot.",
+            "Run in the simulator is always enabled unless a program is running. Running on the robot is disabled while it is disconnected.",
+            "STOP is never disabled or covered; it stops whichever robot is running, and is also bound to Escape and space.",
+            "Both buttons are at least 96 px tall, green and red, with icons."
           ],
           "decisions": [
             {
-              "choice": "Stop is never disabled",
-              "why": "Stop is a safety control. Even if the state display is wrong, pressing it must send stop."
+              "choice": "Simulator first",
+              "why": "The planning doc requires that kids can always try their program, and that moving the real robot is deliberate. It also keeps the demo alive if the robot or battery fails."
             },
             {
-              "choice": "The readout shows confidence",
-              "why": "Students learn why the robot did or didn't react, and it helps teachers tune the threshold (WS2-2)."
+              "choice": "STOP always visible and enabled",
+              "why": "It is a safety control; even if the state display is wrong, pressing it must send stop."
+            },
+            {
+              "choice": "The 'robot sees' readout lives in WS5-1",
+              "why": "Vision arrives in a later phase than running on the real robot, so the controls don't wait for it."
             }
           ],
           "files": [
             "web/src/run/RunControls.tsx",
-            "web/src/run/RunControls.test.tsx",
-            "web/src/app/App.tsx (mount only)"
+            "web/src/run/RunControls.test.tsx"
           ],
           "done_when": [
-            "Run and STOP live in web/src/run/ and behave as before",
-            "Shows robot sees: with the latest variable and confidence, or nothing",
-            "Run is disabled while the robot is not connected; STOP is never disabled"
+            "Run and STOP live in web/src/run/ and work in the top bar",
+            "Run works in the simulator at any time; the real robot is a separate, deliberate choice",
+            "STOP is always visible and enabled"
           ],
           "test_plan": [
-            "With a fake runner and link, check button states for disconnected, idle and running",
-            "Check that Escape calls stop"
+            "With fake runner and link: check button states for disconnected, idle and running on both targets",
+            "Check Escape calls stop"
           ],
-          "pitfalls": [],
+          "pitfalls": [
+            "Switching target while a program runs must stop it first."
+          ],
           "out_of_scope": [
-            "What the program does (WS5-1)"
+            "Event handling (WS5-1)",
+            "The setup screen (WS9-2)"
           ],
           "depends": [
-            "WS5-1",
-            "WS5-2"
+            "WS5-2",
+            "WS9-1"
           ],
           "size": "S",
-          "area": "code"
+          "area": "code",
+          "phase": "core",
+          "owner": "Partner: app and camera"
         }
       ]
     },
@@ -1382,7 +1588,9 @@
             "WS0-2"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "core",
+          "owner": "Hardware team"
         },
         {
           "id": "WS6-2",
@@ -1459,7 +1667,9 @@
             "WS6-1"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "core",
+          "owner": "Hardware team"
         },
         {
           "id": "WS6-3",
@@ -1512,7 +1722,8 @@
           ],
           "pitfalls": [
             "Bits 2 and 3 of packet 7 are the wheel drops, so don't report them as bumps.",
-            "Stop the stream (`{150, 0}`, Pause/Resume Stream) before re-sending Stream after a reconnect, or two streams interleave."
+            "Stop the stream (`{150, 0}`, Pause/Resume Stream) before re-sending Stream after a reconnect, or two streams interleave.",
+            "Check on the real robot whether the counts go down when driving backward, and tell the web app side: the runtime measures distance either way, but a pose estimate (PR #32's odometry) depends on it."
           ],
           "out_of_scope": [
             "Using the sensor values in programs (a later task)"
@@ -1521,7 +1732,9 @@
             "WS6-2"
           ],
           "size": "M",
-          "area": "code"
+          "area": "code",
+          "phase": "core",
+          "owner": "Hardware team"
         },
         {
           "id": "WS6-4",
@@ -1578,7 +1791,9 @@
             "WS6-2"
           ],
           "size": "S",
-          "area": "code"
+          "area": "code",
+          "phase": "core",
+          "owner": "Hardware team"
         }
       ]
     },
@@ -1637,7 +1852,8 @@
           "done_when": [
             "Mini-DIN cable built per the pin table in OVERVIEW.md, with BRC wired to an ESP32 GPIO",
             "Voltage divider on Roomba TXD to ESP32 RX, measured at 3.3 V or less with a meter",
-            "Wiring diagram, meter reading and photo in docs/hardware.md"
+            "Wiring diagram, meter reading and photo in docs/hardware.md",
+            "One beep played from the ESP32 over serial (the hour 4 goal)"
           ],
           "test_plan": [
             "Meter on the divider output while streaming",
@@ -1652,7 +1868,9 @@
           "depends": [],
           "size": "M",
           "area": "hardware",
-          "human": true
+          "human": true,
+          "phase": "setup",
+          "owner": "Hardware team"
         },
         {
           "id": "WS7-2",
@@ -1698,7 +1916,9 @@
           "depends": [],
           "size": "S",
           "area": "hardware",
-          "human": true
+          "human": true,
+          "phase": "core",
+          "owner": "Hardware team"
         },
         {
           "id": "WS7-3",
@@ -1741,7 +1961,69 @@
           "depends": [],
           "size": "S",
           "area": "hardware",
-          "human": true
+          "human": true,
+          "phase": "vision",
+          "owner": "Hardware team"
+        },
+        {
+          "id": "WS7-4",
+          "title": "Tune moves on the demo floor, battery plan and test track",
+          "summary": "Make the real robot move accurately where it will be judged, and make sure it still has power when it matters.",
+          "runs_on": "The Roomba on the demo floor.",
+          "inputs": [
+            "The working hour 12 build (WS8-5)"
+          ],
+          "outputs": [
+            "Tuned `distanceScale` and `turnScale`",
+            "A charging routine and spare plan in docs/hardware.md"
+          ],
+          "steps": [
+            "Mark a test track (a mat or taped lines) the size of the demo area.",
+            "Run 'move forward 3 steps' and 'turn right' five times each; measure with a tape and protractor.",
+            "Set `distanceScale` and `turnScale` in `DEFAULT_CONFIG` (web/src/runtime/runtime.ts) from the average error, and re-run the square.",
+            "Time a full battery under demo use, write down when to recharge, and record whether a spare battery exists.",
+            "Note the floor, lighting and background used, so the vision tuning matches."
+          ],
+          "decisions": [
+            {
+              "choice": "Tune with scale factors, not new constants",
+              "why": "The runtime computes counts from the encoder geometry (about 225 per 10 cm step, 415 per wheel for 90 degrees; the planning doc rounds to 227 and 420). The scale factors correct for the floor without hiding that geometry."
+            },
+            {
+              "choice": "Tune on the demo floor",
+              "why": "Wheel slip differs between carpet, mat and hard floor, which the planning doc lists as a risk."
+            },
+            {
+              "choice": "A charging routine",
+              "why": "A flat battery during judging is a listed risk; charging between runs and having the simulator ready are the fallbacks."
+            }
+          ],
+          "files": [
+            "docs/hardware.md",
+            "docs/measurements.md"
+          ],
+          "done_when": [
+            "The 4 x (forward 3, turn right) square closes within 15 cm on the demo floor **[suggested]**",
+            "Scale factors are committed",
+            "Battery run time and the spare plan are written down"
+          ],
+          "test_plan": [
+            "Run the square three times in a row without repositioning"
+          ],
+          "pitfalls": [
+            "`DEFAULT_CONFIG` is in the runtime workstream's folder: send that one-line change as its own small PR."
+          ],
+          "out_of_scope": [
+            "Changing how moves are measured"
+          ],
+          "depends": [
+            "WS8-5"
+          ],
+          "size": "S",
+          "area": "hardware",
+          "human": true,
+          "phase": "polish",
+          "owner": "Hardware team"
         }
       ]
     },
@@ -1762,21 +2044,22 @@
       "tasks": [
         {
           "id": "WS8-1",
-          "title": "End-to-end teach and run",
-          "summary": "The water bottle demo from OVERVIEW.md on the real kit: every arrow T1 to T5 and R1 to R5 exercised in order.",
+          "title": "Hour 24 gate: teach an object, the robot reacts",
+          "summary": "The Teach and Run loop on the real kit, every arrow T1 to T5 and R1 to R5, ending with the demo program: when I see water_bottle, play the happy song and turn around.",
           "runs_on": "The whole kit.",
           "inputs": [
-            "Everything from WS1 to WS7"
+            "The working hour 12 build (WS8-5), the camera and vision (WS1 to WS4) and the Teach panel"
           ],
           "outputs": [
             "docs/measurements.md: delay and stopping distance; tuned K, threshold and default speed"
           ],
           "steps": [
             "Set up per docs/network.md, start the relay, open the capture page on the mounted phone and the smartboard page on the laptop.",
-            "Teach: capture the empty room, then teach `water_bottle` with 10 to 20 examples from different angles (T1 to T5).",
-            "Run: build 'when start: drive 150, 150' and 'when I see water_bottle: stop, play sound', press Start, and place the bottle 1.5 m ahead (R1 to R5).",
+            "Teach: capture the empty scene, then teach `water_bottle` with at least 15 pictures from different angles (T1 to T5).",
+            "Run: build 'when Run is pressed: move forward 10 steps' and 'when I see water_bottle: play happy, turn right, turn right', run it on the robot, and place the bottle 1.5 m ahead (R1 to R5).",
             "Measure camera-to-motor delay (film the robot and the bottle at 60 fps and count frames) and the stopping distance at 150 mm/s.",
-            "Tune K and the threshold (WS2-2) if it misses the bottle or stops for nothing, and record the final values and why."
+            "Tune K and the threshold (WS2-2) if it misses the bottle or stops for nothing, and record the final values and why.",
+            "If this gate slips, cut scope instead of pushing the next phase: vision can shrink to one taught object."
           ],
           "decisions": [
             {
@@ -1788,7 +2071,7 @@
             "docs/measurements.md"
           ],
           "done_when": [
-            "A student teaches water_bottle, builds when I see water_bottle: stop, play sound, and the Roomba stops and plays it",
+            "A kid teaches water_bottle, builds the 'when I see' program, and the Roomba plays the song and turns around",
             "Camera-to-motor delay and the stopping distance at 150 mm/s are written in docs/measurements.md",
             "The tuned classifier constants are recorded with the reason for each"
           ],
@@ -1803,17 +2086,16 @@
           ],
           "depends": [
             "WS3-2",
-            "WS5-3",
-            "WS6-4",
-            "WS6-3",
-            "WS7-1",
-            "WS7-2",
+            "WS5-1",
             "WS7-3",
-            "WS1-3"
+            "WS1-3",
+            "WS8-5"
           ],
           "size": "M",
           "area": "hardware",
-          "human": true
+          "human": true,
+          "phase": "vision",
+          "owner": "Everyone"
         },
         {
           "id": "WS8-2",
@@ -1861,9 +2143,499 @@
           ],
           "size": "S",
           "area": "docs",
-          "human": true
+          "human": true,
+          "phase": "polish",
+          "owner": "Everyone"
+        },
+        {
+          "id": "WS8-3",
+          "title": "Lock the hour-one decisions and answer the open questions",
+          "summary": "Confirm the planning doc's recommended defaults as a team, answer its open questions, and settle the points where the issues had to interpret it.",
+          "runs_on": "The team.",
+          "inputs": [
+            "The planning doc's decisions table and open questions"
+          ],
+          "outputs": [
+            "docs/decisions.md, which every other task can rely on"
+          ],
+          "steps": [
+            "Confirm or change each default: grades 2 to 4 with icons and a few words; 1 step = 10 cm and 90 degree turns; the browser sends wheel speeds and measures with encoders; own router or hotspot; JPEG over WebSocket through a laptop relay; smartboard app on http://localhost and phone page over self-signed HTTPS; Vite, React, Blockly, JS-Interpreter, TensorFlow.js; simulator by default.",
+            "Answer: does the Roomba battery hold a charge and is there a spare; which phone is the camera and does it accept the certificate; is our own router allowed; who leads the pitch.",
+            "Decide the interpretations: whether finding an object's position is in scope (WS1-3); the object chip as a pre-filled 'when I see' (WS4-1); firing after 3 stable frames and ending the current move (WS5-1).",
+            "Decide which firmware to keep: `firmware/` (Arduino) or `firmware-idf/`.",
+            "Write each answer and who decided it in docs/decisions.md. A change to a contract goes into the planning doc first."
+          ],
+          "decisions": [
+            {
+              "choice": "Decide in hour one",
+              "why": "Both sides build against these in parallel; a late change means rework on each side of a seam."
+            }
+          ],
+          "files": [
+            "docs/decisions.md"
+          ],
+          "done_when": [
+            "Every decision and open question has an answer and an owner in docs/decisions.md"
+          ],
+          "test_plan": [
+            "Each owner reads docs/decisions.md and confirms their rows"
+          ],
+          "pitfalls": [
+            "An unanswered question defaults silently; write 'default accepted' where that is the answer."
+          ],
+          "out_of_scope": [
+            "Building anything"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "docs",
+          "human": true,
+          "phase": "setup",
+          "owner": "Everyone"
+        },
+        {
+          "id": "WS8-4",
+          "title": "Demo script, slides, backup video and rehearsal",
+          "summary": "The 3-minute pitch: story, slides, a live demo with a volunteer, and a backup video in case the robot or network fails.",
+          "runs_on": "The demo floor.",
+          "inputs": [
+            "The working teach-and-run loop (WS8-1)"
+          ],
+          "outputs": [
+            "docs/demo.md, the slides and a backup video"
+          ],
+          "steps": [
+            "Hook: 'This Roomba was headed for the landfill. Now it teaches kids to code.' Hold up the robot.",
+            "Code: a volunteer builds repeat 4: forward 3, turn right; blocks light up as the real Roomba drives a square.",
+            "Teach: hold up a water bottle, name it, capture; the water_bottle block appears.",
+            "See: add 'when I see water_bottle: play happy song, turn around' and wave the bottle.",
+            "Close on privacy (no images stored), cost (reused devices plus a cheap ESP32) and the classroom vision. Use architecture.png on the architecture slide.",
+            "Record the backup video by hour 40 and rehearse three times on the demo floor."
+          ],
+          "decisions": [
+            {
+              "choice": "A backup video",
+              "why": "The planning doc's fallback for a dead battery or failed network during judging."
+            },
+            {
+              "choice": "A volunteer builds the program",
+              "why": "It shows the blocks are usable by someone who has never seen them."
+            }
+          ],
+          "files": [
+            "docs/demo.md"
+          ],
+          "done_when": [
+            "The script runs in about 3 minutes",
+            "Backup video recorded by hour 40",
+            "Rehearsed three times on the demo floor, with a fallback for each step"
+          ],
+          "test_plan": [
+            "Time each rehearsal and note what failed"
+          ],
+          "pitfalls": [
+            "Keep video files out of the repo; link to where they are stored."
+          ],
+          "out_of_scope": [
+            "New features after the hour 36 freeze"
+          ],
+          "depends": [
+            "WS8-1"
+          ],
+          "size": "M",
+          "area": "docs",
+          "human": true,
+          "phase": "ship",
+          "owner": "Pitch lead, with everyone"
+        },
+        {
+          "id": "WS8-5",
+          "title": "Hour 12 gate: the real Roomba runs a kid's program",
+          "summary": "The make-or-break milestone: a block program built on the smartboard drives the real Roomba. Everything after builds on it.",
+          "runs_on": "The whole kit without the camera.",
+          "inputs": [
+            "The robot link and run controls (WS5-2, WS5-3)",
+            "The firmware (WS6)",
+            "Cable, power and network (WS7-1, WS7-2, WS0-4)"
+          ],
+          "outputs": [
+            "A working build that vision work starts from"
+          ],
+          "steps": [
+            "Put the laptop and ESP32 on our router and enter the ESP32's address.",
+            "Build the square: repeat 4: forward 3, turn right. Run it in the simulator, then on the robot.",
+            "Press STOP mid-run, then close the laptop lid mid-run: the robot must stop both times.",
+            "If it does not work by hour 12, cut scope rather than start vision work: record what is cut and who is fixing what."
+          ],
+          "decisions": [
+            {
+              "choice": "A dedicated gate issue",
+              "why": "Each part can pass its own tests while the kit still fails together. One person owns proving the whole path."
+            },
+            {
+              "choice": "Test STOP and the watchdog here",
+              "why": "A robot among children must stop on both a button press and a lost connection before more behaviour is added."
+            }
+          ],
+          "files": [
+            "docs/measurements.md"
+          ],
+          "done_when": [
+            "The square runs on the real Roomba from the smartboard",
+            "STOP stops it at once",
+            "Losing the connection stops it within about half a second"
+          ],
+          "test_plan": [
+            "Run the square three times"
+          ],
+          "pitfalls": [
+            "Take the Roomba off the dock and wake it before testing."
+          ],
+          "out_of_scope": [
+            "The camera and vision"
+          ],
+          "depends": [
+            "WS5-2",
+            "WS5-3",
+            "WS6-3",
+            "WS6-4",
+            "WS7-1",
+            "WS7-2",
+            "WS0-4"
+          ],
+          "size": "S",
+          "area": "hardware",
+          "human": true,
+          "phase": "core",
+          "owner": "Everyone"
         }
       ]
+    },
+    {
+      "id": "WS9",
+      "key": "shell",
+      "title": "App shell and UI",
+      "goal": "The single touch-screen page: Code and Teach modes, the top bar, the teacher setup screen, and kid-friendly styling and errors.",
+      "diagram": {
+        "components": [
+          "Smartboard web app"
+        ],
+        "steps": []
+      },
+      "paths": [
+        "web/src/app/",
+        "web/src/index.css",
+        "web/src/setup/"
+      ],
+      "tasks": [
+        {
+          "id": "WS9-1",
+          "title": "Page layout, top bar and Code / Teach modes",
+          "summary": "Replace the temporary test page with the planning doc's layout: a top bar, a block workspace in the middle, a right panel, and a toggle between Code and Teach.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "`BlocklyWorkspace` (PR #28)",
+            "The simulator view (WS10-1) and, later, camera and Teach components"
+          ],
+          "outputs": [
+            "Slots other workstreams mount into: top bar controls, right panel, Teach mode, setup screen"
+          ],
+          "steps": [
+            "In `web/src/app/App.tsx`: a top bar with the robot connection light (green or red), Run, STOP and a Code / Teach toggle.",
+            "Code mode: the toolbox on the left, the Blockly workspace in the centre, and a right panel for the camera, 'robot sees' and the simulator.",
+            "Teach mode: a full-width slot for the Teach panel (WS3-1).",
+            "Hide the inactive mode with CSS and keep the workspace mounted; call `Blockly.svgResize(workspace)` when Code mode comes back.",
+            "Own the robot and runner instances here and pass them down, so switching between simulator and real robot happens in one place.",
+            "Use placeholders for parts that do not exist yet."
+          ],
+          "decisions": [
+            {
+              "choice": "Keep both modes mounted",
+              "why": "Unmounting Blockly throws away the kid's program, and switching to Teach mid-lesson is normal."
+            },
+            {
+              "choice": "Slots instead of one big component",
+              "why": "The camera, simulator, Teach panel and run controls belong to other workstreams; slots let them land without editing the same lines."
+            },
+            {
+              "choice": "The shell owns the robot",
+              "why": "Run controls, setup screen and simulator all need the same instance."
+            }
+          ],
+          "files": [
+            "web/src/app/App.tsx",
+            "web/src/app/App.css",
+            "web/src/app/layout.test.tsx"
+          ],
+          "done_when": [
+            "The top bar has the connection light, Run, STOP and the Code / Teach toggle",
+            "Code mode shows toolbox, workspace and right panel",
+            "Switching modes keeps the program",
+            "The existing tests pass and the starter square still runs"
+          ],
+          "test_plan": [
+            "Build a program, switch to Teach and back, and check it is unchanged",
+            "Check the layout at 1920 x 1080 and on a smaller laptop screen"
+          ],
+          "pitfalls": [
+            "PR #32 (levels) also edits App.tsx: agree who merges first."
+          ],
+          "out_of_scope": [
+            "Teach panel contents (WS3-1)",
+            "Setup screen (WS9-2)",
+            "Final styling (WS9-3)"
+          ],
+          "depends": [],
+          "size": "M",
+          "area": "code",
+          "phase": "setup",
+          "owner": "Partner: app and camera"
+        },
+        {
+          "id": "WS9-2",
+          "title": "Teacher setup screen",
+          "summary": "A small screen for the teacher: connect the robot and phone camera with a test button each, choose real robot or simulator only, and reset the classroom session.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "The robot link (WS5-2)",
+            "Later, `<CameraView/>` (WS1-2) and `clearAll()` (WS2-3)"
+          ],
+          "outputs": [
+            "The stored robot address and target mode",
+            "A reset for the next class"
+          ],
+          "steps": [
+            "`web/src/setup/SetupScreen.tsx`, opened from the top bar.",
+            "A field for the ESP32 address, saved in localStorage, with a 'beep the robot' button that calls `robot.sound(1)`.",
+            "A 'show camera' test area; show 'camera not set up yet' until WS1-2 exists.",
+            "A real robot / simulator only toggle, starting on simulator only each time the page loads **[suggested]**.",
+            "'Reset classroom session': after a confirmation, clear taught objects (when vision exists) and reload the starter program."
+          ],
+          "decisions": [
+            {
+              "choice": "Typed address, no scanning",
+              "why": "A web page cannot reliably scan the local network, and the address is reserved on the router (WS0-4). Scanning stays a possible later addition."
+            },
+            {
+              "choice": "Simulator only on every load **[suggested]**",
+              "why": "Moving a real robot should be something the teacher turned on in this lesson."
+            },
+            {
+              "choice": "Confirm before reset",
+              "why": "It destroys a class's work."
+            }
+          ],
+          "files": [
+            "web/src/setup/SetupScreen.tsx",
+            "web/src/setup/SetupScreen.test.tsx",
+            "web/src/app/App.tsx (open the screen)"
+          ],
+          "done_when": [
+            "The teacher can enter the robot address and hear a test beep",
+            "There is a camera test area",
+            "The real/simulator toggle controls where programs run",
+            "Reset clears the session after a confirmation"
+          ],
+          "test_plan": [
+            "With the fake ESP32: enter its address and check the beep command arrives",
+            "Reset and check the workspace shows the starter program"
+          ],
+          "pitfalls": [
+            "Only the address goes into localStorage; never taught objects or frames."
+          ],
+          "out_of_scope": [
+            "The WebSocket link itself (WS5-2)"
+          ],
+          "depends": [
+            "WS9-1",
+            "WS5-2"
+          ],
+          "size": "M",
+          "area": "code",
+          "phase": "core",
+          "owner": "Partner: app and camera"
+        },
+        {
+          "id": "WS9-3",
+          "title": "Smartboard styling and friendly errors",
+          "summary": "Make the app usable by kids on a touch smartboard, and turn technical failures into messages a child can act on.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "The layout, Teach panel and run controls"
+          ],
+          "outputs": [
+            "A styled app that passes the planning doc's kid UX rules"
+          ],
+          "steps": [
+            "Touch targets at least 48 px; no action needs right-click or hover; dragging works with a finger.",
+            "Large type, high contrast, and an icon on every button.",
+            "Add `web/src/app/messages.ts` mapping failures to plain messages, for example 'The robot is asleep. Ask your teacher to check it!' for a lost connection, and one each for no camera and nothing under 'when Run is pressed'.",
+            "Replace raw error strings in the UI with those messages and log the technical detail to the console.",
+            "Check it on the actual smartboard from the back of the room."
+          ],
+          "decisions": [
+            {
+              "choice": "One message table",
+              "why": "Every workstream's errors then sound the same, and the wording can be fixed in one place."
+            },
+            {
+              "choice": "Say what to do next",
+              "why": "'WebSocket closed' means nothing to a child; 'ask your teacher' gets the lesson moving."
+            }
+          ],
+          "files": [
+            "web/src/app/messages.ts",
+            "web/src/app/App.css",
+            "web/src/index.css"
+          ],
+          "done_when": [
+            "All touch targets are at least 48 px and nothing needs hover or right-click",
+            "No technical error text is shown to kids",
+            "Readable from the back of the room on the smartboard"
+          ],
+          "test_plan": [
+            "Disconnect the robot, cover the camera and run an empty program; check each message",
+            "Touch-only walkthrough of the demo"
+          ],
+          "pitfalls": [
+            "Other folders' CSS belongs to their workstreams: set shared sizes in index.css and file issues for the rest."
+          ],
+          "out_of_scope": [
+            "Block labels (WS4-4)",
+            "Challenge cards (#31)"
+          ],
+          "depends": [
+            "WS9-1",
+            "WS3-1",
+            "WS5-3"
+          ],
+          "size": "M",
+          "area": "code",
+          "phase": "polish",
+          "owner": "Partner: app and camera"
+        }
+      ]
+    },
+    {
+      "id": "WS10",
+      "key": "simulator",
+      "title": "Simulator",
+      "goal": "A top-down Roomba on a grid that shows what a program will do. The runtime cannot tell it from the real robot.",
+      "diagram": {
+        "components": [],
+        "steps": []
+      },
+      "paths": [
+        "web/src/sim/"
+      ],
+      "tasks": [
+        {
+          "id": "WS10-1",
+          "title": "Top-down simulator view",
+          "summary": "Draw the pretend robot on a grid in the right panel, so kids can run their program on screen before the real robot moves. This is the hour 4 gate.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "`createFakeRobot().getPose()` and its telemetry (`web/src/robot/fakeRobot.ts`)"
+          ],
+          "outputs": [
+            "`<SimulatorView/>` for the right panel (WS9-1)"
+          ],
+          "steps": [
+            "Already in place (PR #28): the fake robot turns drive commands into motion, encoder counts and a pose. Only the picture is missing.",
+            "Add `web/src/sim/SimulatorView.tsx`: an SVG grid with one square per step (100 mm), the robot as a 340 mm circle with a nose showing its heading, and its trail.",
+            "Redraw from `getPose()` on each telemetry message; keep the view centred, growing it as the robot moves.",
+            "Add 'reset robot' (`robot.reset()`) and clear the trail; keep a 'pretend bump' button for trying 'when bumped'.",
+            "PR #32 has `TrackView.tsx` with the same screen transform: agree with its author, and make the level path an overlay on this view rather than a second map."
+          ],
+          "decisions": [
+            {
+              "choice": "Draw the existing fake robot",
+              "why": "The planning doc asks for a simulator the runtime cannot tell from the real robot; the fake robot already implements the same `Robot` interface with encoder counts."
+            },
+            {
+              "choice": "One grid square per step",
+              "why": "Kids can count squares and match them to 'move forward 3 steps'."
+            },
+            {
+              "choice": "SVG",
+              "why": "It scales cleanly on a projector and needs no new library."
+            }
+          ],
+          "files": [
+            "web/src/sim/SimulatorView.tsx",
+            "web/src/sim/SimulatorView.test.tsx",
+            "web/src/sim/README.md"
+          ],
+          "done_when": [
+            "Running the starter program draws a square on the grid",
+            "The robot's heading is visible",
+            "Reset puts it back at the start"
+          ],
+          "test_plan": [
+            "With a fast fake robot (`speedFactor`), run the square and check the final pose is near the start",
+            "Check the view keeps the robot visible after ten long moves"
+          ],
+          "pitfalls": [
+            "Don't dispose the fake robot on React re-mounts; StrictMode runs effects twice in development."
+          ],
+          "out_of_scope": [
+            "Level paths and scoring (#31)",
+            "Physics beyond the existing model"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "code",
+          "phase": "setup",
+          "owner": "Partner: app and camera"
+        }
+      ]
+    },
+    {
+      "id": "WS11",
+      "key": "levels",
+      "title": "Challenge cards and levels",
+      "goal": "The planning doc's stretch goal 'challenge cards' (Polish phase, dropped first if a gate slips). Tracked in issue #31 with PR #32. Level code goes in web/src/levels/; the PR's TrackView.tsx should move there or build on the simulator view (WS10-1).",
+      "diagram": {
+        "components": [],
+        "steps": []
+      },
+      "paths": [
+        "web/src/levels/"
+      ],
+      "tasks": []
+    }
+  ],
+  "source": "Roomba Coding Kit: Hackathon Planning Doc (28 Nov 2026)",
+  "phases": [
+    {
+      "key": "setup",
+      "name": "Setup",
+      "hours": "hours 0 to 4",
+      "gate": "blocks drive the simulator"
+    },
+    {
+      "key": "core",
+      "name": "Core",
+      "hours": "hours 4 to 12",
+      "gate": "the real Roomba runs a kid's program (the make-or-break milestone)"
+    },
+    {
+      "key": "vision",
+      "name": "Vision",
+      "hours": "hours 12 to 24",
+      "gate": "teach an object, the robot reacts"
+    },
+    {
+      "key": "polish",
+      "name": "Polish",
+      "hours": "hours 24 to 36",
+      "gate": "feature freeze at hour 36, only fixes after"
+    },
+    {
+      "key": "ship",
+      "name": "Ship",
+      "hours": "hours 36 to 48",
+      "gate": "backup video by hour 40, pitch rehearsed 3 times on the demo floor"
     }
   ]
 }
