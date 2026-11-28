@@ -1,0 +1,132 @@
+import type { Pose } from "../robot/fakeRobot";
+import type { Pt } from "../levels/pathTracker";
+
+// Top-down view of the level path and where the robot thinks it is.
+// Works in mm. On screen, the robot's starting "forward" points up.
+
+interface Props {
+  path: Pt[] | null;
+  toleranceMm: number;
+  stepMm: number;
+  pose: Pose;
+  trail: Pt[];
+  offTrack: boolean;
+}
+
+const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
+
+// Robot frame (x forward, y left) -> screen (x right, y down).
+const sx = (p: Pt) => -p.y;
+const sy = (p: Pt) => -p.x;
+
+export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offTrack }: Props) {
+  const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
+  const pad = 300;
+  let minX = Math.min(...all.map(sx)) - pad;
+  let maxX = Math.max(...all.map(sx)) + pad;
+  let minY = Math.min(...all.map(sy)) - pad;
+  let maxY = Math.max(...all.map(sy)) + pad;
+  // Keep a minimum size and a square-ish shape so small levels aren't huge.
+  const size = Math.max(1200, maxX - minX, maxY - minY);
+  const cx = (minX + maxX) / 2;
+  const cy = (minY + maxY) / 2;
+  minX = cx - size / 2;
+  maxX = cx + size / 2;
+  minY = cy - size / 2;
+  maxY = cy + size / 2;
+
+  const toPts = (pts: Pt[]) => pts.map((p) => `${sx(p)},${sy(p)}`).join(" ");
+  const dots = path ? stepDots(path, stepMm) : [];
+  const end = path?.[path.length - 1];
+  const h = (pose.heading * Math.PI) / 180;
+  const nose = { x: pose.x + Math.cos(h) * ROBOT_RADIUS, y: pose.y + Math.sin(h) * ROBOT_RADIUS };
+
+  return (
+    <svg
+      className="track"
+      viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
+      role="img"
+      aria-label="Map of the level path and the robot"
+    >
+      {path && (
+        <>
+          {/* the allowed band around the path */}
+          <polyline
+            points={toPts(path)}
+            fill="none"
+            stroke="#dbeafe"
+            strokeWidth={toleranceMm * 2}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+          />
+          <polyline
+            points={toPts(path)}
+            fill="none"
+            stroke="#3b82f6"
+            strokeWidth={14}
+            strokeDasharray="40 30"
+            strokeLinejoin="round"
+          />
+          {dots.map((d, i) => (
+            <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#1d4ed8" />
+          ))}
+          {end && (
+            <text x={sx(end)} y={sy(end) + 70} fontSize={200} textAnchor="middle">
+              ⭐
+            </text>
+          )}
+        </>
+      )}
+
+      {/* start marker */}
+      <circle cx={0} cy={0} r={60} fill="none" stroke="#16a34a" strokeWidth={14} />
+
+      {/* where the robot has been */}
+      {trail.length > 1 && (
+        <polyline
+          points={toPts(trail)}
+          fill="none"
+          stroke={offTrack ? "#dc2626" : "#f97316"}
+          strokeWidth={22}
+          strokeLinejoin="round"
+          strokeLinecap="round"
+        />
+      )}
+
+      {/* the robot */}
+      <circle
+        cx={sx(pose)}
+        cy={sy(pose)}
+        r={ROBOT_RADIUS}
+        fill={offTrack ? "#fecaca" : "#e2e8f0"}
+        fillOpacity={0.5}
+        stroke={offTrack ? "#dc2626" : "#334155"}
+        strokeWidth={14}
+      />
+      <line
+        x1={sx(pose)}
+        y1={sy(pose)}
+        x2={sx(nose)}
+        y2={sy(nose)}
+        stroke={offTrack ? "#dc2626" : "#334155"}
+        strokeWidth={24}
+        strokeLinecap="round"
+      />
+    </svg>
+  );
+}
+
+/** A dot every step along the path, so kids can count steps. */
+function stepDots(path: Pt[], stepMm: number): Pt[] {
+  const out: Pt[] = [];
+  for (let i = 0; i < path.length - 1; i++) {
+    const a = path[i];
+    const b = path[i + 1];
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    const n = Math.round(len / stepMm);
+    for (let k = 1; k <= n; k++) {
+      out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+    }
+  }
+  return out;
+}

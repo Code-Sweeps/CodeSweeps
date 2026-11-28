@@ -46,3 +46,22 @@ in `App.tsx`. Nothing in the blocks or runtime needs to change.
 
 `DEFAULT_CONFIG` in `src/runtime/runtime.ts`: `distanceScale` and `turnScale`
 correct short or long moves and turns; `driveSpeed` and `turnSpeed` set speeds.
+
+## Levels
+
+Each level shows a path on screen; the kid writes code that makes the robot
+drive the same shape, wherever it's placed in the room. No floor markings.
+
+- The robot's position comes from its wheel encoders (`src/robot/odometry.ts`),
+  so this works the same for the fake robot and the real Roomba.
+- `src/levels/pathTracker.ts` fails the level if the robot drifts more than the
+  tolerance (default 15 cm) from the path, and only counts the goal if the robot
+  followed the whole path (no shortcuts).
+- Levels live in `src/levels/levels.ts` as data: path in steps, allowed blocks,
+  tolerance, bonus-star block count, hint. Add a level by adding an entry, and
+  add its solution to `src/levels/levels.test.ts` so the tests prove it's solvable.
+- With the real robot there's no automatic reset: carry it back to the start
+  (facing the same way) before each try.
+
+Dev tip: in `npm run dev`, the browser console has `workspace` and
+`loadProgram(json)` for loading block programs quickly.
