@@ -1,0 +1,33 @@
+# Keeps one GitHub issue per task in workstreams.json, plus a milestone and a stream:<key> label
+# per workstream. Runs when workstreams.json changes on main, or by hand. It creates and updates
+# issues and adds labels; it never closes an issue or removes a label, so owners and queue labels
+# (agent-ready:<username>, agent-queue) that people added stay put.
+name: workstreams
+
+on:
+  push:
+    branches: [main]
+    paths: [workstreams.json, tools/workstreams.py]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: workstreams
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Sync issues, milestones and labels
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python3 tools/workstreams.py sync --repo "$GITHUB_REPOSITORY" --apply

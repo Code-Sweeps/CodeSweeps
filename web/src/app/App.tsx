@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type * as Blockly from "blockly";
-import BlocklyWorkspace from "./components/BlocklyWorkspace";
-import { generateProgram } from "./blocks/blocks";
-import { ProgramRunner, type RunStatus, type RuntimeEvents } from "./runtime/runtime";
-import { createFakeRobot, type Pose } from "./robot/fakeRobot";
-import { createWsRobot, STATUS_LABEL, type ConnectionStatus } from "./robot/wsRobot";
-import SimView from "./sim/SimView";
-import { DEFAULT_WORLD } from "./sim/world";
+import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
+import { generateProgram } from "../blocks/blocks";
+import { ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
+import { createFakeRobot, type Pose } from "../robot/fakeRobot";
+import { createWsRobot, STATUS_LABEL, type ConnectionStatus } from "../robot/wsRobot";
+import SimView from "../sim/SimView";
+import { DEFAULT_WORLD } from "../sim/world";
 import "./App.css";
 
 // Temporary page for the blocks + runtime + simulator + real robot link.

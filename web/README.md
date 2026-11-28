@@ -1,7 +1,8 @@
 # Roomba Coder: web app
 
 Kids build programs with Scratch-style blocks; the runtime drives the Roomba.
-See the planning doc for the full design and the robot contract.
+See [OVERVIEW.md](../OVERVIEW.md) for the design and the robot contract, and
+[docs/workstreams.md](../docs/workstreams.md) for who builds what.
 
 ## Run it
 
@@ -21,6 +22,23 @@ Press **Run**: the starter program drives the pretend robot in a square, each
 block lights up while it runs, and the panel shows the commands sent.
 **STOP** halts it at any point.
 
+## Folders and who owns them
+
+Each folder under `src/` belongs to one workstream from the architecture diagram, so pull requests
+for different parts don't collide. CI checks that every file sits in a folder some workstream owns.
+
+| Folder | Workstream | Diagram |
+| --- | --- | --- |
+| `src/app/`, `src/main.tsx`, `src/index.css` | WS0 Contracts and scaffold | Smartboard web app (the shell) |
+| `src/frames/` | WS1 Phone capture | end of T3 and R2 |
+| `src/vision/` | WS2 Vision module | Image model, classifier, saved examples (T4, R3) |
+| `src/teach/` | WS3 Teach panel | Teach panel (T2, T5) |
+| `src/blocks/` | WS4 Block editor | Block editor (R1) |
+| `src/runtime/`, `src/robot/`, `src/run/` | WS5 Runtime and run controls | Program runtime, Run controls (R4) |
+| `capture/` | WS1 Phone capture | the phone's page (start of T3 and R2) |
+
+Empty folders have a README saying which issues fill them.
+
 ## How it fits together
 
 | File | What it does |
@@ -35,13 +53,13 @@ block lights up while it runs, and the panel shows the commands sent.
 | `src/blocks/blocks.ts` | Block definitions and the code each one generates. |
 | `src/blocks/toolbox.ts` | The block menu and the starter program. |
 | `src/runtime/runtime.ts` | Runs generated code in JS-Interpreter: encoder-based moves, 200 ms drive heartbeat, highlighting, STOP, "robot not answering" timeout. |
-| `src/components/BlocklyWorkspace.tsx` | Mounts Blockly (zelos renderer, local media so it works offline). |
-| `src/App.tsx` | Temporary page wiring it all together. |
+| `src/blocks/BlocklyWorkspace.tsx` | Mounts Blockly (zelos renderer, local media so it works offline). |
+| `src/app/App.tsx` | The app shell: wires the panels together. Temporary layout for now. |
 
 ### Plugging in the simulator or the real robot
 
 Implement `Robot` and pass it to `ProgramRunner` instead of `createFakeRobot()`
-in `App.tsx`. Nothing in the blocks or runtime needs to change.
+in `src/app/App.tsx`. Nothing in the blocks or runtime needs to change.
 
 ### Adding a block
 

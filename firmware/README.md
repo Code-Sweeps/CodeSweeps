@@ -49,3 +49,17 @@ Every move is timed and stops on its own. A bumper hit, or the Roomba dropping o
 - **`beep` makes no sound:** the Roomba is asleep (press CLEAN), you skipped `init`, or the TX wire / GND is wrong.
 - **`status` says "no reply":** check the RX wire and the divider on GPIO 18. TX can work while RX is broken.
 - **Moves stop immediately with "Passive":** the Roomba is lifted or sees a cliff. Put it flat on the floor.
+
+## Where this fits
+
+This folder is **WS6 ESP32 firmware** (`stream:firmware`, [docs/workstreams.md](../docs/workstreams.md)): the ESP32 box in the diagram and step R5. The serial console here is the bring-up stage; the issues below replace it with the WebSocket link to the smartboard tab, reusing the `Roomba` class in `src/Roomba.{h,cpp}`.
+
+| Task                             | Issue | Builds on                                                  |
+| -------------------------------- | ----- | ---------------------------------------------------------- |
+| WS0-2 Scaffold                   | #3    | add a `native` test environment next to `esp32s3`          |
+| WS6-1 Wi-Fi and WebSocket server | #19   | replaces the console as the command source                 |
+| WS6-2 Open Interface driver      | #20   | the existing `Roomba` class: add Song/Play, keep Safe mode |
+| WS6-3 Sensor stream              | #21   | Stream (148) instead of polling `readStatus()`             |
+| WS6-4 Watchdog                   | #22   | stop after 500 ms without a command                        |
+
+`firmware-idf/` is the same bring-up written for ESP-IDF. Which of the two the team carries forward is an open decision; the WS6 guides assume this PlatformIO version.
