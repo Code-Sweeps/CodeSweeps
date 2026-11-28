@@ -164,7 +164,85 @@
   border: 2px solid #cbd5e1;
   border-radius: 10px;
 }
-.hint {
+.connect-hint {
   font-size: 14px;
+  color: #475569;
+}
+
+.levelbar {
+  display: flex;
+  gap: 8px;
+  padding: 10px 20px;
+  background: #f1f5f9;
+  border-bottom: 1px solid #e2e8f0;
+}
+.level-btn {
+  font: inherit;
+  font-weight: 700;
+  font-size: 18px;
+  min-width: 56px;
+  min-height: 48px;
+  padding: 0 16px;
+  border-radius: 12px;
+  border: 2px solid #cbd5e1;
+  background: white;
+  color: #0f172a;
+  cursor: pointer;
+}
+.level-btn.active {
+  border-color: #2563eb;
+  background: #dbeafe;
+}
+
+.level-title {
+  font-size: 20px !important;
+  margin: 0 0 6px !important;
+}
+.instructions {
+  font-size: 17px;
+  margin: 0 0 12px;
+}
+.track {
+  width: 100%;
+  aspect-ratio: 1;
+  background: white;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  display: block;
+  margin-bottom: 12px;
+}
+.result {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  border-radius: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  font-size: 16px;
+}
+.result strong {
+  font-size: 18px;
+}
+.result-success {
+  background: #dcfce7;
+  color: #14532d;
+}
+.result-fail {
+  background: #fee2e2;
+  color: #7f1d1d;
+}
+.hint {
+  font-style: italic;
+}
+.btn-next {
+  width: 100%;
+  margin-top: 4px;
+}
+.debug {
+  margin-top: 16px;
+  font-size: 14px;
+}
+.debug summary {
+  cursor: pointer;
   color: #475569;
 }
