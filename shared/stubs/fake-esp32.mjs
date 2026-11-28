@@ -1,42 +1,31 @@
-// A pretend ESP32 + Roomba that speaks the same WebSocket contract as the real
-// firmware, so the web app can be tested end to end without hardware.
-// It is also a reference for the firmware: same messages, same 500 ms watchdog.
+// A pretend ESP32 + Roomba on the network (WS0-3). It sits exactly where the
+// ESP32 sits, speaks the same WebSocket contract as the firmware, and has the
+// same 500 ms watchdog, so the web app's robot link can be tested with no hardware.
 //
-//   npm run fake-esp32            # listens on ws://localhost:8181
-//   npm run fake-esp32 -- 9000    # another port
+//   cd shared && npm install
+//   npm run fake-esp32            # listens on ws://localhost:81, like the firmware
+//   npm run fake-esp32 -- 8181    # another port
 //
 // Keys while running: b = bump both, l = bump left, r = bump right,
 // s = go silent / resume (no telemetry, to test "robot not answering"), q = quit.
+//
+// Message checks are written out by hand for now. When the WS0-1 schemas land
+// (shared/schemas/command.schema.json), validate against those instead.
 
-import { WebSocketServer, type WebSocket } from "ws";
-import { MM_PER_COUNT } from "../src/robot/encoders.ts";
+import { WebSocketServer } from "ws";
 
-export interface FakeEsp32Options {
-  /** 0 picks a free port. */
-  port?: number;
-  telemetryHz?: number;
-  watchdogMs?: number;
-  log?: (msg: string) => void;
-}
-
-export interface FakeEsp32 {
-  /** Resolves with the port once listening. */
-  ready: Promise<number>;
-  bump(side: "left" | "right" | "both"): void;
-  /** Stop sending telemetry (true) or resume (false). */
-  setSilent(silent: boolean): void;
-  /** Current wheel speeds, for tests. */
-  wheels(): { left: number; right: number };
-  /** Every valid command received, for tests. */
-  received: object[];
-  close(): Promise<void>;
-}
+// Same maths as web/src/robot/encoders.ts: 72 mm wheel, 508.8 counts per turn.
+const MM_PER_COUNT = (Math.PI * 72) / 508.8;
 
 /** A bump stays pressed for this many packets, like a bumper held against a wall. */
 const BUMP_PACKETS = 3;
 
-export function startFakeEsp32(opts: FakeEsp32Options = {}): FakeEsp32 {
-  const hz = opts.telemetryHz ?? 20;
+/**
+ * @param {{ port?: number, telemetryHz?: number, watchdogMs?: number, log?: (msg: string) => void }} [opts]
+ *   port 0 picks a free port.
+ */
+export function startFakeEsp32(opts = {}) {
+  const hz = opts.telemetryHz ?? 15;
   const watchdogMs = opts.watchdogMs ?? 500;
   const log = opts.log ?? (() => {});
 
@@ -48,10 +37,12 @@ export function startFakeEsp32(opts: FakeEsp32Options = {}): FakeEsp32 {
   let bumpR = 0;
   let silent = false;
   let lastCommand = Date.now();
-  const received: object[] = [];
+  /** Every accepted command, for tests. */
+  const received = [];
 
-  const wss = new WebSocketServer({ port: opts.port ?? 8181 });
-  const ready = new Promise<number>((resolve, reject) => {
+  const wss = new WebSocketServer({ port: opts.port ?? 81 });
+  /** Resolves with the port once listening. */
+  const ready = new Promise((resolve, reject) => {
     wss.once("listening", () => {
       const addr = wss.address();
       resolve(typeof addr === "object" && addr ? addr.port : 0);
@@ -59,44 +50,44 @@ export function startFakeEsp32(opts: FakeEsp32Options = {}): FakeEsp32 {
     wss.once("error", reject);
   });
 
-  wss.on("connection", (ws: WebSocket, req) => {
+  wss.on("connection", (ws, req) => {
     log(`app connected from ${req.socket.remoteAddress}`);
     ws.on("message", (raw) => handle(String(raw)));
     ws.on("close", () => log("app disconnected"));
   });
 
-  function handle(text: string) {
-    let m: Record<string, unknown>;
+  function handle(text) {
+    let m;
     try {
       m = JSON.parse(text);
     } catch {
-      log(`!! not JSON: ${text}`);
+      log(`rejected (not JSON): ${text}`);
       return;
     }
-    const isSpeed = (v: unknown) => Number.isInteger(v) && Math.abs(v as number) <= 500;
-    switch (m.cmd) {
+    const isSpeed = (v) => Number.isInteger(v) && Math.abs(v) <= 500;
+    switch (m?.cmd) {
       case "drive":
         if (!isSpeed(m.left) || !isSpeed(m.right)) {
-          log(`!! bad drive (need integers -500..500): ${text}`);
+          log(`rejected (speeds must be integers -500..500): ${text}`);
           return;
         }
         if (m.left !== left || m.right !== right) log(`drive left=${m.left} right=${m.right}`);
-        left = m.left as number;
-        right = m.right as number;
+        left = m.left;
+        right = m.right;
         break;
       case "stop":
         if (left || right) log("stop");
         left = right = 0;
         break;
       case "sound":
-        if (!Number.isInteger(m.id) || (m.id as number) < 0) {
-          log(`!! bad sound id: ${text}`);
+        if (!Number.isInteger(m.id) || m.id < 0) {
+          log(`rejected (bad sound id): ${text}`);
           return;
         }
-        log(`♪ sound ${m.id}`);
+        log(`sound ${m.id}`);
         break;
       default:
-        log(`!! unknown command: ${text}`);
+        log(`rejected (unknown command): ${text}`);
         return;
     }
     lastCommand = Date.now();
@@ -107,7 +98,7 @@ export function startFakeEsp32(opts: FakeEsp32Options = {}): FakeEsp32 {
   const timer = setInterval(() => {
     // Firmware watchdog: no command for a while = stop the wheels.
     if ((left || right) && Date.now() - lastCommand > watchdogMs) {
-      log(`watchdog: no command for ${watchdogMs} ms, stopping`);
+      log("watchdog stop");
       left = right = 0;
     }
     encL += (left * dt) / MM_PER_COUNT;
@@ -127,15 +118,18 @@ export function startFakeEsp32(opts: FakeEsp32Options = {}): FakeEsp32 {
   return {
     ready,
     received,
+    /** @param {"left" | "right" | "both"} side */
     bump(side) {
       if (side !== "right") bumpL = BUMP_PACKETS;
       if (side !== "left") bumpR = BUMP_PACKETS;
       log(`bump ${side}`);
     },
+    /** Stop sending telemetry (true) or resume (false). */
     setSilent(s) {
       silent = s;
       log(s ? "going silent (no telemetry)" : "telemetry resumed");
     },
+    /** Current wheel speeds, for tests. */
     wheels: () => ({ left, right }),
     close() {
       clearInterval(timer);
@@ -148,17 +142,23 @@ export function startFakeEsp32(opts: FakeEsp32Options = {}): FakeEsp32 {
 // ------------------------------------------------------------------ CLI
 
 if (import.meta.main) {
-  const port = Number(process.argv[2] ?? 8181);
+  const port = Number(process.argv[2] ?? 81);
   const esp = startFakeEsp32({ port, log: (m) => console.log(`[fake-esp32] ${m}`) });
-  esp.ready.then((p) => {
-    console.log(`[fake-esp32] listening on ws://localhost:${p}`);
-    console.log("[fake-esp32] keys: b/l/r = bump both/left/right, s = toggle silent, q = quit");
-  });
+  esp.ready.then(
+    (p) => {
+      console.log(`[fake-esp32] listening on ws://localhost:${p}`);
+      console.log("[fake-esp32] keys: b/l/r = bump both/left/right, s = toggle silent, q = quit");
+    },
+    (err) => {
+      console.error(`[fake-esp32] could not listen on port ${port}: ${err.message}`);
+      process.exit(1);
+    },
+  );
 
   let silent = false;
   if (process.stdin.isTTY) process.stdin.setRawMode(true);
   process.stdin.setEncoding("utf8");
-  process.stdin.on("data", (key: string) => {
+  process.stdin.on("data", (key) => {
     const k = key.toLowerCase();
     if (k === "b") esp.bump("both");
     else if (k === "l") esp.bump("left");

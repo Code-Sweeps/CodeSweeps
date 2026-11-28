@@ -5,8 +5,8 @@ import { generateProgram } from "../blocks/blocks";
 import { ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import { createFakeRobot, type Pose } from "../robot/fakeRobot";
 import { createWsRobot, STATUS_LABEL, type ConnectionStatus } from "../robot/wsRobot";
-import SimView from "../sim/SimView";
-import { DEFAULT_WORLD } from "../sim/world";
+import SimView from "./SimView";
+import { DEFAULT_WORLD } from "../robot/simWorld";
 import "./App.css";
 
 // Temporary page for the blocks + runtime + simulator + real robot link.
@@ -77,13 +77,6 @@ export default function App() {
   useEffect(() => sim.onTelemetry(() => setPose(sim.getPose())), [sim]);
   useEffect(() => real.onStatus(setLink), [real]);
   useEffect(() => {
-    // The robot woke up: clear the "robot is asleep" warning from an earlier Run.
-    if (link === "connected" && message === ASLEEP_MSG) {
-      setStatus("idle");
-      setMessage("");
-    }
-  }, [link, message]);
-  useEffect(() => {
     // Leaving the page: tell the real robot to stop rather than wait for its watchdog.
     const bye = () => real.disconnect();
     window.addEventListener("beforeunload", bye);
@@ -148,12 +141,16 @@ export default function App() {
   };
 
   const linkOk = link === "connected";
+  // Once the robot wakes up, the "robot is asleep" warning from an earlier Run no longer applies.
+  const stale = linkOk && message === ASLEEP_MSG;
+  const shownStatus: RunStatus = stale ? "idle" : status;
+  const shownMessage = stale ? "" : message;
 
   return (
     <div className="app">
       <header className="topbar">
         <h1>Roomba Coder</h1>
-        <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
+        <span className={`status status-${shownStatus}`}>{STATUS_TEXT[shownStatus]}</span>
         <div className="spacer" />
 
         <div className="mode-switch" role="radiogroup" aria-label="Where the program runs">
@@ -192,7 +189,7 @@ export default function App() {
         <BlocklyWorkspace onReady={onReady} />
 
         <aside className="panel">
-          {message && <p className="message">{message}</p>}
+          {shownMessage && <p className="message">{shownMessage}</p>}
 
           {mode === "sim" ? (
             <>
@@ -250,8 +247,8 @@ export default function App() {
                 </div>
               </form>
               <p className="hint">
-                Testing without the robot? Run <code>npm run fake-esp32</code> and connect to{" "}
-                <code>localhost:8181</code>.
+                Testing without the robot? In <code>shared/</code>, run <code>npm run fake-esp32</code>,
+                then connect to <code>localhost</code>.
               </p>
             </>
           )}

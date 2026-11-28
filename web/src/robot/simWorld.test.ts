@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bumpersAt, resolveCollisions, ROBOT_RADIUS_MM, type World } from "./world";
-import { createFakeRobot } from "../robot/fakeRobot";
+import { bumpersAt, resolveCollisions, ROBOT_RADIUS_MM, type World } from "./simWorld";
+import { createFakeRobot } from "./fakeRobot";
 
 const R = ROBOT_RADIUS_MM;
 

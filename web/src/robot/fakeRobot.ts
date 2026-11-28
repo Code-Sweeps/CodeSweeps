@@ -1,6 +1,6 @@
 import type { Robot, Telemetry } from "./types";
 import { MM_PER_COUNT, WHEEL_BASE_MM } from "./encoders";
-import { bumpersAt, resolveCollisions, type World } from "../sim/world";
+import { bumpersAt, resolveCollisions, type World } from "./simWorld";
 
 // A pretend Roomba for building and testing without hardware.
 // It integrates wheel speeds into encoder counts and a pose (x, y, heading).

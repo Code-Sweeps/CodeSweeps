@@ -4,7 +4,7 @@
 // Units and axes match the fake robot's pose: millimetres, +x right, +y up,
 // heading in degrees with 0 = facing +x and positive = turned left (CCW).
 
-import type { Pose } from "../robot/fakeRobot";
+import type { Pose } from "./fakeRobot";
 
 export interface Rect {
   x: number; // left edge, mm

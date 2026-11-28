@@ -1,25 +1,137 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createWsRobot, parseTelemetry, type ConnectionStatus, type WsRobot } from "./wsRobot";
-import { startFakeEsp32 } from "../../tools/fake-esp32.ts";
+import { createWsRobot, parseTelemetry, type WebSocketLike, type WsRobot } from "./wsRobot";
+import { MM_PER_COUNT } from "./encoders";
 import { ProgramRunner, type RunStatus } from "../runtime/runtime";
 import type { Telemetry } from "./types";
 
-// These run the real WebSocket client against the stub ESP32 over localhost.
+// An in-memory ESP32 behind a fake WebSocket: same messages and watchdog as the
+// firmware, no network. (The network stub, shared/stubs/fake-esp32.mjs, has
+// its own tests.)
 
-const cleanups: (() => unknown)[] = [];
-afterEach(async () => {
-  while (cleanups.length) await cleanups.pop()!();
-});
+class FakeEsp32 {
+  up = true;
+  silent = false;
+  left = 0;
+  right = 0;
+  received: object[] = [];
+  sockets = new Set<FakeSocket>();
+  private encL = 0;
+  private encR = 0;
+  private bumpL = 0;
+  private bumpR = 0;
+  private lastCommand = Date.now();
+  private timer: ReturnType<typeof setInterval>;
 
-async function setup(espOpts = {}) {
-  const esp = startFakeEsp32({ port: 0, ...espOpts });
-  const port = await esp.ready;
-  const robot = createWsRobot({ reconnectMs: 100, maxReconnectMs: 200, silentMs: 300 });
-  cleanups.push(() => esp.close(), () => robot.dispose());
-  return { esp, robot, port, url: `ws://127.0.0.1:${port}` };
+  constructor(hz = 15, watchdogMs = 500) {
+    this.timer = setInterval(() => {
+      if ((this.left || this.right) && Date.now() - this.lastCommand > watchdogMs) this.left = this.right = 0;
+      this.encL += this.left / hz / MM_PER_COUNT;
+      this.encR += this.right / hz / MM_PER_COUNT;
+      if (this.silent || !this.up) return;
+      const packet = JSON.stringify({
+        bumpLeft: this.bumpL > 0,
+        bumpRight: this.bumpR > 0,
+        encLeft: Math.round(this.encL) & 0xffff,
+        encRight: Math.round(this.encR) & 0xffff,
+      });
+      if (this.bumpL > 0) this.bumpL--;
+      if (this.bumpR > 0) this.bumpR--;
+      this.sockets.forEach((s) => s.onmessage?.({ data: packet }));
+    }, 1000 / hz);
+  }
+
+  receive(text: string) {
+    const m = JSON.parse(text);
+    this.received.push(m);
+    this.lastCommand = Date.now();
+    if (m.cmd === "drive") [this.left, this.right] = [m.left, m.right];
+    if (m.cmd === "stop") this.left = this.right = 0;
+  }
+
+  bump(side: "left" | "right") {
+    if (side === "left") this.bumpL = 3;
+    else this.bumpR = 3;
+  }
+
+  /** Power off: drop every connection and refuse new ones. */
+  crash() {
+    this.up = false;
+    this.sockets.forEach((s) => s.drop());
+  }
+
+  dispose() {
+    clearInterval(this.timer);
+  }
+
+  /** A WebSocket class whose sockets all connect to this ESP32. */
+  socketClass(): new (url: string) => WebSocketLike {
+    const esp = this as FakeEsp32;
+    return class extends FakeSocket {
+      constructor() {
+        super(esp);
+      }
+    };
+  }
 }
 
-function waitFor<T>(check: () => T | undefined | false, timeoutMs = 3000): Promise<T> {
+class FakeSocket implements WebSocketLike {
+  readyState = 0;
+  onopen: ((ev: unknown) => void) | null = null;
+  onclose: ((ev: unknown) => void) | null = null;
+  onerror: ((ev: unknown) => void) | null = null;
+  onmessage: ((ev: { data: unknown }) => void) | null = null;
+  private esp: FakeEsp32;
+
+  constructor(esp: FakeEsp32) {
+    this.esp = esp;
+    setTimeout(() => {
+      if (esp.up) {
+        this.readyState = 1;
+        esp.sockets.add(this);
+        this.onopen?.({});
+      } else {
+        this.drop(); // connection refused
+      }
+    }, 5);
+  }
+  send(data: string) {
+    if (this.readyState === 1) this.esp.receive(data);
+  }
+  close() {
+    this.drop();
+  }
+  drop() {
+    if (this.readyState === 3) return;
+    this.readyState = 3;
+    this.esp.sockets.delete(this);
+    this.onerror?.({});
+    this.onclose?.({});
+  }
+}
+
+const cleanups: (() => void)[] = [];
+afterEach(() => {
+  while (cleanups.length) cleanups.pop()!();
+});
+
+function setup(watchdogMs = 500) {
+  const esp = new FakeEsp32(15, watchdogMs);
+  const robot = createWsRobot({
+    WebSocketImpl: esp.socketClass(),
+    reconnectMs: 50,
+    maxReconnectMs: 100,
+    silentMs: 300,
+  });
+  cleanups.push(() => esp.dispose(), () => robot.dispose());
+  return { esp, robot };
+}
+
+async function connected(robot: WsRobot) {
+  robot.connect("ws://192.168.4.1:81");
+  await waitFor(() => robot.getStatus() === "connected");
+}
+
+function waitFor<T>(check: () => T | undefined | false | null, timeoutMs = 3000): Promise<T> {
   return new Promise((resolve, reject) => {
     const start = Date.now();
     const id = setInterval(() => {
@@ -33,12 +145,6 @@ function waitFor<T>(check: () => T | undefined | false, timeoutMs = 3000): Promi
       }
     }, 10);
   });
-}
-
-function trackStatus(robot: WsRobot) {
-  const seen: ConnectionStatus[] = [];
-  robot.onStatus((s) => seen.push(s));
-  return seen;
 }
 
 describe("parseTelemetry", () => {
@@ -57,25 +163,21 @@ describe("parseTelemetry", () => {
   });
 });
 
-describe("WebSocket robot against the stub ESP32", () => {
+describe("WebSocket robot", () => {
   it("connects and receives telemetry", async () => {
-    const { robot, url } = await setup();
+    const { robot } = setup();
     const packets: Telemetry[] = [];
     robot.onTelemetry((t) => packets.push(t));
-    robot.connect(url);
+    await connected(robot);
     await waitFor(() => packets.length >= 3);
-    expect(robot.getStatus()).toBe("connected");
   });
 
   it("sends drive, stop and sound in the contract format", async () => {
-    const { esp, robot, url } = await setup();
-    robot.connect(url);
-    await waitFor(() => robot.getStatus() === "connected");
-
+    const { esp, robot } = setup();
+    await connected(robot);
     robot.drive(150, -150.4);
     robot.sound(2);
     robot.stop();
-    await waitFor(() => esp.received.length >= 3);
     expect(esp.received).toEqual([
       { cmd: "drive", left: 150, right: -150 },
       { cmd: "sound", id: 2 },
@@ -83,77 +185,61 @@ describe("WebSocket robot against the stub ESP32", () => {
     ]);
   });
 
-  it("encoders count up while driving", async () => {
-    const { robot, url } = await setup();
-    let latest: Telemetry | null = null;
-    robot.onTelemetry((t) => (latest = t));
-    robot.connect(url);
-    await waitFor(() => latest);
-    const start = latest!.encLeft;
-    robot.drive(200, 200);
-    await waitFor(() => latest!.encLeft - start > 100);
+  it("clamps speeds to the Roomba's -500..500", async () => {
+    const { esp, robot } = setup();
+    await connected(robot);
+    robot.drive(900, -900);
+    expect(esp.received).toEqual([{ cmd: "drive", left: 500, right: -500 }]);
   });
 
-  it("stub watchdog stops the wheels if commands stop arriving", async () => {
-    const { esp, robot, url } = await setup({ watchdogMs: 200 });
-    robot.connect(url);
-    await waitFor(() => robot.getStatus() === "connected");
+  it("drops commands while disconnected", () => {
+    const { esp, robot } = setup();
     robot.drive(150, 150);
-    await waitFor(() => esp.wheels().left === 150);
-    await waitFor(() => esp.wheels().left === 0, 1000);
+    expect(esp.received).toEqual([]);
   });
 
   it("passes bumps through", async () => {
-    const { esp, robot, url } = await setup();
+    const { esp, robot } = setup();
     let bumped = false;
     robot.onTelemetry((t) => (bumped ||= t.bumpLeft && !t.bumpRight));
-    robot.connect(url);
-    await waitFor(() => robot.getStatus() === "connected");
+    await connected(robot);
     esp.bump("left");
     await waitFor(() => bumped);
   });
 
   it("reports silent when telemetry stops, and recovers", async () => {
-    const { esp, robot, url } = await setup();
-    robot.connect(url);
-    await waitFor(() => robot.getStatus() === "connected");
-    esp.setSilent(true);
+    const { esp, robot } = setup();
+    await connected(robot);
+    esp.silent = true;
     await waitFor(() => robot.getStatus() === "silent");
-    esp.setSilent(false);
+    esp.silent = false;
     await waitFor(() => robot.getStatus() === "connected");
   });
 
   it("reconnects after the ESP32 restarts", async () => {
-    const { esp, robot, url, port } = await setup();
-    const seen = trackStatus(robot);
-    robot.connect(url);
+    const { esp, robot } = setup();
+    await connected(robot);
+    esp.crash();
+    expect(robot.getStatus()).toBe("reconnecting");
+    await new Promise((r) => setTimeout(r, 150)); // a few refused retries
+    expect(robot.getStatus()).toBe("reconnecting");
+    esp.up = true;
     await waitFor(() => robot.getStatus() === "connected");
-
-    await esp.close();
-    await waitFor(() => robot.getStatus() === "reconnecting");
-
-    const esp2 = startFakeEsp32({ port });
-    cleanups.push(() => esp2.close());
-    await esp2.ready;
-    await waitFor(() => robot.getStatus() === "connected");
-    expect(seen).toContain("reconnecting");
   });
 
-  it("keeps trying when nothing is there yet", async () => {
-    const robot = createWsRobot({ reconnectMs: 50, maxReconnectMs: 50 });
-    cleanups.push(() => robot.dispose());
-    robot.connect("ws://127.0.0.1:1"); // nothing listens on port 1
-    await new Promise((r) => setTimeout(r, 300));
+  it("keeps trying when nothing is there yet, until disconnected", async () => {
+    const { esp, robot } = setup();
+    esp.up = false;
+    robot.connect("ws://192.168.4.1:81");
+    await new Promise((r) => setTimeout(r, 200));
     expect(robot.getStatus()).toBe("connecting");
     robot.disconnect();
     expect(robot.getStatus()).toBe("off");
   });
 
   it("runs a block program end to end: move 1 step, then stop", async () => {
-    const { esp, robot, url } = await setup();
-    robot.connect(url);
-    await waitFor(() => robot.getStatus() === "connected");
-
+    const { esp, robot } = setup();
+    await connected(robot);
     const statuses: RunStatus[] = [];
     const runner = new ProgramRunner(robot, { onStatus: (s) => statuses.push(s) });
     runner.run("moveSteps(1);");
@@ -162,6 +248,24 @@ describe("WebSocket robot against the stub ESP32", () => {
     // The runtime sends a safety stop before starting, then drives, then stops.
     expect(esp.received).toContainEqual({ cmd: "drive", left: 150, right: 150 });
     expect(esp.received.at(-1)).toEqual({ cmd: "stop" });
-    expect(esp.wheels()).toEqual({ left: 0, right: 0 });
+    expect([esp.left, esp.right]).toEqual([0, 0]);
+  });
+
+  it("the program stops with a friendly message if the robot goes quiet mid-move", async () => {
+    const { esp, robot } = setup();
+    await connected(robot);
+    let message = "";
+    const statuses: RunStatus[] = [];
+    const runner = new ProgramRunner(robot, {
+      onStatus: (s, m) => {
+        statuses.push(s);
+        if (m) message = m;
+      },
+    });
+    runner.run("moveSteps(10);");
+    await waitFor(() => esp.left === 150);
+    esp.silent = true;
+    await waitFor(() => statuses.includes("error"), 5000);
+    expect(message).toMatch(/isn't answering/);
   });
 });

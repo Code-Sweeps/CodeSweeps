@@ -1,6 +1,6 @@
 import { useEffect, useRef } from "react";
 import type { FakeRobot } from "../robot/fakeRobot";
-import { ROBOT_RADIUS_MM, type World } from "./world";
+import { ROBOT_RADIUS_MM, type World } from "../robot/simWorld";
 
 // Top-down view of the simulated Roomba. Redraws every animation frame from
 // the fake robot's pose, so nothing here goes through React state.

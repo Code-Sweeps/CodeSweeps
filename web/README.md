@@ -12,11 +12,11 @@ npm install
 npm run dev      # open http://localhost:5173
 npm test         # runtime + code generation tests
 npm run build    # typecheck + production build
-npm run fake-esp32   # pretend ESP32 on ws://localhost:8181 (keys: b/l/r bump, s silent, q quit)
 ```
 
-To test the real-robot path without hardware: run `npm run fake-esp32`, switch
-the app to **Real robot**, and connect to `localhost:8181`.
+To test the real-robot path without hardware, start the network stub ESP32
+(`cd shared && npm install && npm run fake-esp32`, see `shared/README.md`),
+switch the app to **Real robot**, and connect to `localhost`.
 
 Press **Run**: the starter program drives the pretend robot in a square, each
 block lights up while it runs, and the panel shows the commands sent.
@@ -46,9 +46,8 @@ Empty folders have a README saying which issues fill them.
 | `src/robot/types.ts` | The `Robot` interface. The fake robot, simulator and real ESP32 connection all implement it. |
 | `src/robot/fakeRobot.ts` | Pretend Roomba: turns `drive` into encoder counts and a pose. Use it until the real robot works. |
 | `src/robot/wsRobot.ts` | The real Roomba via the ESP32 WebSocket: contract messages, auto-reconnect, connection status (`connected` / `silent` / `reconnecting`). |
-| `tools/fake-esp32.ts` | Stub ESP32 speaking the same contract, with the 500 ms watchdog. Reference for the firmware team. |
-| `src/sim/world.ts` | Simulator arena: walls, boxes, collisions and front-bumper sensing. |
-| `src/sim/SimView.tsx` | Top-down canvas of the simulated Roomba, its trail and bumpers. |
+| `src/robot/simWorld.ts` | Simulator arena for the fake robot: walls, boxes, collisions and front-bumper sensing. |
+| `src/app/SimView.tsx` | Top-down canvas of the simulated Roomba, its trail and bumpers. |
 | `src/robot/encoders.ts` | Roomba encoder maths (mm per count, turn counts, 16-bit wraparound). |
 | `src/blocks/blocks.ts` | Block definitions and the code each one generates. |
 | `src/blocks/toolbox.ts` | The block menu and the starter program. |
