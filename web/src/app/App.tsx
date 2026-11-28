@@ -214,16 +214,17 @@ export default function App() {
             </>
           )}
 
-          <CameraView />
-
-          <TrackView
-            path={path}
-            toleranceMm={level ? toleranceMm(level) : 0}
-            stepMm={DEFAULT_CONFIG.stepMm}
-            pose={pose}
-            trail={trail}
-            offTrack={offTrack}
-          />
+          <div className="panel-views">
+            <TrackView
+              path={path}
+              toleranceMm={level ? toleranceMm(level) : 0}
+              stepMm={DEFAULT_CONFIG.stepMm}
+              pose={pose}
+              trail={trail}
+              offTrack={offTrack}
+            />
+            <CameraView />
+          </div>
 
           {result && <ResultBanner result={result} level={level} />}
           {result && result.kind !== "success" && (
