@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type * as Blockly from "blockly";
-import BlocklyWorkspace from "./components/BlocklyWorkspace";
-import { generateProgram } from "./blocks/blocks";
-import { ProgramRunner, type RunStatus } from "./runtime/runtime";
-import { createFakeRobot, type Pose } from "./robot/fakeRobot";
+import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
+import { generateProgram } from "../blocks/blocks";
+import { ProgramRunner, type RunStatus } from "../runtime/runtime";
+import { createFakeRobot, type Pose } from "../robot/fakeRobot";
 import "./App.css";
 
 // Temporary page for the blocks + runtime. The app shell, simulator and real

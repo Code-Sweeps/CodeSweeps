@@ -1,0 +1,157 @@
+# Regenerate architecture.png on a PR branch, for anyone without librsvg installed.
+# Start it with a PR comment whose first line is `/render` (write access needed), or
+# workflow_dispatch with the PR number.
+#
+#   start   checks the request and pins the PR's head commit
+#   render  no write token, no secrets: renders the PR's architecture.svg with the default
+#           branch's tools/diagram.py and uploads the PNG
+#   push    the only job that can write: re-checks that the PNG is stamped with that SVG's hash
+#           and the right size, then commits architecture.png alone. Uses GH_PAT when set, so CI
+#           runs on the new commit (pushes made with GITHUB_TOKEN start no workflows).
+name: render-diagram
+
+on:
+  issue_comment:
+    types: [created]
+  workflow_dispatch:
+    inputs:
+      pr_number:
+        description: Pull request number to render
+        required: true
+        type: number
+
+permissions: {}
+
+concurrency:
+  group: >-
+    render-${{ github.event_name == 'issue_comment' && !startsWith(github.event.comment.body, '/render') && github.run_id
+      || github.event.issue.number || inputs.pr_number }}
+  cancel-in-progress: false
+
+jobs:
+  start:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.issue.pull_request && startsWith(github.event.comment.body, '/render'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: write
+      issues: write
+    outputs:
+      pr: ${{ steps.meta.outputs.pr }}
+      head: ${{ steps.meta.outputs.head }}
+      ref: ${{ steps.meta.outputs.ref }}
+    steps:
+      - name: Check the request and pin the commit
+        id: meta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          EVENT: ${{ github.event_name }}
+          PR: ${{ github.event.issue.number || inputs.pr_number }}
+          COMMENT_BODY: ${{ github.event.comment.body }}
+          COMMENT_USER: ${{ github.event.comment.user.login }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = issue_comment ]; then
+            first=$(printf '%s' "${COMMENT_BODY%%$'\n'*}" | tr -d '\r' | sed -e 's/[[:space:]]*$//')
+            [ "$first" = "/render" ] || { echo "Not the command; skipping."; exit 0; }
+            case "$(gh api "repos/$GH_REPO/collaborators/$COMMENT_USER/permission" --jq .permission 2>/dev/null || echo none)" in
+              admin|maintain|write) ;;
+              *) gh pr comment "$PR" --body "\`/render\` needs write access on this repo."; exit 0 ;;
+            esac
+          fi
+          meta=$(gh pr view "$PR" --json state,isCrossRepository,headRefName,headRefOid)
+          [ "$(jq -r .state <<< "$meta")" = OPEN ] || { echo "::notice::PR is not open."; exit 0; }
+          [ "$(jq -r .isCrossRepository <<< "$meta")" = false ] || { gh pr comment "$PR" --body "\`/render\` can't push to a fork. Render locally with \`python3 tools/diagram.py render\`."; exit 0; }
+          ref=$(jq -r .headRefName <<< "$meta")
+          [ "$ref" != "$DEFAULT_BRANCH" ] || { echo "::notice::Will not push to $ref."; exit 0; }
+          { echo "pr=$PR"; echo "head=$(jq -r .headRefOid <<< "$meta")"; echo "ref=$ref"; } >> "$GITHUB_OUTPUT"
+
+  render:
+    needs: start
+    if: needs.start.outputs.pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.start.outputs.head }}
+          path: pr
+          persist-credentials: false
+      - uses: ./.github/actions/setup-render
+      - name: Render the PR's diagram
+        run: |
+          mkdir -p out
+          python3 tools/diagram.py render --svg pr/architecture.svg --out out/architecture.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: rendered
+          path: out/architecture.png
+          retention-days: 3
+
+  push:
+    needs: [start, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ needs.start.outputs.pr }}
+      HEAD: ${{ needs.start.outputs.head }}
+      REF: ${{ needs.start.outputs.ref }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          path: trusted
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.start.outputs.head }}
+          path: pr
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: rendered
+          path: out
+      - name: Verify the PNG, commit it alone, push
+        env:
+          PUSH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import sys
+          sys.path.insert(0, "trusted/tools")
+          from pathlib import Path
+          import diagram
+          style = diagram.load_style(Path("trusted/tools/diagram_style.json"))
+          errors = diagram.check_png(Path("pr/architecture.svg"), Path("out/architecture.png"), style)
+          if errors:
+              sys.exit("\n".join(errors))
+          PY
+          cd pr
+          if cmp -s ../out/architecture.png architecture.png; then
+            gh pr comment "$PR" --body "\`architecture.png\` is already up to date."; exit 0
+          fi
+          cp ../out/architecture.png architecture.png
+          git config user.name "roomba-render[bot]"
+          git config user.email "roomba-render@users.noreply.github.com"
+          git add architecture.png
+          git commit -q -m "chore(diagram): render architecture.png"
+          # Not forced: rejected if the branch moved while this ran.
+          git push -q "https://x-access-token:${PUSH_TOKEN}@github.com/${GH_REPO}.git" "HEAD:refs/heads/$REF"
+          gh pr comment "$PR" --body "Rendered \`architecture.png\` from ${HEAD:0:7} and pushed it. [Run log]($RUN_URL)"
