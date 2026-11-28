@@ -212,7 +212,9 @@ def issue_body(s: dict, t: dict, numbers: dict[str, int]) -> str:
 
 
 def gh(*args: str, input: str | None = None) -> str:
-    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, input=input).stdout
+    # Always UTF-8: on Windows the default codepage would garble characters such as "·".
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, encoding="utf-8",
+                          input=input).stdout
 
 
 def sync(data: dict, repo: str, apply: bool) -> int:
