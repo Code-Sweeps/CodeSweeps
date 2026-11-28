@@ -1,0 +1,3 @@
+# Run the console (printf + command prompt) over the ESP32-S3's built-in
+# USB-Serial/JTAG port: the same USB cable used for JTAG flashing.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
