@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import * as Blockly from "blockly";
-import { defineBlocks } from "../blocks/blocks";
-import { starterProgram, toolbox } from "../blocks/toolbox";
+import { defineBlocks } from "./blocks";
+import { starterProgram, toolbox } from "./toolbox";
 
 interface Props {
   /** Called once the workspace exists, so the parent can generate code from it. */

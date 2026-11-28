@@ -1,0 +1,36 @@
+{
+  "svg": "architecture.svg",
+  "png": "architecture.png",
+  "doc": "OVERVIEW.md",
+  "viewBox": [0, 0, 1920, 1080],
+  "png_scale": 2,
+  "min_font_size": 13,
+  "fonts": [
+    "Inter, 'Helvetica Neue', Arial, sans-serif",
+    "'JetBrains Mono', 'SF Mono', Menlo, Consolas, 'DejaVu Sans Mono', monospace"
+  ],
+  "palette": {
+    "#C2410C": "Flow A, Teach (orange)",
+    "#1D4ED8": "Flow B, Run (blue)",
+    "#93C5FD": "Run, light (privacy heading)",
+    "#BAE6FD": "phone screen",
+    "#7DD3FC": "phone body",
+    "#111827": "headings, primary text",
+    "#0F172A": "dark panel",
+    "#1E293B": "dark panel, inner",
+    "#334155": "figures, region labels",
+    "#475569": "secondary text",
+    "#64748B": "laptop region border",
+    "#94A3B8": "component border",
+    "#CBD5E1": "legend border",
+    "#E2E8F0": "text on dark",
+    "#EAF0F6": "laptop region fill",
+    "#F8FAFC": "component fill",
+    "#F3F0EA": "Roomba region fill",
+    "#78716C": "Roomba region border",
+    "#57534E": "Roomba region label",
+    "#FFFFFF": "background, text on dark"
+  },
+  "privacy_heading": "PRIVACY",
+  "doc_privacy_section": "Privacy"
+}

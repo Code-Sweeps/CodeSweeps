@@ -1,15 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Blockly from "blockly";
-import BlocklyWorkspace from "./components/BlocklyWorkspace";
-import TrackView from "./components/TrackView";
-import { generateProgram } from "./blocks/blocks";
-import { emptyProgram, starterProgram, toolboxFor } from "./blocks/toolbox";
-import { DEFAULT_CONFIG, ProgramRunner, type RunStatus } from "./runtime/runtime";
-import { createFakeRobot, type Pose } from "./robot/fakeRobot";
-import { Odometry, withCommandTracking } from "./robot/odometry";
-import { LEVELS, pathMm, toleranceMm } from "./levels/levels";
-import { PathTracker, type Pt } from "./levels/pathTracker";
-import type { Level } from "./levels/types";
+import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
+import TrackView from "../levels/TrackView";
+import { generateProgram } from "../blocks/blocks";
+import { starterProgram } from "../blocks/toolbox";
+import { emptyProgram, toolboxFor } from "../levels/toolbox";
+import { DEFAULT_CONFIG, ProgramRunner, type RunStatus } from "../runtime/runtime";
+import { createFakeRobot, type Pose } from "../robot/fakeRobot";
+import { Odometry, withCommandTracking } from "../levels/odometry";
+import { LEVELS, pathMm, toleranceMm } from "../levels/levels";
+import { PathTracker, type Pt } from "../levels/pathTracker";
+import type { Level } from "../levels/types";
 import "./App.css";
 
 // Temporary page for the blocks, runtime and levels. The app shell, simulator

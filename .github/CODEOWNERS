@@ -1,0 +1,5 @@
+# Workflows hold the secrets and tools/ decides what CI accepts, so the repo owner reviews them.
+# Takes effect with "Require review from Code Owners" on main (docs/github-setup.md).
+/.github/                 @KitheK
+/tools/                   @KitheK
+/AGENTS.md                @KitheK

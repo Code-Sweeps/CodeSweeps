@@ -1,5 +1,5 @@
 import type { Pose } from "../robot/fakeRobot";
-import type { Pt } from "../levels/pathTracker";
+import type { Pt } from "./pathTracker";
 
 // Top-down view of the level path and where the robot thinks it is.
 // Works in mm. On screen, the robot's starting "forward" points up.

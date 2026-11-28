@@ -1,0 +1,137 @@
+[
+  {
+    "name": "agent-ready:KitheK",
+    "color": "7057ff",
+    "description": "Ready for the agent; @KitheK owns it, is assigned, and reviews the PR"
+  },
+  {
+    "name": "agent-ready:GlowyBlack",
+    "color": "7057ff",
+    "description": "Ready for the agent; @GlowyBlack owns it, is assigned, and reviews the PR"
+  },
+  {
+    "name": "agent-ready:BrendenJones1",
+    "color": "7057ff",
+    "description": "Ready for the agent; @BrendenJones1 owns it, is assigned, and reviews the PR"
+  },
+  {
+    "name": "agent-queue",
+    "color": "8a63d2",
+    "description": "In the agent queue: adding it starts the build now (needs one agent-ready:<username>)"
+  },
+  {
+    "name": "agent-night",
+    "color": "5319e7",
+    "description": "The agent picks this up only at the scheduled night run"
+  },
+  {
+    "name": "agent",
+    "color": "1d76db",
+    "description": "Built by the coding agent"
+  },
+  {
+    "name": "needs-human",
+    "color": "000000",
+    "description": "Needs a person's judgement, data or decision; the agent skips it"
+  },
+  {
+    "name": "blocked",
+    "color": "ededed",
+    "description": "Waiting on something else; the agent skips it"
+  },
+  {
+    "name": "human",
+    "color": "5319e7",
+    "description": "Needs a person: hardware or a decision; the agent skips it"
+  },
+  {
+    "name": "area:code",
+    "color": "0e8a16",
+    "description": "Application or firmware code"
+  },
+  {
+    "name": "area:hardware",
+    "color": "fbca04",
+    "description": "Wiring, power, mounting, devices"
+  },
+  {
+    "name": "size:S",
+    "color": "c5def5",
+    "description": "Small"
+  },
+  {
+    "name": "size:M",
+    "color": "c5def5",
+    "description": "Medium"
+  },
+  {
+    "name": "size:L",
+    "color": "c5def5",
+    "description": "Large"
+  },
+  {
+    "name": "area:diagram",
+    "color": "c2410c",
+    "description": "Changes architecture.svg (and its PNG)"
+  },
+  {
+    "name": "area:docs",
+    "color": "0075ca",
+    "description": "Changes OVERVIEW.md or other docs"
+  },
+  {
+    "name": "area:infra",
+    "color": "bfdadc",
+    "description": "CI, agents, tools/"
+  },
+  {
+    "name": "safety:privacy",
+    "color": "b60205",
+    "description": "Touches a privacy claim; the diagram and the Privacy section must agree"
+  },
+  {
+    "name": "phase:setup",
+    "color": "bfd4f2",
+    "description": "Setup, hours 0 to 4"
+  },
+  {
+    "name": "phase:core",
+    "color": "bfd4f2",
+    "description": "Core, hours 4 to 12"
+  },
+  {
+    "name": "phase:vision",
+    "color": "bfd4f2",
+    "description": "Vision, hours 12 to 24"
+  },
+  {
+    "name": "phase:polish",
+    "color": "bfd4f2",
+    "description": "Polish, hours 24 to 36"
+  },
+  {
+    "name": "phase:ship",
+    "color": "bfd4f2",
+    "description": "Ship, hours 36 to 48"
+  },
+  {
+    "name": "review:pass",
+    "color": "0e8a16",
+    "description": "Agent reviewer approved"
+  },
+  {
+    "name": "review:changes",
+    "color": "d93f0b",
+    "description": "Agent reviewer requested changes"
+  },
+  {
+    "name": "review:request",
+    "color": "fef2c0",
+    "description": "Run the agent review (removed when the run starts)"
+  },
+  {
+    "name": "review:rerequest",
+    "color": "fef2c0",
+    "description": "Re-review the full diff against prior findings (removed when the run starts)"
+  }
+]
