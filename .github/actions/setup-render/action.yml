@@ -1,0 +1,12 @@
+name: setup-render
+description: Install librsvg and the diagram's fonts (Inter, JetBrains Mono) so tools/diagram.py can render.
+runs:
+  using: composite
+  steps:
+    - name: Install renderer and fonts
+      shell: bash
+      run: |
+        sudo apt-get update -qq
+        sudo apt-get install -y -qq --no-install-recommends librsvg2-bin fonts-inter fonts-jetbrains-mono >/dev/null
+        rsvg-convert --version
+        fc-list | grep -Ei 'inter|jetbrains' | head -n 4

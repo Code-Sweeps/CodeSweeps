@@ -1,0 +1,3 @@
+# The PNG records the SVG's hash with LF line endings; keep text files LF everywhere.
+* text=auto eol=lf
+*.png binary

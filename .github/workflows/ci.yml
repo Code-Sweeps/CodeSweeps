@@ -1,0 +1,105 @@
+# CI. Make the `ci` job the one required status check: it is green only when every layer
+# that had to run passed.
+#   diagram  tools/diagram.py check (SVG rules, diagram <-> OVERVIEW.md sync, PNG is fresh, links)
+#            and its unit tests. Python standard library only: nothing to install.
+#   render   renders architecture.svg with the real fonts and uploads the PNG as an artifact, so
+#            every diagram change can be looked at. Only when the diagram or its tools change.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  diagram:
+    name: Diagram and docs
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check diagram, doc sync, PNG and links
+        run: python3 tools/diagram.py check
+      - name: Unit tests for the checker
+        run: python3 -m unittest discover -s tests
+
+  changes:
+    name: Detect diagram changes
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    outputs:
+      diagram: ${{ steps.diff.outputs.diagram }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+      - name: Did the diagram or its tools change
+        id: diff
+        env:
+          EVENT: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then base=$(git rev-parse HEAD^1); else base="$BEFORE"; fi
+          if [ -z "$base" ] || ! git cat-file -e "$base^{commit}" 2>/dev/null; then
+            echo "diagram=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          files=$(git diff --name-only "$base" HEAD)
+          changed=false
+          grep -Eq '^(architecture\.(svg|png)|tools/.*|\.github/actions/setup-render/.*|\.github/workflows/ci\.yml)$' <<< "$files" && changed=true
+          echo "diagram=$changed" | tee -a "$GITHUB_OUTPUT"
+
+  render:
+    name: Render diagram
+    needs: changes
+    if: needs.changes.outputs.diagram == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-render
+      - name: Render architecture.png
+        run: |
+          mkdir -p rendered
+          python3 tools/diagram.py render --out rendered/architecture.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: architecture-png
+          path: rendered/architecture.png
+          retention-days: 14
+
+  # The one required status check.
+  ci:
+    name: ci
+    if: always()
+    needs: [diagram, changes, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    permissions: {}
+    steps:
+      - name: All layers passed
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          for r in $RESULTS; do
+            case "$r" in success|skipped) ;; *) echo "::error::a CI layer did not pass ($r)"; exit 1 ;; esac
+          done
