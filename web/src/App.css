@@ -1,0 +1,98 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 12px 20px;
+  background: #1e293b;
+  color: white;
+}
+.topbar h1 {
+  font-size: 22px;
+  margin: 0;
+}
+.spacer {
+  flex: 1;
+}
+
+.status {
+  font-weight: 700;
+  padding: 6px 14px;
+  border-radius: 999px;
+  background: #334155;
+}
+.status-running { background: #2563eb; }
+.status-finished { background: #16a34a; }
+.status-stopped { background: #64748b; }
+.status-error { background: #dc2626; }
+
+.btn {
+  font: inherit;
+  font-weight: 700;
+  border: none;
+  border-radius: 14px;
+  cursor: pointer;
+  min-height: 48px; /* finger-sized for the smartboard */
+  padding: 0 24px;
+  font-size: 20px;
+}
+.btn:disabled { opacity: 0.5; cursor: default; }
+.btn-run { background: #22c55e; color: white; }
+.btn-stop { background: #ef4444; color: white; }
+.btn-small {
+  font-size: 15px;
+  min-height: 40px;
+  padding: 0 14px;
+  background: #e2e8f0;
+  color: #0f172a;
+}
+
+.main {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.blockly-area {
+  flex: 1;
+  min-width: 0;
+}
+
+.panel {
+  width: 320px;
+  padding: 16px;
+  overflow-y: auto;
+  border-left: 1px solid #e2e8f0;
+  background: #f8fafc;
+}
+.panel h2 {
+  font-size: 16px;
+  margin: 18px 0 8px;
+}
+.message {
+  background: #fef3c7;
+  border-radius: 10px;
+  padding: 10px 12px;
+  margin: 0;
+}
+.pose { margin: 0 0 8px; font-variant-numeric: tabular-nums; }
+.row { display: flex; gap: 8px; }
+.log {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 13px;
+  padding-left: 22px;
+  margin: 0;
+}
+.code {
+  font-size: 12px;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 10px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
