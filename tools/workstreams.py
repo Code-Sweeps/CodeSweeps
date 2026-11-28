@@ -33,6 +33,9 @@ STREAM_RE = re.compile(r"^WS[0-9]+$")
 SIZES = {"S", "M", "L"}
 AREAS = {"code", "infra", "hardware", "docs", "diagram"}
 STREAM_COLOR = "d4c5f9"
+# Every task is an implementation guide: where it sits in the system, what flows in and out, the
+# steps, and the reasoning behind each design choice.
+GUIDE_FIELDS = ("runs_on", "inputs", "outputs", "steps", "decisions", "files", "test_plan", "pitfalls", "out_of_scope")
 GENERATED = "<!-- Generated from workstreams.json by tools/workstreams.py. Edit that file, not this one. -->"
 
 
@@ -71,9 +74,18 @@ def check(data: dict, svg: Path) -> list[str]:
             if tid in task_ids:
                 errors.append(f"task id {tid} is used twice")
             task_ids[tid] = t
-            for field in ("title", "summary", "done_when", "depends", "size", "area"):
+            for field in ("title", "summary", "done_when", "depends", "size", "area", *GUIDE_FIELDS):
                 if field not in t:
                     errors.append(f"{tid} is missing {field!r}")
+            if len(t.get("steps", [])) < 2:
+                errors.append(f"{tid} needs at least two implementation 'steps'")
+            decisions = t.get("decisions", [])
+            if not decisions or any(not d.get("choice") or not d.get("why") for d in decisions):
+                errors.append(f"{tid} needs 'decisions', each with a 'choice' and the 'why' behind it")
+            if not t.get("test_plan"):
+                errors.append(f"{tid} needs a 'test_plan'")
+            if not t.get("runs_on"):
+                errors.append(f"{tid} needs 'runs_on': where this part lives in the system")
             if not t.get("done_when"):
                 errors.append(f"{tid} needs at least one 'done_when' item: it is the acceptance criteria")
             if t.get("size") not in SIZES:
@@ -145,6 +157,7 @@ def render_md(data: dict) -> str:
            "Pick up a task by adding `agent-ready:<your username>` to its issue. Then build it "
            "yourself, or add `agent-queue` to have the agent build it. Tasks marked **person** "
            "need hardware or a decision, so the agent skips them.", "",
+           "## The system, end to end", "", data.get("topology", ""), "",
            "## Overview", "",
            "| Workstream | Owns in the diagram | Steps | Tasks | Works in |",
            "| --- | --- | --- | --- | --- |"]
@@ -170,45 +183,89 @@ def render_md(data: dict) -> str:
         out += [f"- **Owns:** {', '.join(s['diagram']['components']) or '—'}"
                 + (f"; steps {', '.join(s['diagram']['steps'])}" if s["diagram"]["steps"] else ""),
                 f"- **Works in:** {', '.join(f'`{p}`' for p in s['paths'])}", "",
-                "| Task | Size | Who | Needs |", "| --- | --- | --- | --- |"]
+                "| Task | Runs on | Size | Who | Needs |", "| --- | --- | --- | --- | --- |"]
         for t in s["tasks"]:
             who = "person" if t.get("human") else "anyone or the agent"
             needs = ", ".join(t["depends"]) or "—"
-            out.append(f"| **{t['id']}** {t['title']} | {t['size']} | {who} | {needs} |")
+            runs = t["runs_on"].split(".")[0]
+            out.append(f"| **{t['id']}** {t['title']} | {runs} | {t['size']} | {who} | {needs} |")
         out.append("")
     return "\n".join(out)
 
 
 # ---------- GitHub sync ----------
 
+def task_paths(s: dict, t: dict) -> list[str]:
+    return t.get("paths") or s["paths"]
+
+
+def unblocks(data: dict) -> dict[str, list[str]]:
+    out: dict[str, list[str]] = {}
+    for _, t in tasks(data):
+        for d in t["depends"]:
+            out.setdefault(d, []).append(t["id"])
+    return out
+
+
 def issue_title(t: dict) -> str:
     return f"[{t['id']}] {t['title']}"
 
 
-def issue_body(s: dict, t: dict, numbers: dict[str, int]) -> str:
-    deps = ", ".join(f"#{numbers[d]}" if d in numbers else d for d in t["depends"]) or "none"
+def issue_body(s: dict, t: dict, numbers: dict[str, int], after: list[str] | None = None) -> str:
+    def ref(tid: str) -> str:
+        return f"#{numbers[tid]} ({tid})" if tid in numbers else tid
+
+    deps = ", ".join(ref(d) for d in t["depends"]) or "none, can start now"
+    nxt = ", ".join(ref(d) for d in (after or [])) or "nothing directly"
     comps = ", ".join(s["diagram"]["components"]) or "—"
     steps = ", ".join(s["diagram"]["steps"])
+    bullets = lambda items: [f"- {i}" for i in items] or ["- none"]
     lines = [
         f"**Workstream:** {s['id']} {s['title']} · `stream:{s['key']}`",
         f"**Diagram:** {comps}" + (f" · steps {steps}" if steps else ""),
-        f"**Works in:** {', '.join(f'`{p}`' for p in s['paths'])}",
+        f"**Works in:** {', '.join(f'`{p}`' for p in task_paths(s, t))}",
         f"**Depends on:** {deps}",
-        f"**Who:** {'a person (hardware or a decision; the agent skips this)' if t.get('human') else 'anyone, or the agent'}",
+        f"**Unblocks:** {nxt}",
+        f"**Who:** {'a person (hardware or a decision; the agent skips this)' if t.get('human') else 'anyone, or the agent'}"
+        f" · **Size:** {t['size']}",
         "",
-        "## Summary", "", t["summary"], "",
-        "## Done when", "",
-        *[f"- {d}" for d in t["done_when"]], "",
+        "## Task", "", t["summary"], "",
+        "## Where this sits in the system", "",
+        f"**Runs on:** {t['runs_on']}", "",
+        "**Receives:**", *bullets(t["inputs"]), "",
+        "**Sends or produces:**", *bullets(t["outputs"]), "",
+        "## Implementation guide", "",
+        *[f"{i}. {step}" for i, step in enumerate(t["steps"], 1)], "",
+        "## Why it's built this way", "",
+        *[f"- **{d['choice']}.** {d['why']}" for d in t["decisions"]], "",
+        "## Files", "", *bullets(f"`{f}`" if " " not in f else f for f in t["files"]), "",
+        "## Done when", "", *[f"- [ ] {d}" for d in t["done_when"]], "",
+        "## How to test it", "", *bullets(t["test_plan"]), "",
+    ]
+    if t["pitfalls"]:
+        lines += ["## Watch out for", "", *bullets(t["pitfalls"]), ""]
+    if t["out_of_scope"]:
+        lines += ["## Not part of this task", "", *bullets(t["out_of_scope"]), ""]
+    lines += [
         "<details>", "<summary>Agent context</summary>", "",
         f"Generated from `workstreams.json` ({t['id']}). Edit it there, not here: syncing rewrites this body.",
         "",
         "The spec is `OVERVIEW.md` and `architecture.svg`; message shapes are in OVERVIEW.md's "
-        "Interfaces section (and `shared/schemas/` once WS0-1 is done). Stay inside \"Works in\". "
-        "If the spec looks wrong, comment and add `needs-human` instead of changing it.",
+        "Interfaces section and `shared/schemas/` (WS0-1). Stay inside \"Works in\". Follow the guide's "
+        "steps and decisions; if one turns out wrong, say why in the PR. If the spec looks wrong, "
+        "comment and add `needs-human` instead of changing it.",
         "",
         "</details>", "",
     ]
     return "\n".join(lines)
+
+
+def keep_ticks(new: str, old: str) -> str:
+    """Keep the boxes people ticked: a "- [x] item" in the old body stays ticked if the item is unchanged."""
+    ticked = {line[6:] for line in old.splitlines() if line.startswith(("- [x] ", "- [X] "))}
+    lines = ["- [x] " + line[6:] if line.startswith("- [ ] ") and line[6:] in ticked else line
+             for line in new.splitlines()]
+    return "\n".join(lines) + ("\n" if new.endswith("\n") else "")
 
 
 def gh(*args: str, input: str | None = None) -> str:
@@ -241,12 +298,13 @@ def sync(data: dict, repo: str, apply: bool) -> int:
             if out:
                 milestones[title] = json.loads(out)["number"]
 
-    existing = {}
+    existing, old_bodies = {}, {}
     for i in json.loads(gh("issue", "list", "-R", repo, "--state", "all", "--limit", "500",
-                           "--json", "number,title")):
+                           "--json", "number,title,body")):
         m = re.match(r"^\[(WS[0-9]+-[0-9]+)\]", i["title"])
         if m:
             existing[m.group(1)] = i["number"]
+            old_bodies[m.group(1)] = i.get("body") or ""
 
     # Pass 1: create missing issues so dependencies can link to them.
     numbers = dict(existing)
@@ -260,6 +318,7 @@ def sync(data: dict, repo: str, apply: bool) -> int:
             numbers[t["id"]] = int(url.strip().rsplit("/", 1)[1])
 
     # Pass 2: write every body with dependency links; add labels, never remove any.
+    after = unblocks(data)
     for s, t in tasks(data):
         n = numbers.get(t["id"])
         if n is None:
@@ -267,7 +326,7 @@ def sync(data: dict, repo: str, apply: bool) -> int:
         labels = [f"stream:{s['key']}", f"area:{t['area']}", f"size:{t['size']}"] + (["human"] if t.get("human") else [])
         do(f"update #{n} {issue_title(t)}", "issue", "edit", str(n), "-R", repo, "--title", issue_title(t),
            "--body-file", "-", "--add-label", ",".join(labels), "--milestone", f"{s['id']} {s['title']}",
-           input=issue_body(s, t, numbers))
+           input=keep_ticks(issue_body(s, t, numbers, after.get(t["id"])), old_bodies.get(t["id"], "")))
     return 0
 
 

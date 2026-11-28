@@ -1,24 +1,101 @@
 {
-  "_about": "The work breakdown, derived from architecture.svg and OVERVIEW.md. Each workstream owns parts of the diagram and the steps between them; each task becomes a GitHub issue titled [ID] via tools/workstreams.py sync. Edit tasks here, not in the issues.",
+  "_about": "The work breakdown, derived from architecture.svg and OVERVIEW.md. Each workstream owns parts of the diagram and the steps between them; each task becomes a GitHub issue titled [ID] via tools/workstreams.py sync, with its implementation guide. Edit tasks here, not in the issues.",
+  "topology": "Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node) --WS on loopback--> Smartboard tab [Teach panel, Block editor, Run controls, Vision module, Program runtime, all in memory in one tab] --WS over local Wi-Fi--> ESP32 --UART 115200 8N1 via mini-DIN--> Roomba 650. Sensor data flows back ESP32 -> tab on the same WebSocket.",
   "streams": [
     {
       "id": "WS0",
       "key": "contracts",
       "title": "Contracts and scaffold",
       "goal": "Agree the four message shapes and set up the projects, so every other stream can be built and tested against a stub in parallel.",
-      "diagram": { "components": ["Smartboard web app"], "steps": [] },
-      "paths": ["shared/", "web/package.json", "web/vite.config.*", "firmware/platformio.ini", ".github/workflows/"],
+      "diagram": {
+        "components": [
+          "Smartboard web app"
+        ],
+        "steps": []
+      },
+      "paths": [
+        "shared/",
+        "web/package.json",
+        "web/vite.config.ts",
+        "web/tsconfig.json",
+        "web/index.html",
+        "web/src/main.ts",
+        "firmware/platformio.ini",
+        "firmware/include/",
+        "relay/package.json"
+      ],
       "tasks": [
         {
           "id": "WS0-1",
           "title": "Message schemas for the four interfaces",
-          "summary": "Write JSON Schemas for the messages in OVERVIEW.md's Interfaces section, with example fixtures, so each side can be built against them.",
+          "summary": "Write JSON Schemas and fixtures for the four messages that cross the seams between workstreams, so each side can be built and tested without the other.",
+          "runs_on": "Nowhere at run time: these files are the contract. The web app and relay validate against them in tests; the firmware's host tests read the same fixtures.",
+          "inputs": [
+            "OVERVIEW.md, Interfaces section: the JSON examples are the source of truth"
+          ],
+          "outputs": [
+            "shared/schemas/*.schema.json, used by WS1 (frames), WS2 (vision result), WS5 and WS6 (command, sensor)",
+            "shared/fixtures/, used by every stream's tests"
+          ],
+          "steps": [
+            "Create `shared/schemas/` with four JSON Schema (draft 2020-12) files: `frame.schema.json`, `vision-result.schema.json`, `command.schema.json`, `sensor.schema.json`. Set `additionalProperties: false` on every object.",
+            "`command.schema.json`: a `oneOf` of three objects keyed by `cmd` with `const` values. `drive` has integer `left` and `right` from -500 to 500. `stop` has no other fields. `sound` has integer `id` from 0 to 4.",
+            "`sensor.schema.json`: booleans `bumpLeft`, `bumpRight`; integers `encLeft`, `encRight` from 0 to 65535.",
+            "`vision-result.schema.json`: `variable` is a string matching `^[A-Za-z_][A-Za-z0-9_]*$` or null; `confidence` is a number from 0 to 1.",
+            "`frame.schema.json` (phone to laptop): `type` const `frame`, integer `seq`, integer `t` (ms since the capture page loaded), `w` and `h` const 224, and `jpeg`, a base64 string.",
+            "Add `shared/fixtures/<schema>/valid/*.json` and `invalid/*.json`: at least the OVERVIEW.md examples as valid, plus out-of-range speeds, unknown `cmd`, extra fields and wrong types as invalid.",
+            "Add `shared/package.json` with `ajv` as a dev dependency and a `test` script that validates every fixture against its schema and fails on any surprise.",
+            "Write `shared/README.md`: one line per message, saying who sends it, who receives it and over which link."
+          ],
+          "decisions": [
+            {
+              "choice": "JSON Schema files, not TypeScript types alone",
+              "why": "The firmware is C++ and the relay is Node, so a TypeScript type can't be the contract for all three. JSON Schema is language-neutral, and the same fixture files can be checked in the browser, Node and the firmware's native tests."
+            },
+            {
+              "choice": "`sound.id` limited to 0 to 4",
+              "why": "The Roomba 600 Open Interface stores five songs (numbers 0 to 4) of up to 16 notes. A larger id would be accepted by the web app and then silently fail on the robot."
+            },
+            {
+              "choice": "Encoder counts 0 to 65535",
+              "why": "Sensor packets 43 and 44 are unsigned 16-bit counts that wrap around. Sending them raw keeps the firmware simple, and the runtime handles wrap-around in one place."
+            },
+            {
+              "choice": "Frames as base64 JPEG inside JSON",
+              "why": "A 224 x 224 JPEG is about 10 KB, so base64 adds about 3 KB per frame: 130 KB/s at 10 fps, trivial on a local router. In exchange, every message on every link is schema-checkable JSON."
+            },
+            {
+              "choice": "`additionalProperties: false` everywhere",
+              "why": "The robot side must reject anything unexpected. A typo like `lef` should fail validation loudly, not drive one wheel."
+            }
+          ],
+          "files": [
+            "shared/schemas/frame.schema.json",
+            "shared/schemas/vision-result.schema.json",
+            "shared/schemas/command.schema.json",
+            "shared/schemas/sensor.schema.json",
+            "shared/fixtures/",
+            "shared/package.json",
+            "shared/README.md",
+            "shared/test/validate.test.mjs"
+          ],
           "done_when": [
             "shared/schemas/ has a schema each for: phone frame envelope, vision result, runtime-to-ESP32 command, ESP32-to-runtime sensor update",
-            "The command schema allows `drive` (left and right wheel speeds, integers from -500 to 500), `stop` and `sound` (id), and nothing else",
+            "The command schema allows `drive` (left and right wheel speeds, integers from -500 to 500), `stop` and `sound` (id 0 to 4), and nothing else",
             "The vision result allows `variable` to be a string or null and `confidence` from 0 to 1",
-            "shared/fixtures/ has valid and invalid examples for each schema, and a test checks that each validates as expected",
-            "The schemas match the JSON examples in OVERVIEW.md exactly"
+            "shared/fixtures/ has valid and invalid examples for each schema, and `npm test` in shared/ checks that each validates as expected",
+            "The schemas accept the JSON examples in OVERVIEW.md exactly as written"
+          ],
+          "test_plan": [
+            "`npm test` in shared/: every valid fixture passes and every invalid one fails, with the file name in the error",
+            "Copy each JSON example from OVERVIEW.md into a valid fixture verbatim"
+          ],
+          "pitfalls": [
+            "Don't add fields the OVERVIEW.md examples don't have (for example a timestamp on commands). That changes the spec, so it needs its own PR to OVERVIEW.md first.",
+            "JSON has no integer type: use `\"type\": \"integer\"` in the schema so 150.5 is rejected."
+          ],
+          "out_of_scope": [
+            "Code that sends or receives these messages (WS1, WS5, WS6)"
           ],
           "depends": [],
           "size": "S",
@@ -26,13 +103,75 @@
         },
         {
           "id": "WS0-2",
-          "title": "Project scaffold: web app and firmware",
-          "summary": "Create the web app (the one browser tab with the Teach panel, Block editor, Run controls, vision and runtime) and the ESP32 firmware project, each with a test command that CI runs.",
+          "title": "Project scaffold: web app, relay and firmware",
+          "summary": "Create the three projects (the smartboard web app, the laptop relay and the ESP32 firmware), each with a test command, so the other streams have somewhere to put their code.",
+          "runs_on": "web/: the smartboard browser tab. relay/: Node on the laptop. firmware/: the ESP32, plus a native build that runs the tests on a computer.",
+          "inputs": [
+            "OVERVIEW.md, Software components: which component runs where"
+          ],
+          "outputs": [
+            "web/ with folders for WS2 to WS5 (`src/vision`, `src/teach`, `src/blocks`, `src/runtime`, `src/run`)",
+            "relay/ for WS1",
+            "firmware/ for WS6"
+          ],
+          "steps": [
+            "web/: run `npm create vite@latest web -- --template vanilla-ts`. Add `vitest`. Scripts: `dev`, `build`, `test`. `index.html` has three regions with ids `teach`, `blocks` and `run`, laid out for a 16:9 touch screen.",
+            "Create empty `index.ts` entry points under web/src/ for `vision`, `teach`, `blocks`, `runtime`, `run` and `frames`, and import them from `main.ts`, so each stream owns one folder and merges don't collide.",
+            "relay/: `npm init`, ES modules (`\"type\": \"module\"`), Node 22, dependency `ws`, and `node --test` for tests. Add an empty `src/server.mjs` and a `start` script.",
+            "firmware/: a PlatformIO project with two environments: `esp32dev` (framework arduino) and `native` (host, with the Unity test framework). Keep `src/` for Arduino code and `lib/` for pure C++ that compiles in both.",
+            "Add `firmware/include/secrets.example.h` with `WIFI_SSID` and `WIFI_PASSWORD` placeholders, and gitignore `secrets.h`.",
+            "Add a root `README` section: how to run each project's tests in one command each. CI wiring is WS0-5."
+          ],
+          "decisions": [
+            {
+              "choice": "Vite with vanilla TypeScript, no UI framework **[suggested]**",
+              "why": "Blockly owns its own DOM and the rest of the page is three panels. A framework adds a rendering layer to fight with Blockly and more to load on an old laptop, for no gain at this size."
+            },
+            {
+              "choice": "One folder per workstream under web/src/",
+              "why": "Five workstreams share one browser tab. Separate folders with one `index.ts` each keep pull requests from touching each other's files, which is what makes parallel delegation work."
+            },
+            {
+              "choice": "PlatformIO with a `native` environment **[suggested]**",
+              "why": "Firmware logic (Open Interface bytes, the packet parser, the watchdog) can then be unit-tested on any computer and in CI without an ESP32 or a Roomba attached."
+            },
+            {
+              "choice": "Pure C++ in firmware/lib/, Arduino glue in firmware/src/",
+              "why": "Code that includes `Arduino.h` can't build in the native environment. Keeping the logic free of it is what makes it testable."
+            }
+          ],
+          "files": [
+            "web/package.json",
+            "web/vite.config.ts",
+            "web/tsconfig.json",
+            "web/index.html",
+            "web/src/main.ts",
+            "web/src/*/index.ts",
+            "relay/package.json",
+            "relay/src/server.mjs",
+            "firmware/platformio.ini",
+            "firmware/include/secrets.example.h",
+            "firmware/.gitignore"
+          ],
           "done_when": [
-            "web/ is a Vite + TypeScript app **[suggested]** with `npm test` and `npm run build`, serving an empty page with three regions: Teach panel, Block editor, Run controls",
-            "firmware/ is a PlatformIO project **[suggested]** for the ESP32 with a host-side unit test environment",
-            "CI runs the web tests and build, and the firmware host tests, on every PR",
-            "The web app makes no network request to anything but the laptop itself (no CDN), so it works offline"
+            "web/ is a Vite + TypeScript app with `npm test` and `npm run build`, serving a page with three regions: Teach panel, Block editor, Run controls",
+            "relay/ is a Node 22 project with `npm test`",
+            "firmware/ is a PlatformIO project with `esp32dev` and `native` environments, and `pio test -e native` runs",
+            "The web app makes no network request to anything but the laptop itself (no CDN, no web fonts), so it works offline"
+          ],
+          "test_plan": [
+            "`npm test` and `npm run build` in web/",
+            "`npm test` in relay/",
+            "`pio test -e native` and `pio run -e esp32dev` in firmware/",
+            "Load the built page with the network unplugged and check the browser's network log"
+          ],
+          "pitfalls": [
+            "Vite templates link Google Fonts in some versions; remove them (offline, privacy).",
+            "Don't commit `secrets.h`; check `.gitignore` before the first firmware commit."
+          ],
+          "out_of_scope": [
+            "CI jobs (WS0-5)",
+            "Any feature code"
           ],
           "depends": [],
           "size": "M",
@@ -41,31 +180,177 @@
         {
           "id": "WS0-3",
           "title": "Stubs for each seam",
-          "summary": "Fakes that let each stream work without the others: a fake ESP32, a fake vision feed and a recorded-frames player.",
+          "summary": "Fakes that stand in for the phone, the vision module and the ESP32, so each workstream can be built and tested without the parts on the other side of its seam.",
+          "runs_on": "Laptop (Node scripts) and the smartboard tab (fake vision).",
+          "inputs": [
+            "shared/schemas/ (WS0-1): the stubs send and accept exactly these messages"
+          ],
+          "outputs": [
+            "A fake ESP32 for WS5",
+            "A frames player that stands in for the phone, for WS1-2, WS2 and WS3",
+            "A fake vision feed for WS5"
+          ],
+          "steps": [
+            "`shared/stubs/fake-esp32.mjs`: a `ws` server on port 81 (the same port the real firmware uses). It validates every incoming message against `command.schema.json` and logs accepted and rejected messages. It sends a sensor update every 66 ms (15 Hz), with encoder counts that grow while the last drive command has non-zero speed. After 500 ms with no command it logs `watchdog stop`, mirroring WS6-4.",
+            "`shared/stubs/frames-player.mjs <folder> [fps]`: connects to the relay's phone endpoint as if it were the phone. It reads JPEGs from a folder and sends them as frame envelopes at the given fps (default 8), looping.",
+            "Fake vision, in the web app: if the page URL has `?fakeVision=<name>`, the vision store (WS2-3) is fed from `web/public/fake-vision/<name>.json` instead of the classifier. That file is a list of `{at_ms, variable, confidence}` steps.",
+            "Add 20 sample frames of an empty room and a water bottle to `shared/stubs/frames/` (taken by you, no people in them).",
+            "Document each stub in `shared/README.md`: what it replaces in the topology, and the command that starts it."
+          ],
+          "decisions": [
+            {
+              "choice": "The fake ESP32 listens on the real port and validates with the real schema",
+              "why": "The runtime (WS5) then connects to it with no code changes, and any message the fake rejects would also be rejected by the firmware."
+            },
+            {
+              "choice": "Fake vision is a URL switch inside the tab, not a separate server",
+              "why": "The vision module runs in the same tab as the runtime (one browser tab, no network hop), so a fake that sits on the network would not match the real topology."
+            },
+            {
+              "choice": "The frames player connects as a phone, not straight into the tab",
+              "why": "The real path is phone to relay to tab. Going through the relay tests WS1-2 at the same time."
+            }
+          ],
+          "files": [
+            "shared/stubs/fake-esp32.mjs",
+            "shared/stubs/frames-player.mjs",
+            "shared/stubs/frames/",
+            "web/public/fake-vision/water-bottle.json",
+            "shared/README.md"
+          ],
           "done_when": [
             "A fake ESP32 (local WebSocket server) accepts commands that match the command schema, rejects others, and sends sensor updates 10 to 20 times a second",
             "A fake vision feed emits vision results from a script, for testing the runtime without a camera",
             "A frames player replays a folder of JPEG frames as if from the phone",
             "Each stub is documented in one line in shared/README.md with the command that starts it"
           ],
-          "depends": ["WS0-1", "WS0-2"],
+          "test_plan": [
+            "A test starts fake-esp32, sends every valid and invalid command fixture, and checks which were accepted",
+            "A test checks that sensor updates arrive at 10 to 20 Hz and match `sensor.schema.json`"
+          ],
+          "pitfalls": [
+            "No photos of people in shared/stubs/frames/, because they are committed to a public repo."
+          ],
+          "out_of_scope": [
+            "The real relay (WS1-2), the real vision module (WS2) and the firmware (WS6)"
+          ],
+          "depends": [
+            "WS0-1",
+            "WS0-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS0-4",
           "title": "Network and serving setup",
-          "summary": "Prove the network arrangement from Risks 1 and 2 on real devices before anything depends on it.",
+          "summary": "Prove the network arrangement from Risks 1 and 2 on the real devices, before any code depends on it.",
+          "runs_on": "The travel router, the laptop, the phone and the ESP32.",
+          "inputs": [
+            "OVERVIEW.md, Risks to test first, items 1 and 2"
+          ],
+          "outputs": [
+            "docs/network.md: SSID band, fixed IPs, ports and certificate steps that WS1, WS5 and WS6 rely on"
+          ],
+          "steps": [
+            "Pick a travel router or phone hotspot that can run a 2.4 GHz network with WPA2-Personal. Turn client isolation off.",
+            "Reserve fixed IPs in the router's DHCP settings for the laptop and the ESP32, and write them in docs/network.md.",
+            "On the laptop, allow inbound TCP 8443 (the phone's HTTPS page and WSS) in the firewall, on this network only.",
+            "Serve a test page over HTTPS on 8443 with a self-signed certificate (`npx http-server -S` is enough for this test). Open it on the phone, accept the certificate, and confirm the camera permission prompt appears.",
+            "Open `http://localhost` on the laptop, and from that page connect a WebSocket to `ws://<esp32-ip>:81` (an ESP32 running any WebSocket echo sketch). Confirm the browser allows it.",
+            "Write the exact steps, IPs and ports in docs/network.md."
+          ],
+          "decisions": [
+            {
+              "choice": "2.4 GHz and WPA2-Personal",
+              "why": "The ESP32's Wi-Fi radio only supports 2.4 GHz, and it can't easily join WPA2-Enterprise (campus login) networks."
+            },
+            {
+              "choice": "Fixed IPs through DHCP reservations, not mDNS names",
+              "why": "`.local` names often fail to resolve in Windows browsers and on Android. A reserved IP always works, and the web app can keep it in one setting."
+            },
+            {
+              "choice": "Smartboard page on http://localhost, phone page on HTTPS",
+              "why": "Browsers allow camera access only on secure origins: HTTPS or localhost. The phone isn't localhost, so its page needs HTTPS. An HTTPS page can't open plain ws:// connections (mixed content), and the ESP32 can't easily serve TLS, so the smartboard page must stay on http://localhost, which counts as secure but can still open ws://."
+            }
+          ],
+          "files": [
+            "docs/network.md"
+          ],
           "done_when": [
-            "A travel router or hotspot is chosen, and the laptop, phone and ESP32 all join it",
+            "A travel router or hotspot is chosen, and the laptop, phone and ESP32 all join it on 2.4 GHz",
             "The smartboard page is served from http://localhost on the laptop, and the phone page over HTTPS with a self-signed certificate",
             "The phone browser gets camera access on that page, and the laptop page can open a plain ws:// connection to the ESP32",
             "The steps are written down in docs/network.md"
+          ],
+          "test_plan": [
+            "Do the four checks above on the real devices and record each result in docs/network.md"
+          ],
+          "pitfalls": [
+            "Some hotspots isolate clients by default, so the phone can't reach the laptop. Check this first.",
+            "Android Chrome forgets a certificate exception when site data is cleared, so write that down for teachers."
+          ],
+          "out_of_scope": [
+            "The relay itself (WS1-2)",
+            "Firmware (WS6)"
           ],
           "depends": [],
           "size": "M",
           "area": "hardware",
           "human": true
+        },
+        {
+          "id": "WS0-5",
+          "title": "CI jobs for the web app, relay and firmware",
+          "summary": "Run every project's tests on every pull request, so the agent reviewer and humans see failures before review.",
+          "runs_on": "GitHub Actions.",
+          "inputs": [
+            "The test commands from WS0-2"
+          ],
+          "outputs": [
+            "New jobs under the existing `ci` gate in .github/workflows/ci.yml"
+          ],
+          "steps": [
+            "Add jobs `web` (`npm ci`, `npm test`, `npm run build` in web/), `relay` (`npm ci`, `npm test`) and `shared` (`npm ci`, `npm test`) using actions/setup-node pinned by SHA like the rest of ci.yml.",
+            "Add job `firmware`: install PlatformIO with pip, cache `~/.platformio`, run `pio test -e native` and `pio run -e esp32dev`.",
+            "Add the new jobs to the `needs:` list of the `ci` gate job, so they count towards the required check.",
+            "Skip each job when its folder hasn't changed, using the existing `changes` job's pattern, so a docs-only PR stays fast."
+          ],
+          "decisions": [
+            {
+              "choice": "A person does this, not the agent",
+              "why": "It edits .github/, which holds the secrets and decides what the agents may do. AGENTS.md and CODEOWNERS keep it with the repo owner."
+            },
+            {
+              "choice": "Building the esp32dev environment too, not just the native tests",
+              "why": "The native tests can't catch code that only fails to compile against the Arduino core."
+            }
+          ],
+          "files": [
+            ".github/workflows/ci.yml"
+          ],
+          "done_when": [
+            "CI runs the web, relay, shared and firmware tests and the esp32dev build on every PR that touches them",
+            "All of them are part of the required `ci` check"
+          ],
+          "test_plan": [
+            "Open a PR with a deliberately failing test in each project and check that `ci` goes red"
+          ],
+          "pitfalls": [
+            "Keep `permissions: contents: read` on the new jobs, as in the rest of ci.yml."
+          ],
+          "out_of_scope": [
+            "Deploying anything"
+          ],
+          "depends": [
+            "WS0-2"
+          ],
+          "size": "S",
+          "area": "infra",
+          "human": true,
+          "paths": [
+            ".github/workflows/ci.yml"
+          ]
         }
       ]
     },
@@ -74,46 +359,215 @@
       "key": "capture",
       "title": "Phone capture",
       "goal": "Get frames from the phone camera to the vision module over the local Wi-Fi, without storing them anywhere.",
-      "diagram": { "components": ["Phone camera"], "steps": ["T1", "T3", "R2"] },
-      "paths": ["relay/", "web/capture/"],
+      "diagram": {
+        "components": [
+          "Phone camera"
+        ],
+        "steps": [
+          "T1",
+          "T3",
+          "R2"
+        ]
+      },
+      "paths": [
+        "relay/",
+        "web/capture/",
+        "web/src/frames/"
+      ],
       "tasks": [
         {
           "id": "WS1-1",
           "title": "Phone capture page",
-          "summary": "A small page the phone opens: rear camera on, frames downscaled and sent to the laptop.",
+          "summary": "The page the phone opens: rear camera on, each frame cropped to 224 x 224, JPEG-encoded and sent to the laptop relay. This is the start of arrows T3 and R2.",
+          "runs_on": "Chrome on the old Android phone, mounted on the Roomba. Served by the relay over HTTPS.",
+          "inputs": [
+            "The rear camera, via getUserMedia (step T1: the object in view)"
+          ],
+          "outputs": [
+            "Frame envelopes (`frame.schema.json`) over WSS to the relay at `wss://<laptop-ip>:8443/phone`"
+          ],
+          "steps": [
+            "Create `web/capture/index.html` and `capture.ts`, built by Vite as a second entry point, so the relay can serve it as static files.",
+            "Call `getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })` and show the video full-screen.",
+            "Each tick, draw the centre square of the video into a 224 x 224 canvas: source rectangle `(w - s) / 2, (h - s) / 2, s, s` where `s = min(w, h)`. Then call `canvas.toBlob(cb, 'image/jpeg', 0.7)`.",
+            "Base64-encode the blob and send `{type: 'frame', seq, t, w: 224, h: 224, jpeg}`. Drive the loop with `setTimeout` at 125 ms (8 fps), not `requestAnimationFrame`.",
+            "Before sending, check `ws.bufferedAmount`. If it's over 64 KB, skip the frame instead of queueing it.",
+            "Reconnect with backoff (0.5, 1, 2, then every 4 seconds) and show a large connected or disconnected badge.",
+            "Request a screen wake lock (`navigator.wakeLock.request('screen')`) so the phone doesn't sleep mid-lesson. Re-request it on `visibilitychange`."
+          ],
+          "decisions": [
+            {
+              "choice": "Crop to 224 x 224 on the phone",
+              "why": "MobileNet takes 224 x 224 input. Cropping at the source cuts each frame to about 10 KB, so Wi-Fi load and latency stay low (Risk 7), and the laptop doesn't have to resize."
+            },
+            {
+              "choice": "Centre crop, not squashing the whole frame",
+              "why": "Squashing distorts shapes, which changes the features MobileNet sees between teaching and running. A centre crop also matches where the student points the object."
+            },
+            {
+              "choice": "Skip frames when the socket is backed up",
+              "why": "A queue of old frames means the robot reacts to what it saw seconds ago, so latency would grow without limit. Dropping frames keeps the newest frame current, which is what a moving robot needs."
+            },
+            {
+              "choice": "8 fps by setTimeout",
+              "why": "It sits inside the 5 to 10 fps range in OVERVIEW.md, and leaves CPU headroom on an old phone. requestAnimationFrame runs at 60 Hz and stops when the screen is off."
+            }
+          ],
+          "files": [
+            "web/capture/index.html",
+            "web/capture/capture.ts",
+            "web/vite.config.ts (add the second entry point)"
+          ],
           "done_when": [
             "Uses the rear camera with getUserMedia and shows a preview",
-            "Sends JPEG frames of about 224 x 224 at 5 to 10 per second, wrapped in the frame envelope schema",
+            "Sends JPEG frames of 224 x 224 at 5 to 10 per second, each a valid frame envelope",
+            "Skips frames rather than queueing them when the connection is slow",
             "Reconnects on its own if the connection drops, and shows whether it is connected",
-            "Never stores a frame (no IndexedDB, localStorage, download or upload)"
+            "Never stores a frame (no IndexedDB, localStorage, Cache API, download or upload)"
           ],
-          "depends": ["WS0-1", "WS0-2"],
+          "test_plan": [
+            "Unit test the crop rectangle for 640 x 480, 480 x 640 and 1280 x 720",
+            "Unit test the backpressure rule with a fake socket",
+            "Check frames against `frame.schema.json` with the frames received by the relay in WS1-2's tests"
+          ],
+          "pitfalls": [
+            "getUserMedia needs a secure origin, so the page only works over HTTPS (WS0-4).",
+            "Some Android cameras ignore `ideal` sizes; compute the crop from `video.videoWidth`, not the request."
+          ],
+          "out_of_scope": [
+            "The relay (WS1-2)",
+            "Anything about recognition"
+          ],
+          "depends": [
+            "WS0-1",
+            "WS0-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS1-2",
-          "title": "Local relay server",
-          "summary": "A small server on the laptop that serves the capture page over HTTPS and relays frames from the phone to the smartboard tab.",
+          "title": "Local relay server and the tab's frame client",
+          "summary": "A small Node server on the laptop that serves the capture page over HTTPS and passes frames from the phone to the smartboard tab, plus the tab-side client that turns them into images for the vision module. This is the middle and end of arrows T3 and R2.",
+          "runs_on": "Node 22 on the laptop (relay/), and the smartboard tab (web/src/frames/).",
+          "inputs": [
+            "Frame envelopes from the phone over `wss://<laptop-ip>:8443/phone`"
+          ],
+          "outputs": [
+            "The same envelopes to the tab over `ws://127.0.0.1:8080/frames`",
+            "`ImageBitmap` frames from `web/src/frames/` to the vision module (WS2) and the Teach panel's live view (WS3)"
+          ],
+          "steps": [
+            "relay: an HTTPS server on `0.0.0.0:8443` serves the built capture page and accepts a WebSocket at `/phone`. It loads its certificate from `relay/certs/` (created once by `npm run cert`, which uses the `selfsigned` package; certs are gitignored).",
+            "relay: an HTTP server on `127.0.0.1:8080` serves the built web app (`web/dist`) and accepts a WebSocket at `/frames`.",
+            "For each message on `/phone`, validate it against `frame.schema.json`, then forward it to every `/frames` client whose `bufferedAmount` is under 256 KB, and drop it for the others. Keep no history.",
+            "Show a 4-digit pairing code on the smartboard. Only accept `/phone` connections whose URL has `?code=<that code>`. **[suggested]**",
+            "web/src/frames/: connect to `ws://127.0.0.1:8080/frames`, decode each envelope with `createImageBitmap(new Blob([bytes], {type: 'image/jpeg'}))`, and expose `onFrame(cb)` and `latestFrame()`. Close the previous bitmap when a new one arrives.",
+            "Write `relay/README.md`: the two listeners, why each binds where it does, and how to accept the certificate on the phone."
+          ],
+          "decisions": [
+            {
+              "choice": "The tab-facing socket listens on 127.0.0.1 only",
+              "why": "This is the camera feed of a classroom. Binding to loopback means no other device on the Wi-Fi can connect and watch it. Only the phone's sending side is open to the network."
+            },
+            {
+              "choice": "The relay also serves the web app on http://localhost:8080",
+              "why": "One process to start in class, and the smartboard page stays on a localhost origin. That origin may open ws:// to the ESP32 (WS0-4), which an HTTPS page could not."
+            },
+            {
+              "choice": "Forward without buffering, and drop frames for slow clients",
+              "why": "It keeps the relay stateless, so it never holds images (privacy). It also stops a slow tab from building up latency (Risk 7)."
+            },
+            {
+              "choice": "A certificate created once, not at every start",
+              "why": "The phone remembers a certificate exception per certificate. A new one at every start would make the teacher accept a warning every lesson."
+            },
+            {
+              "choice": "Decode with createImageBitmap in the tab",
+              "why": "It decodes JPEG off the main thread where the browser supports it, and `tf.browser.fromPixels` accepts an ImageBitmap directly, so nothing is drawn to a canvas twice."
+            }
+          ],
+          "files": [
+            "relay/src/server.mjs",
+            "relay/src/cert.mjs",
+            "relay/test/relay.test.mjs",
+            "relay/README.md",
+            "web/src/frames/index.ts",
+            "web/src/frames/client.ts"
+          ],
           "done_when": [
             "Serves the capture page over HTTPS with a self-signed certificate, and relays frames to the smartboard tab over WebSocket",
-            "Writes nothing to disk: a test runs the relay with frames and checks no files are created",
+            "The tab-facing socket accepts connections from 127.0.0.1 only",
+            "Writes nothing to disk while relaying: a test runs the relay with frames and checks no files are created or written",
             "Works with no internet connection",
-            "Drops frames rather than queueing them when the smartboard tab is slow, so lag doesn't build up"
+            "Drops frames rather than queueing them when the smartboard tab is slow",
+            "web/src/frames/ gives the rest of the tab `onFrame` and `latestFrame()` as ImageBitmaps"
           ],
-          "depends": ["WS0-1", "WS0-2"],
+          "test_plan": [
+            "relay test: start the relay in a temp directory, send 100 frames from a fake phone, receive them on a fake tab, and check that the directory is unchanged and `fs` write functions were never called (spy on them)",
+            "relay test: a slow consumer gets frames dropped, not delayed",
+            "relay test: a connection to /frames from a non-loopback address is refused",
+            "web test: the frame client decodes a fixture envelope into an ImageBitmap of 224 x 224"
+          ],
+          "pitfalls": [
+            "`npm run cert` writes the certificate to disk. That's fine (it's not camera data), but nothing else may write.",
+            "Node's `ws` buffers sends silently, so check `bufferedAmount` before every send."
+          ],
+          "out_of_scope": [
+            "Recognition (WS2)",
+            "The capture page (WS1-1)"
+          ],
+          "depends": [
+            "WS0-1",
+            "WS0-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS1-3",
           "title": "Test capture on the old Android phone",
-          "summary": "Measure what the real phone can do.",
-          "done_when": [
-            "Frame rate and phone-to-laptop delay measured on the real phone and travel router, and written in docs/measurements.md",
-            "Battery life with the capture page open measured for at least 30 minutes"
+          "summary": "Measure what the real phone and router can do, so the frame rate and stopping speed are chosen from data.",
+          "runs_on": "The real phone, travel router and laptop.",
+          "inputs": [
+            "WS1-1 and WS1-2 running on the real devices"
           ],
-          "depends": ["WS1-1", "WS1-2", "WS0-4"],
+          "outputs": [
+            "Numbers in docs/measurements.md that WS8-1 and the drive-speed defaults use"
+          ],
+          "steps": [
+            "Mount or hold the phone, run the capture page and the relay, and record the frames per second that arrive at the tab over 5 minutes.",
+            "Measure phone-to-tab delay: point the phone at the laptop showing a millisecond clock, and compare the clock in the received frame with the clock on screen.",
+            "Leave the capture page running for 30 minutes on battery and record the battery drop and the phone's temperature.",
+            "Write all three in docs/measurements.md, with the phone model and router."
+          ],
+          "decisions": [
+            {
+              "choice": "Measure the delay with an on-screen clock",
+              "why": "It measures the whole path (camera exposure, encoding, Wi-Fi, relay and decoding) with no extra code, which is the delay the robot actually experiences."
+            }
+          ],
+          "files": [
+            "docs/measurements.md"
+          ],
+          "done_when": [
+            "Frame rate and phone-to-tab delay measured on the real phone and travel router, and written in docs/measurements.md",
+            "Battery life and temperature with the capture page open measured for at least 30 minutes"
+          ],
+          "test_plan": [
+            "Repeat each measurement three times and record the middle value"
+          ],
+          "pitfalls": [
+            "Old phones throttle when hot. Measure after 10 minutes, not in the first minute."
+          ],
+          "out_of_scope": [
+            "Changing code; file issues for anything that needs fixing"
+          ],
+          "depends": [
+            "WS1-1",
+            "WS1-2",
+            "WS0-4"
+          ],
           "size": "S",
           "area": "hardware",
           "human": true
@@ -126,49 +580,218 @@
       "title": "Vision module",
       "goal": "Turn frames into feature vectors and match them against the student's saved examples, in the browser, in memory only.",
       "diagram": {
-        "components": ["Vision module", "Image model", "Nearest-example classifier", "Saved examples"],
-        "steps": ["T4", "R3"]
+        "components": [
+          "Vision module",
+          "Image model",
+          "Nearest-example classifier",
+          "Saved examples"
+        ],
+        "steps": [
+          "T4",
+          "R3"
+        ]
       },
-      "paths": ["web/src/vision/"],
+      "paths": [
+        "web/src/vision/",
+        "web/public/models/README.md",
+        "web/scripts/fetch-model.mjs"
+      ],
       "tasks": [
         {
           "id": "WS2-1",
           "title": "Image model: frame in, feature vector out",
-          "summary": "Load MobileNet in the browser and use its embedding output as the feature vector **[suggested]**.",
+          "summary": "Load MobileNet in the browser and use its embedding output as the feature vector, served from the laptop so it works offline. This is the Image model box.",
+          "runs_on": "The smartboard tab, on the laptop's GPU through TensorFlow.js WebGL, with a CPU fallback.",
+          "inputs": [
+            "ImageBitmap frames from web/src/frames/ (WS1-2)"
+          ],
+          "outputs": [
+            "Feature vectors (a 1-D float tensor) to the classifier (WS2-2), step T4 when teaching"
+          ],
+          "steps": [
+            "Add `@tensorflow/tfjs` and `@tensorflow-models/mobilenet` to web/.",
+            "Add `web/scripts/fetch-model.mjs`, which downloads MobileNet v2 (alpha 1.0, 224) model files once into `web/public/models/mobilenet_v2_1.0_224/`. Gitignore the files and document the script in `web/public/models/README.md`.",
+            "In `web/src/vision/embedder.ts`, call `mobilenet.load({ version: 2, alpha: 1.0, modelUrl: '/models/mobilenet_v2_1.0_224/model.json' })` once at start-up, and warm it up with one blank 224 x 224 frame.",
+            "`embed(frame: ImageBitmap): tf.Tensor1D`. Inside `tf.tidy`, call `tf.browser.fromPixels(frame)`, then `model.infer(pixels, true)` (embedding: true), then squeeze to 1-D. Return it, kept out of the tidy.",
+            "Define an `Embedder` interface (`embed`, `size`) so the classifier and the tests can use a fake embedder.",
+            "Log the median milliseconds per `embed` call over the last 50 frames in the dev console."
+          ],
+          "decisions": [
+            {
+              "choice": "MobileNet embeddings with no training step **[suggested]**",
+              "why": "This is the teachable-classifier pattern from OVERVIEW.md. A pretrained network turns images into vectors, and teaching is just saving vectors, so it feels instant in class. Training a network in the browser would take minutes per variable."
+            },
+            {
+              "choice": "Model files served by the laptop, not loaded from a CDN",
+              "why": "The kit must work with no internet (Privacy, Risk 1), and loading from a CDN would also contact an outside server every time the page loads."
+            },
+            {
+              "choice": "An `Embedder` interface",
+              "why": "Unit tests can then use fixed vectors with no model download or WebGL, so they are fast and the same every run."
+            },
+            {
+              "choice": "`tf.tidy` around every call",
+              "why": "At 8 fps, every leaked intermediate tensor stays in GPU memory. Without tidy the tab runs out of memory within minutes."
+            }
+          ],
+          "files": [
+            "web/src/vision/embedder.ts",
+            "web/src/vision/embedder.test.ts",
+            "web/scripts/fetch-model.mjs",
+            "web/public/models/README.md",
+            "web/.gitignore"
+          ],
           "done_when": [
             "Loads MobileNet from files served by the laptop, not a CDN, so it works offline",
             "Turns a frame into a feature vector, and the time per frame on the laptop is logged",
-            "A test turns a fixture frame into a vector of the expected length"
+            "Every call cleans up its intermediate tensors (`tf.memory().numTensors` doesn't grow over 100 calls)",
+            "Callers depend on an `Embedder` interface that tests can replace"
           ],
-          "depends": ["WS0-2"],
+          "test_plan": [
+            "A test with the CPU backend embeds a fixture frame 100 times and checks `tf.memory().numTensors` is the same before and after",
+            "A test checks the vector length equals `embedder.size`"
+          ],
+          "pitfalls": [
+            "Don't call `tf.browser.fromPixels` on a closed ImageBitmap: the frame client closes old ones (WS1-2), so embed before taking the next frame.",
+            "The first inference is slow while shaders compile, so warm up before the class starts."
+          ],
+          "out_of_scope": [
+            "Saving or matching examples (WS2-2)"
+          ],
+          "depends": [
+            "WS0-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS2-2",
           "title": "Nearest-example classifier with a nothing class",
-          "summary": "Save feature vectors by variable name and match new frames to the closest one, handling Risk 3 (always seeing something).",
+          "summary": "Save feature vectors under variable names and match new frames to the closest saved ones. Handle Risk 3 (always seeing something) with a nothing class and a confidence threshold. These are the Nearest-example classifier and Saved examples boxes.",
+          "runs_on": "The smartboard tab, in memory.",
+          "inputs": [
+            "Feature vectors from the embedder (WS2-1)",
+            "`addExample(name)` calls from the Teach panel (WS3-1), step T4"
+          ],
+          "outputs": [
+            "Vision results (`vision-result.schema.json`) to the vision store (WS2-3), step R3"
+          ],
+          "steps": [
+            "Add `@tensorflow-models/knn-classifier`. In `web/src/vision/classifier.ts`, wrap it in a class that takes an `Embedder`.",
+            "`addExample(name, vector)` calls `knn.addExample(vector, name)`. Never keep the frame itself.",
+            "`classify(vector)` calls `knn.predictClass(vector, K)` with `K = 3`. Confidence is the winning label's share of the K votes. Return `{variable: null, confidence}` when the label is the nothing class or the confidence is below `THRESHOLD = 0.67`.",
+            "Nothing class: `captureNothing(vectors)` saves 20 vectors of the empty scene under the reserved label `__nothing__`. The Teach panel calls it at start-up.",
+            "`removeVariable(name)` calls `knn.clearClass(name)`. `counts()` returns `knn.getClassExampleCount()` without the nothing class.",
+            "With no taught variables, `classify` returns `{variable: null, confidence: 0}` without calling the KNN."
+          ],
+          "decisions": [
+            {
+              "choice": "A nearest-example (KNN) classifier, not a trained model",
+              "why": "Students see a result after one tap. There is no training step to wait for, and removing a variable is one call."
+            },
+            {
+              "choice": "A built-in nothing class",
+              "why": "A nearest-example classifier always picks its closest class. With one variable taught, it would report that variable for an empty room at full confidence (Risk 3). A nothing class gives the empty scene somewhere to go."
+            },
+            {
+              "choice": "K = 3 and threshold 2/3",
+              "why": "With K = 3 the possible confidences are 1/3, 2/3 and 1, so a threshold of 2/3 means at least two of the three nearest examples must agree. Both are named constants, so WS8-1 can tune them with real measurements."
+            },
+            {
+              "choice": "In memory only",
+              "why": "The Privacy section promises examples disappear when the tab closes. Nothing goes to localStorage or IndexedDB."
+            }
+          ],
+          "files": [
+            "web/src/vision/classifier.ts",
+            "web/src/vision/classifier.test.ts"
+          ],
           "done_when": [
             "addExample(name, vector) saves a vector under a variable name, in memory only",
             "classify(vector) returns a result that matches the vision result schema",
             "A built-in nothing class is captured from the empty room at start-up, and a match to it returns variable null",
-            "Results below a confidence threshold return variable null; the threshold is one named constant",
-            "Tests cover: one variable taught, two variables, the nothing class and the threshold"
+            "Results below a confidence threshold return variable null; K and the threshold are named constants",
+            "Tests cover: no variables, one variable taught, two variables, the nothing class and the threshold"
           ],
-          "depends": ["WS0-1", "WS2-1"],
+          "test_plan": [
+            "Use a fake embedder with hand-made 4-D vectors clustered by label, and check each case in Done when",
+            "Validate every `classify` result against `vision-result.schema.json`"
+          ],
+          "pitfalls": [
+            "Dispose the vectors you pass to `predictClass` (the KNN keeps the ones from `addExample`, not those).",
+            "The label `__nothing__` must never reach the Block editor's dropdown."
+          ],
+          "out_of_scope": [
+            "The Teach panel UI (WS3-1)"
+          ],
+          "depends": [
+            "WS0-1",
+            "WS2-1"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS2-3",
-          "title": "Vision store for the other parts of the page",
-          "summary": "One in-memory store that the Teach panel, Block editor and runtime all read from.",
+          "title": "Vision store and the frame loop",
+          "summary": "The one in-memory store that the Teach panel, Block editor and runtime all read, and the loop that classifies the latest frame. It sits at the boundary of the Vision module and carries step R3 to the runtime.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "Frames from web/src/frames/ (WS1-2)",
+            "The classifier (WS2-2)"
+          ],
+          "outputs": [
+            "`latest()` vision result for the runtime (WS5-1, step R3)",
+            "`variables()` with counts for the Teach panel (WS3) and the Block editor (WS4)",
+            "Change events"
+          ],
+          "steps": [
+            "`web/src/vision/store.ts`: a small typed event emitter with `variables()`, `latest()`, `subscribe(event, cb)` and the events `variables-changed` and `result`.",
+            "The frame loop: whenever a frame arrives and no inference is running, embed it, classify it, dispose the vector, and publish the result. Frames that arrive during inference are skipped.",
+            "`teach(name)`: embed the latest frame and call `addExample`, then emit `variables-changed`. `forget(name)` does the opposite.",
+            "Hook in the `?fakeVision=` switch from WS0-3: when it's set, publish results from the script instead of the loop.",
+            "Export the store from `web/src/vision/index.ts` and document it with a short example in `web/src/vision/README.md`."
+          ],
+          "decisions": [
+            {
+              "choice": "One store, read by everyone in the tab",
+              "why": "The Teach panel, Block editor and runtime all share the same variables and the same latest result. One owner avoids three copies drifting apart, and it is the in-memory link the diagram shows (components 1 to 3 share data with no network hop)."
+            },
+            {
+              "choice": "Skip frames while inference runs",
+              "why": "If inference is slower than the frame rate, processing every frame builds a backlog, so the runtime would act on old results (Risk 7)."
+            },
+            {
+              "choice": "No framework store",
+              "why": "It's a dozen lines, and the web app has no framework (WS0-2)."
+            }
+          ],
+          "files": [
+            "web/src/vision/store.ts",
+            "web/src/vision/store.test.ts",
+            "web/src/vision/index.ts",
+            "web/src/vision/README.md"
+          ],
           "done_when": [
             "Exposes the list of variables with example counts, the latest vision result, and change events",
+            "Classifies the newest frame and skips frames that arrive while it is busy",
             "Nothing is persisted: reloading the tab starts empty",
             "Documented with a short usage example in web/src/vision/README.md"
           ],
-          "depends": ["WS2-2"],
+          "test_plan": [
+            "With a fake embedder and a fake frame source that sends 10 frames during one slow inference, check that only the newest is classified next",
+            "Check that `teach` emits `variables-changed` with the right counts"
+          ],
+          "pitfalls": [
+            "Close the ImageBitmap only after embedding has read it."
+          ],
+          "out_of_scope": [
+            "UI"
+          ],
+          "depends": [
+            "WS2-2",
+            "WS1-2"
+          ],
           "size": "S",
           "area": "code"
         }
@@ -179,33 +802,133 @@
       "key": "teach",
       "title": "Teach panel",
       "goal": "Let a student name an object, capture examples, and see it become a variable.",
-      "diagram": { "components": ["Teach panel"], "steps": ["T2", "T5"] },
-      "paths": ["web/src/teach/"],
+      "diagram": {
+        "components": [
+          "Teach panel"
+        ],
+        "steps": [
+          "T2",
+          "T5"
+        ]
+      },
+      "paths": [
+        "web/src/teach/"
+      ],
       "tasks": [
         {
           "id": "WS3-1",
           "title": "Teach panel UI",
-          "summary": "Live camera view, a variable name field, a capture button and the list of learned variables.",
+          "summary": "The touch panel where a student names an object and captures examples: step T2 (name + capture) into the vision module.",
+          "runs_on": "The smartboard tab, used by touch.",
+          "inputs": [
+            "Live frames from web/src/frames/ (WS1-2)",
+            "Variables and counts from the vision store (WS2-3)"
+          ],
+          "outputs": [
+            "`store.teach(name)` and `store.forget(name)` calls (step T2 into T4)"
+          ],
+          "steps": [
+            "Render into `#teach`: a live view (draw `latestFrame()` into a 224 x 224 canvas at 8 fps, scaled up with CSS), a name field, a big Capture button, and the list of learned variables with counts and a delete button each.",
+            "First-run flow: before anything else, ask the student to point the camera at the empty room and tap Ready. That captures the nothing class (20 frames, about 2.5 seconds) through the store.",
+            "Validate the name as the student types: `^[A-Za-z_][A-Za-z0-9_]*$`, at most 24 characters, not already used, and not `nothing`. Show why it's invalid in plain words.",
+            "Capture: one tap saves one example. Holding the button saves one example every 200 ms while held.",
+            "Make touch targets at least 48 px, and the name field large enough for the smartboard's on-screen keyboard."
+          ],
+          "decisions": [
+            {
+              "choice": "Names limited to letters, digits and underscores",
+              "why": "The name becomes a block and a string in generated JavaScript (WS4). Limiting it rules out quoting bugs and keeps names readable in code, like `water_bottle` in the diagram."
+            },
+            {
+              "choice": "Hold-to-capture",
+              "why": "A nearest-example classifier works better with several views of an object. Holding while turning the object collects them quickly, without 20 separate taps."
+            },
+            {
+              "choice": "Capture the nothing class first",
+              "why": "Until it exists, any one taught variable matches everything (Risk 3). Doing it first means every later result is meaningful."
+            }
+          ],
+          "files": [
+            "web/src/teach/index.ts",
+            "web/src/teach/panel.ts",
+            "web/src/teach/validate.ts",
+            "web/src/teach/teach.test.ts",
+            "web/src/teach/teach.css"
+          ],
           "done_when": [
             "Shows the live frames from the phone",
-            "The name field only accepts names that work as block variables (letters, digits and underscores, not starting with a digit, not already used)",
-            "Each tap of capture saves one example under that name and the count goes up",
+            "Asks for the empty room first and captures the nothing class",
+            "The name field only accepts names that work as block variables (letters, digits and underscores, not starting with a digit, not already used, not `nothing`)",
+            "Each tap of capture saves one example and the count goes up; holding saves one every 200 ms",
             "Lists learned variables with example counts, and can delete one",
-            "Big enough to use by touch on the smartboard (targets at least 48 px)"
+            "Touch targets are at least 48 px"
           ],
-          "depends": ["WS2-3", "WS1-2"],
+          "test_plan": [
+            "Unit test `validate.ts` with good and bad names",
+            "With the fake frames and a fake store, simulate tap and hold and check the `teach` calls"
+          ],
+          "pitfalls": [
+            "Smartboards send touch events, not mouse events; use Pointer Events.",
+            "Don't show the raw `__nothing__` label anywhere."
+          ],
+          "out_of_scope": [
+            "Making the variable appear as a block (WS3-2)"
+          ],
+          "depends": [
+            "WS2-3",
+            "WS1-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS3-2",
           "title": "New variable becomes a block",
-          "summary": "Step T5: a taught variable shows up in the Block editor straight away.",
+          "summary": "Step T5: a variable taught in the Teach panel appears straight away in the Block editor's 'when I see' dropdown, and disappears cleanly when deleted.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "`variables-changed` events from the vision store (WS2-3)"
+          ],
+          "outputs": [
+            "Updated dropdown options and warnings in the Blockly workspace (WS4-1)"
+          ],
+          "steps": [
+            "Subscribe to `variables-changed` in `web/src/teach/link-blocks.ts`.",
+            "The `when I see` block's dropdown reads its options from a function (WS4-1), so new variables appear the next time it opens. Call `workspace.refreshToolboxSelection()` so the toolbox flyout updates too.",
+            "On delete: find every block whose variable field is the deleted name and call `block.setWarningText('Teach this object again')`. Clear the warning if the name comes back.",
+            "Flash the new block in the toolbox for 1 second when a variable is added, so students notice step T5."
+          ],
+          "decisions": [
+            {
+              "choice": "Dropdown options read from the store when opened",
+              "why": "Blockly calls a dropdown's option function each time it opens, so the store stays the single source of truth with nothing to keep in sync."
+            },
+            {
+              "choice": "A warning, not deleting the student's blocks",
+              "why": "Deleting a variable is often a mistake, or a step before teaching it again. Removing blocks would destroy a student's program; a warning keeps it."
+            }
+          ],
+          "files": [
+            "web/src/teach/link-blocks.ts",
+            "web/src/teach/link-blocks.test.ts"
+          ],
           "done_when": [
             "Teaching a new name adds it to the variable choices in the Block editor without a reload",
-            "Deleting a variable removes it, and blocks that used it show a warning instead of breaking"
+            "Deleting a variable leaves the blocks that used it in place with a warning, and the warning clears if the name is taught again"
           ],
-          "depends": ["WS3-1", "WS4-1"],
+          "test_plan": [
+            "Using Blockly in a headless workspace (jsdom), teach, delete and re-teach a name and check the dropdown options and warnings"
+          ],
+          "pitfalls": [
+            "`refreshToolboxSelection` only exists once the toolbox is rendered; guard it."
+          ],
+          "out_of_scope": [
+            "Defining the blocks (WS4-1)"
+          ],
+          "depends": [
+            "WS3-1",
+            "WS4-1"
+          ],
           "size": "S",
           "area": "code"
         }
@@ -216,32 +939,139 @@
       "key": "blocks",
       "title": "Block editor",
       "goal": "Drag-and-drop blocks for the kit, including a block for every taught variable.",
-      "diagram": { "components": ["Block editor"], "steps": ["R1"] },
-      "paths": ["web/src/blocks/"],
+      "diagram": {
+        "components": [
+          "Block editor"
+        ],
+        "steps": [
+          "R1"
+        ]
+      },
+      "paths": [
+        "web/src/blocks/"
+      ],
       "tasks": [
         {
           "id": "WS4-1",
           "title": "Kit blocks in Blockly",
-          "summary": "Blockly **[assumed]** with the blocks a student needs.",
+          "summary": "Blockly with only the blocks this kit needs, sized for a touch smartboard.",
+          "runs_on": "The smartboard tab, in `#blocks`.",
+          "inputs": [
+            "Variable names from the vision store (WS2-3)"
+          ],
+          "outputs": [
+            "A Blockly workspace that WS4-2 turns into code (step R1)"
+          ],
+          "steps": [
+            "Add `blockly`. Inject a workspace into `#blocks` with `zoom: { startScale: 1.4, controls: true }`, `grid`, `trashcan: true`, and `move: { scrollbars: true, drag: true }`.",
+            "Define blocks in JSON in `web/src/blocks/definitions.ts`. Hats: `when_start`, and `when_i_see` with a dropdown field `VAR`. Statements: `drive` (number inputs LEFT and RIGHT), `stop`, `play_sound` (dropdown of 5 sounds), `wait_seconds` (number input) and `repeat_times`.",
+            "The `VAR` dropdown option function returns `store.variables()` as `[name, name]` pairs, or `[['(teach something first)', '']]` when there are none.",
+            "Number inputs for LEFT and RIGHT use `field_number` with `min: -500`, `max: 500`, `precision: 10`. Their default shadow values are 150.",
+            "Build a toolbox with categories Events, Motion, Sound and Control, with large fonts (Blockly theme `fontStyle.size: 16`)."
+          ],
+          "decisions": [
+            {
+              "choice": "Blockly **[assumed]**",
+              "why": "It's what the brief assumes, it supports touch, and it can generate JavaScript that runs in JS-Interpreter (WS5-1), which is how a stop button can halt a program."
+            },
+            {
+              "choice": "Event hats (`when start`, `when I see`) instead of a forever loop",
+              "why": "\"When I see water_bottle\" is how students describe the behaviour (R1 in OVERVIEW.md). Event hats let them write exactly that, and the runtime decides when to fire them."
+            },
+            {
+              "choice": "Clamp speeds in the block itself",
+              "why": "The Roomba accepts -500 to 500 mm/s. Limiting the field means a student never writes a value that would be clamped somewhere else without explanation."
+            },
+            {
+              "choice": "A default speed of 150",
+              "why": "OVERVIEW.md, Risk 7, advises 100 to 200 mm/s so the robot stops before reaching the object."
+            }
+          ],
+          "files": [
+            "web/src/blocks/index.ts",
+            "web/src/blocks/definitions.ts",
+            "web/src/blocks/toolbox.ts",
+            "web/src/blocks/blocks.test.ts"
+          ],
           "done_when": [
-            "Blocks: when I see [variable], drive (left, right), stop, play sound, wait (seconds), repeat",
+            "Blocks: when start, when I see [variable], drive (left, right), stop, play sound, wait (seconds), repeat",
             "The variable dropdown on when I see lists the variables from the vision store",
-            "Wheel speed inputs are limited to -500 to 500",
+            "Wheel speed inputs are limited to -500 to 500, defaulting to 150",
             "Usable by touch on the smartboard"
           ],
-          "depends": ["WS0-2", "WS2-3"],
+          "test_plan": [
+            "In a headless workspace, create each block and check its fields",
+            "Check that the dropdown follows a fake store's variables"
+          ],
+          "pitfalls": [
+            "Blockly's default theme is small for a projector; check it from the back of the room."
+          ],
+          "out_of_scope": [
+            "Code generation (WS4-2)",
+            "Running programs (WS5)"
+          ],
+          "depends": [
+            "WS0-2",
+            "WS2-3"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS4-2",
           "title": "Generate code for the runtime",
-          "summary": "Blockly generates JavaScript that the runtime runs step by step.",
+          "summary": "Turn the workspace into JavaScript that calls only the runtime's API, in a shape the step-by-step interpreter (WS5-1) can run and stop.",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "The Blockly workspace (WS4-1)"
+          ],
+          "outputs": [
+            "A JavaScript string for the runtime (WS5-1): step R1 'program'"
+          ],
+          "steps": [
+            "Use `javascriptGenerator` from `blockly/javascript`, and set `forBlock[type]` for each kit block.",
+            "`when_start` generates `onStart(function () { … });`. `when_i_see` generates `onSee('water_bottle', function () { … });` with the variable as a quoted string literal.",
+            "Statement blocks generate calls to the runtime API only: `drive(l, r);`, `stop();`, `sound(id);`, `wait(seconds);`, and a `for` loop for `repeat_times`.",
+            "Emit ES5 only: `var` and `function`, no arrow functions or `let`. Configure the generator and check its output against that.",
+            "Export `generate(workspace): string` and the list of API names it may call, which WS5-1 must provide."
+          ],
+          "decisions": [
+            {
+              "choice": "Generated code registers handlers (`onStart`, `onSee`) instead of running straight through",
+              "why": "The runtime, not the student's code, decides when a `when I see` handler fires. That lets it fire once per sighting instead of every frame, and stop everything at once."
+            },
+            {
+              "choice": "ES5 output",
+              "why": "JS-Interpreter, used for a stoppable runtime, only understands ES5."
+            },
+            {
+              "choice": "The variable passed as a string literal",
+              "why": "Names are validated as identifiers (WS3-1), but a string can never collide with a JavaScript keyword or a runtime function name."
+            }
+          ],
+          "files": [
+            "web/src/blocks/generator.ts",
+            "web/src/blocks/generator.test.ts",
+            "web/src/blocks/__snapshots__/"
+          ],
           "done_when": [
-            "Each kit block generates JavaScript that calls only the runtime's API (sees, drive, stop, sound, wait)",
+            "Each kit block generates JavaScript that calls only the runtime's API (onStart, onSee, drive, stop, sound, wait)",
+            "The output is ES5 (checked by parsing it with JS-Interpreter's parser in a test)",
             "Snapshot tests cover the generated code for each block and for the example program in OVERVIEW.md (R1)"
           ],
-          "depends": ["WS4-1"],
+          "test_plan": [
+            "Build the R1 example (when I see water_bottle: stop, play sound) in a headless workspace and snapshot the code",
+            "Parse every snapshot with JS-Interpreter to prove it's ES5"
+          ],
+          "pitfalls": [
+            "Blockly's generator may add `var` declarations for its own variables at the top; keep them, JS-Interpreter needs them."
+          ],
+          "out_of_scope": [
+            "Running the code (WS5-1)"
+          ],
+          "depends": [
+            "WS4-1"
+          ],
           "size": "S",
           "area": "code"
         }
@@ -252,47 +1082,195 @@
       "key": "runtime",
       "title": "Program runtime and run controls",
       "goal": "Run the student's program safely, react to what the robot sees, and drive the Roomba.",
-      "diagram": { "components": ["Program runtime", "Run controls"], "steps": ["R4"] },
-      "paths": ["web/src/runtime/", "web/src/run/"],
+      "diagram": {
+        "components": [
+          "Program runtime",
+          "Run controls"
+        ],
+        "steps": [
+          "R4"
+        ]
+      },
+      "paths": [
+        "web/src/runtime/",
+        "web/src/run/"
+      ],
       "tasks": [
         {
           "id": "WS5-1",
           "title": "Step-by-step interpreter with stop",
-          "summary": "Run generated code in JS-Interpreter **[suggested]** so stop can halt a program mid-loop.",
+          "summary": "Run generated code in JS-Interpreter so stop can halt a program mid-loop, and fire 'when I see' handlers from vision results (R3 in, decisions out).",
+          "runs_on": "The smartboard tab.",
+          "inputs": [
+            "Generated code from WS4-2",
+            "Vision results from the store (WS2-3), step R3"
+          ],
+          "outputs": [
+            "Calls to the robot link (WS5-2): drive, stop, sound"
+          ],
+          "steps": [
+            "Add `js-interpreter`. In `web/src/runtime/runner.ts`, create an `Interpreter` with an init function that defines the API from WS4-2: `onStart` and `onSee` (store handlers), `drive`, `stop` and `sound` (call the robot link), and `wait` (an async function that resumes after the given time).",
+            "Run handlers by stepping the interpreter in slices: up to 500 steps per `setTimeout(0)` tick, so the page stays responsive.",
+            "Firing rule: on each vision result, for each `onSee(name)` handler, fire it when `name` becomes seen (it was not seen in the previous result). Don't fire again while it is still running, and don't re-fire while the object stays in view.",
+            "`start()` runs the top-level code (which registers handlers), then fires `onStart` handlers.",
+            "`stop()` stops stepping immediately, drops all handlers, and calls the robot link's `stop()`. It's idempotent.",
+            "Expose `state` (idle, running or error) and an error message for WS5-3. A thrown error stops the program and the robot."
+          ],
+          "decisions": [
+            {
+              "choice": "JS-Interpreter instead of `eval` or `new Function` **[suggested]**",
+              "why": "Native JavaScript can't be interrupted, so a student's endless loop would freeze the tab and the stop button with it, and the robot would keep driving. The interpreter runs in steps the page controls, and it sandboxes student code away from the page."
+            },
+            {
+              "choice": "Fire on the transition to seen (edge), not while seen (level)",
+              "why": "Vision results arrive about 8 times a second. Firing at that rate would restart 'stop, play sound' over and over. The edge rule matches what students mean by 'when I see'."
+            },
+            {
+              "choice": "Stop also stops the robot",
+              "why": "A halted program that leaves the last drive command active would leave the robot moving until the 500 ms watchdog (WS6-4) caught it. Stopping explicitly is faster and doesn't rely on the backstop."
+            }
+          ],
+          "files": [
+            "web/src/runtime/index.ts",
+            "web/src/runtime/runner.ts",
+            "web/src/runtime/runner.test.ts"
+          ],
           "done_when": [
             "Runs the generated code step by step",
             "Stop halts a program within 100 ms, even inside an endless loop, and sends a stop command",
-            "sees(name) answers from the latest vision result",
+            "'When I see' handlers fire once when the variable comes into view, not on every frame",
             "Tested against the fake vision feed and the fake ESP32"
           ],
-          "depends": ["WS0-3", "WS4-2"],
+          "test_plan": [
+            "Run `onStart(function(){ while(true){} })`, call stop, and check it returns within 100 ms and a stop command was sent",
+            "Feed seen, seen, not seen, seen and check that the handler fired twice",
+            "An end-to-end test with WS0-3's fake vision and fake ESP32 runs the R1 example"
+          ],
+          "pitfalls": [
+            "JS-Interpreter async functions must call their callback exactly once, even when stopped mid-wait."
+          ],
+          "out_of_scope": [
+            "The WebSocket to the ESP32 (WS5-2)",
+            "Buttons (WS5-3)"
+          ],
+          "depends": [
+            "WS0-3",
+            "WS4-2",
+            "WS2-3"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS5-2",
           "title": "Robot link to the ESP32",
-          "summary": "Step R4: the WebSocket connection that carries commands out and sensor data back.",
+          "summary": "Step R4: the WebSocket from the tab to the ESP32 that carries commands out and sensor data back, with a heartbeat that keeps the firmware watchdog satisfied only while a program runs.",
+          "runs_on": "The smartboard tab (http://localhost), connecting across the local Wi-Fi to the ESP32.",
+          "inputs": [
+            "drive, stop and sound calls from the runner (WS5-1)",
+            "Sensor updates from the ESP32 (step R5, return)"
+          ],
+          "outputs": [
+            "Command messages (`command.schema.json`) to `ws://<esp32-ip>:81/`"
+          ],
+          "steps": [
+            "`web/src/runtime/robot-link.ts`: connect to the ESP32 address from a settings field, saved in localStorage (an IP address, not student data). Reconnect with backoff.",
+            "Validate every outgoing message against `command.schema.json` in development builds, and clamp speeds to -500 to 500 in all builds.",
+            "Heartbeat: while a program is running, resend the last drive command every 150 ms. When stopped, send `stop` once and then nothing.",
+            "Send `stop` on `pagehide` and `beforeunload`, best effort; the firmware watchdog (WS6-4) is the guarantee.",
+            "Parse sensor updates, validate them, and expose `latestSensors()` and a connected or disconnected status."
+          ],
+          "decisions": [
+            {
+              "choice": "Repeat the last drive command as the heartbeat",
+              "why": "The firmware stops the wheels after 500 ms of silence (WS6-4). Repeating the real command at 150 ms keeps a running program moving with three chances per window, and it needs no separate 'ping' message in the contract."
+            },
+            {
+              "choice": "Silence when idle",
+              "why": "When no program runs, the robot should be still. Sending nothing lets the watchdog enforce that even if a stop was lost."
+            },
+            {
+              "choice": "A settings field for the ESP32's IP",
+              "why": "The IP is reserved on the router (WS0-4), and `.local` names don't resolve reliably in classroom browsers."
+            }
+          ],
+          "files": [
+            "web/src/runtime/robot-link.ts",
+            "web/src/runtime/robot-link.test.ts"
+          ],
           "done_when": [
-            "Sends only messages that match the command schema",
-            "Sends a command at least every 200 ms while a program runs, so the firmware watchdog doesn't stop the robot",
+            "Sends only messages that match the command schema, with speeds clamped to -500 to 500",
+            "Sends a command at least every 200 ms while a program runs, and nothing after stop",
             "Sends stop when the tab closes or the program ends, and shows whether the robot is connected",
             "Exposes the latest bump and encoder values to the runtime"
           ],
-          "depends": ["WS0-3"],
+          "test_plan": [
+            "Against WS0-3's fake ESP32: run for 2 seconds and check the gaps between commands are all under 200 ms; stop and check nothing arrives after the stop",
+            "Check that a speed of 900 is sent as 500"
+          ],
+          "pitfalls": [
+            "The page must stay on http://localhost: from an HTTPS page the browser blocks ws:// (WS0-4)."
+          ],
+          "out_of_scope": [
+            "Firmware (WS6)"
+          ],
+          "depends": [
+            "WS0-3"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS5-3",
           "title": "Run controls",
-          "summary": "Start, stop and the robot sees readout.",
+          "summary": "Start, stop, and the 'robot sees' readout: the Run controls box, wired to the runner and the vision store.",
+          "runs_on": "The smartboard tab, in `#run`.",
+          "inputs": [
+            "Runner state (WS5-1)",
+            "Robot link status (WS5-2)",
+            "Latest vision result (WS2-3)"
+          ],
+          "outputs": [
+            "start and stop calls to the runner (the 'start / stop' arrow)"
+          ],
+          "steps": [
+            "Render a green Start and a red Stop button, each at least 96 px tall, and the text `robot sees: <variable> (<confidence as %>)` or `robot sees: nothing`.",
+            "Start calls `generate(workspace)`, then `runner.start(code)`. Disable Start while the robot is disconnected or a program is running.",
+            "Stop is always enabled, and also bound to the Escape and space keys for the teacher.",
+            "Show runner errors in plain words next to the buttons."
+          ],
+          "decisions": [
+            {
+              "choice": "Stop is never disabled",
+              "why": "Stop is a safety control. Even if the state display is wrong, pressing it must send stop."
+            },
+            {
+              "choice": "The readout shows confidence",
+              "why": "Students learn why the robot did or didn't react, and it helps teachers tune the threshold (WS2-2)."
+            }
+          ],
+          "files": [
+            "web/src/run/index.ts",
+            "web/src/run/controls.ts",
+            "web/src/run/controls.test.ts"
+          ],
           "done_when": [
             "Start and stop buttons, big enough for touch",
             "Shows robot sees: with the latest variable and confidence, or nothing",
-            "Start is disabled while the robot is not connected"
+            "Start is disabled while the robot is not connected; Stop is never disabled"
           ],
-          "depends": ["WS5-1", "WS5-2"],
+          "test_plan": [
+            "With a fake runner and link, check button states for disconnected, idle and running",
+            "Check that Escape calls stop"
+          ],
+          "pitfalls": [],
+          "out_of_scope": [
+            "What the program does (WS5-1)"
+          ],
+          "depends": [
+            "WS5-1",
+            "WS5-2"
+          ],
           "size": "S",
           "area": "code"
         }
@@ -303,60 +1281,274 @@
       "key": "firmware",
       "title": "ESP32 firmware",
       "goal": "Bridge Wi-Fi to the Roomba's serial port, and stop the robot if the laptop goes quiet.",
-      "diagram": { "components": ["ESP32"], "steps": ["R5"] },
-      "paths": ["firmware/"],
+      "diagram": {
+        "components": [
+          "ESP32"
+        ],
+        "steps": [
+          "R5"
+        ]
+      },
+      "paths": [
+        "firmware/"
+      ],
       "tasks": [
         {
           "id": "WS6-1",
           "title": "Wi-Fi and WebSocket server",
-          "summary": "Receive commands from the runtime and send sensor updates back.",
-          "done_when": [
-            "Joins the travel router's network; the SSID and password come from a file that is not committed",
-            "Runs a WebSocket server that accepts commands matching the command schema and ignores anything else",
-            "Host-side tests cover parsing every command in the fixtures"
+          "summary": "The ESP32 joins the classroom network and accepts commands from the smartboard tab over a WebSocket: the receiving end of R4.",
+          "runs_on": "The ESP32 (Arduino core on PlatformIO).",
+          "inputs": [
+            "Command messages from the tab (WS5-2) on port 81"
           ],
-          "depends": ["WS0-1", "WS0-2"],
+          "outputs": [
+            "Parsed commands to the Open Interface driver (WS6-2)",
+            "A socket for sensor updates back to the tab (WS6-3)"
+          ],
+          "steps": [
+            "Add the libraries `links2004/WebSockets` and `bblanchon/ArduinoJson` (v7) to `platformio.ini`.",
+            "Connect to Wi-Fi using `WIFI_SSID` and `WIFI_PASSWORD` from `include/secrets.h`, retrying every 5 seconds, and print the IP over USB serial.",
+            "Run a `WebSocketsServer` on port 81. Allow one client: when a new one connects, close the old one.",
+            "Put parsing in `lib/protocol/` (pure C++): `parseCommand(const char*, size_t) -> Command` returning Drive{l,r}, Stop, Sound{id} or Invalid. Reject unknown `cmd`, extra fields, non-integers and out-of-range values, matching `command.schema.json`.",
+            "Hand valid commands to the driver (WS6-2) and record the time for the watchdog (WS6-4). Ignore invalid ones, and count them for the serial log.",
+            "On client disconnect, stop the wheels immediately."
+          ],
+          "decisions": [
+            {
+              "choice": "Plain ws:// on port 81, no TLS",
+              "why": "The tab connects from http://localhost, which may open ws:// (WS0-4). TLS on the ESP32 would need certificate handling on a microcontroller for no gain on a closed local network."
+            },
+            {
+              "choice": "One client at a time, newest wins",
+              "why": "Only the smartboard should drive the robot. Newest-wins means reloading the tab takes control back instead of being locked out by its own stale connection."
+            },
+            {
+              "choice": "Parse into a small Command struct in pure C++",
+              "why": "The parser can then be tested natively against the shared fixtures, and the rest of the firmware never touches JSON."
+            },
+            {
+              "choice": "Stop on disconnect",
+              "why": "Losing the connection is the commonest failure (Risk 6). Stopping straight away is faster than waiting 500 ms for the watchdog."
+            }
+          ],
+          "files": [
+            "firmware/platformio.ini",
+            "firmware/src/main.cpp",
+            "firmware/src/net.cpp",
+            "firmware/lib/protocol/protocol.h",
+            "firmware/lib/protocol/protocol.cpp",
+            "firmware/test/test_protocol/test_main.cpp"
+          ],
+          "done_when": [
+            "Joins the travel router's network; the SSID and password come from include/secrets.h, which is not committed",
+            "Runs a WebSocket server on port 81 that accepts commands matching the command schema and ignores anything else",
+            "Stops the wheels when the client disconnects",
+            "Native tests parse every command in shared/fixtures and agree with the schema on which are valid"
+          ],
+          "test_plan": [
+            "`pio test -e native`: load each fixture file from shared/fixtures/command/ and check `parseCommand` accepts the valid ones and rejects the invalid ones"
+          ],
+          "pitfalls": [
+            "ArduinoJson accepts 150.0 as an integer only if you check `is<int>()`; check types explicitly.",
+            "Wi-Fi reconnect calls must not block the loop, or the watchdog can't run."
+          ],
+          "out_of_scope": [
+            "Serial bytes to the Roomba (WS6-2)"
+          ],
+          "depends": [
+            "WS0-1",
+            "WS0-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS6-2",
           "title": "Roomba Open Interface driver",
-          "summary": "Turn commands into Roomba serial bytes, per the cheat sheet in OVERVIEW.md.",
+          "summary": "Turn commands into the Roomba's serial bytes (step R5 out), per the Roomba 600 Open Interface spec linked in OVERVIEW.md, starting in Safe mode.",
+          "runs_on": "The ESP32, writing to UART2 wired to the Roomba's mini-DIN port (WS7-1).",
+          "inputs": [
+            "Command structs from WS6-1"
+          ],
+          "outputs": [
+            "Open Interface bytes to the Roomba at 115200 baud, 8N1"
+          ],
+          "steps": [
+            "Put the byte encoding in `lib/oi/` (pure C++) with functions that fill a buffer: `start() -> {128}`, `safe() -> {131}`, `driveDirect(l, r) -> {145, rh, rl, lh, ll}`, `song(n, notes)`, `play(n) -> {141, n}`.",
+            "`driveDirect` clamps both speeds to -500 to 500, writes the right wheel first, and encodes each as a signed 16-bit big-endian value (two's complement).",
+            "In `src/roomba.cpp`, open `Serial2` at 115200 baud on GPIO16 (RX) and GPIO17 (TX).",
+            "At boot: pulse the BRC pin low for 500 ms to wake the Roomba (GPIO from WS7-1), send Start, wait 20 ms, send Safe, wait 20 ms, then define songs 0 to 4 with Song (140) and five short tunes.",
+            "Map commands: Drive goes to driveDirect, Stop to driveDirect(0, 0), and Sound{id} to play(id).",
+            "Never send Full mode (132)."
+          ],
+          "decisions": [
+            {
+              "choice": "Safe mode, never Full",
+              "why": "In Safe mode the Roomba keeps its own cliff, wheel-drop and charger protections and stops if lifted or at a stair edge. Full mode switches them off. OVERVIEW.md requires Safe."
+            },
+            {
+              "choice": "Right wheel first in Drive Direct",
+              "why": "That is the byte order the Open Interface spec defines for opcode 145. Getting it backwards makes the robot turn the wrong way, and only a byte-level test would catch it."
+            },
+            {
+              "choice": "UART2 on GPIO16 and 17",
+              "why": "UART0 is the USB serial used for flashing and logs. Sharing it would send log text to the Roomba as commands."
+            },
+            {
+              "choice": "Wait 20 ms after mode changes",
+              "why": "The spec asks for a short delay after a mode change before the next command, or it may be ignored."
+            },
+            {
+              "choice": "Wake with BRC",
+              "why": "In Passive mode the Roomba sleeps after 5 minutes of inactivity and then ignores serial. Pulsing BRC low wakes it, so the kit starts reliably."
+            }
+          ],
+          "files": [
+            "firmware/lib/oi/oi.h",
+            "firmware/lib/oi/oi.cpp",
+            "firmware/src/roomba.cpp",
+            "firmware/test/test_oi/test_main.cpp"
+          ],
           "done_when": [
-            "Serial at 115200 baud, 8N1",
+            "Serial at 115200 baud, 8N1, on UART2",
             "Sends Start (128) then Safe (131) at boot, never Full mode",
             "drive becomes Drive Direct (145) with the right wheel first, speeds clamped to -500 to 500",
-            "sound uses Song (140) and Play (141)",
-            "Host-side tests check the exact bytes for each command"
+            "sound uses Song (140) at boot and Play (141) per command, for songs 0 to 4",
+            "Native tests check the exact bytes for each command"
           ],
-          "depends": ["WS6-1"],
+          "test_plan": [
+            "`driveDirect(150, -150)` gives `{145, 0xFF, 0x6A, 0x00, 0x96}` (right = -150 first)",
+            "`driveDirect(900, 0)` clamps to 500",
+            "Start, Safe and Play bytes",
+            "A Song with 3 notes gives `{140, n, 3, note, dur, …}`"
+          ],
+          "pitfalls": [
+            "The Roomba drops to Passive mode after a cliff or wheel drop. Don't re-enter Safe automatically; that would drive off again unattended. Report it and wait for a new start.",
+            "Song durations are in 1/64 s units, notes are MIDI numbers 31 to 127."
+          ],
+          "out_of_scope": [
+            "Reading sensors (WS6-3)"
+          ],
+          "depends": [
+            "WS6-1"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS6-3",
           "title": "Sensor stream",
-          "summary": "Read bumps and encoders and send them to the runtime.",
+          "summary": "Read bumps and wheel encoders from the Roomba's sensor stream and send them to the tab: the return half of step R5.",
+          "runs_on": "The ESP32.",
+          "inputs": [
+            "Open Interface stream packets from the Roomba on UART2"
+          ],
+          "outputs": [
+            "Sensor updates (`sensor.schema.json`) to the tab over the WebSocket, 10 to 20 times a second"
+          ],
+          "steps": [
+            "After entering Safe mode, send Stream (148) with 3 packets: `{148, 3, 7, 43, 44}`. The Roomba then sends a frame every 15 ms.",
+            "Write a byte-by-byte parser in `lib/oi/stream.cpp` (pure C++): wait for header 19, read the length byte (8 for these packets), read that many bytes plus a checksum, and accept the frame only if all bytes from the header through the checksum sum to 0 modulo 256. On a bad checksum, search for the next 19.",
+            "Decode packet 7: bit 0 is bump right and bit 1 is bump left. Packets 43 and 44 are left and right encoder counts, unsigned 16-bit big-endian.",
+            "Keep only the latest decoded values. Send a sensor update every 66 ms (15 Hz) with ArduinoJson, if a client is connected."
+          ],
+          "decisions": [
+            {
+              "choice": "The Stream command, not polling with Sensors (142)",
+              "why": "Streaming sends data every 15 ms without a request each time, so the ESP32 only listens, and serial bandwidth isn't spent on requests."
+            },
+            {
+              "choice": "Decimate 66 Hz down to 15 Hz",
+              "why": "The contract asks for 10 to 20 updates a second. The tab doesn't need more, and sending every frame would waste Wi-Fi airtime that the camera frames need."
+            },
+            {
+              "choice": "Resync on bad checksums",
+              "why": "Serial noise or a missed byte otherwise shifts every later packet. Searching for the next header recovers within one frame."
+            }
+          ],
+          "files": [
+            "firmware/lib/oi/stream.h",
+            "firmware/lib/oi/stream.cpp",
+            "firmware/src/sensors.cpp",
+            "firmware/test/test_stream/test_main.cpp"
+          ],
           "done_when": [
             "Uses Stream (148) for packets 7 (bumps and wheel drops), 43 and 44 (encoders)",
+            "Verifies the checksum and resyncs on the next header after a bad frame",
             "Sends sensor updates matching the schema 10 to 20 times a second",
-            "Host-side tests decode recorded packet bytes"
+            "Native tests decode recorded packet bytes, including a corrupted frame"
           ],
-          "depends": ["WS6-2"],
+          "test_plan": [
+            "Feed a valid frame and check the decoded bumps and counts",
+            "Feed garbage, then a frame with a bad checksum, then a good frame, and check that only the good one is decoded",
+            "Feed a frame split across two reads"
+          ],
+          "pitfalls": [
+            "Bits 2 and 3 of packet 7 are the wheel drops, so don't report them as bumps.",
+            "Stop the stream (`{150, 0}`, Pause/Resume Stream) before re-sending Stream after a reconnect, or two streams interleave."
+          ],
+          "out_of_scope": [
+            "Using the sensor values in programs (a later task)"
+          ],
+          "depends": [
+            "WS6-2"
+          ],
           "size": "M",
           "area": "code"
         },
         {
           "id": "WS6-4",
           "title": "Watchdog",
-          "summary": "Risk 6: if no command arrives for about 500 ms, stop the wheels.",
-          "done_when": [
-            "No command for 500 ms sends Drive Direct with both speeds 0",
-            "Covers a closed laptop lid, a dropped Wi-Fi link and a crashed tab (all look like silence)",
-            "A host-side test with a fake clock checks it"
+          "summary": "Risk 6: if no command arrives for 500 ms, stop the wheels. This catches a closed laptop lid, a dropped Wi-Fi link and a crashed tab, which all look like silence.",
+          "runs_on": "The ESP32 main loop.",
+          "inputs": [
+            "The time of the last valid command (WS6-1)"
           ],
-          "depends": ["WS6-2"],
+          "outputs": [
+            "A Drive Direct 0, 0 to the Roomba (WS6-2)"
+          ],
+          "steps": [
+            "Put the logic in `lib/watchdog/` (pure C++): `Watchdog(timeoutMs)`, `feed(nowMs)`, and `check(nowMs) -> bool`. `check` returns true once, the first time the timeout passes since the last feed.",
+            "Feed on every valid command. Call `check(millis())` every loop iteration, and send driveDirect(0, 0) when it returns true.",
+            "Don't let anything in the loop block for more than 50 ms (no `delay()`, non-blocking Wi-Fi reconnect), so the check runs in time.",
+            "Log `watchdog stop` to USB serial when it fires."
+          ],
+          "decisions": [
+            {
+              "choice": "The firmware enforces the stop, not the browser",
+              "why": "Every failure in Risk 6 takes the browser down or cuts it off, so the only part that can still act is the ESP32 next to the motors."
+            },
+            {
+              "choice": "Fire once per silence",
+              "why": "Sending stop every loop would flood the serial port. One stop is enough, and the next valid command re-arms it."
+            },
+            {
+              "choice": "500 ms",
+              "why": "OVERVIEW.md sets it. With the tab's 150 ms heartbeat (WS5-2) a running program never trips it, and at 150 mm/s the robot travels about 7.5 cm before stopping."
+            }
+          ],
+          "files": [
+            "firmware/lib/watchdog/watchdog.h",
+            "firmware/lib/watchdog/watchdog.cpp",
+            "firmware/test/test_watchdog/test_main.cpp",
+            "firmware/src/main.cpp"
+          ],
+          "done_when": [
+            "No command for 500 ms sends Drive Direct with both speeds 0, once",
+            "Covers a closed laptop lid, a dropped Wi-Fi link and a crashed tab (all look like silence)",
+            "A native test with a fake clock checks it, including that it fires only once and re-arms after a new command"
+          ],
+          "test_plan": [
+            "Fake clock: feed at 0, check at 499 (false), 500 (true), 600 (false), feed at 700, check at 1200 (true)",
+            "On the bench: run a program, close the laptop lid, and check the wheels stop within about half a second"
+          ],
+          "pitfalls": [
+            "`millis()` wraps after 49 days; compute with unsigned subtraction so the wrap doesn't break it."
+          ],
+          "out_of_scope": [],
+          "depends": [
+            "WS6-2"
+          ],
           "size": "S",
           "area": "code"
         }
@@ -367,17 +1559,66 @@
       "key": "hardware",
       "title": "Robot hardware",
       "goal": "Wire, power and mount everything on the Roomba safely.",
-      "diagram": { "components": ["Roomba 650"], "steps": [] },
-      "paths": ["docs/hardware.md"],
+      "diagram": {
+        "components": [
+          "Roomba 650"
+        ],
+        "steps": []
+      },
+      "paths": [
+        "docs/hardware.md"
+      ],
       "tasks": [
         {
           "id": "WS7-1",
           "title": "Serial cable with level shifting",
-          "summary": "Risk 4: the Roomba's serial lines are 0 to 5 V, the ESP32 is 3.3 V.",
+          "summary": "Risk 4: the Roomba's serial lines are 0 to 5 V and the ESP32 is a 3.3 V part. Build the cable that carries step R5 with the right voltages, and wire BRC for waking the Roomba.",
+          "runs_on": "Between the Roomba's 7-pin mini-DIN port and the ESP32.",
+          "inputs": [
+            "The pin table in OVERVIEW.md's Roomba serial cheat sheet"
+          ],
+          "outputs": [
+            "The physical link WS6-2 and WS6-3 use: ESP32 GPIO17 to Roomba RXD (pin 3), Roomba TXD (pin 4) to ESP32 GPIO16 through a divider, and BRC (pin 5) to a GPIO"
+          ],
+          "steps": [
+            "Use a 7-pin mini-DIN cable or a cut-down PS/2-style lead. Identify pins with the Roomba spec's diagram: 3 RXD, 4 TXD, 5 BRC, 6 and 7 GND.",
+            "Roomba TXD (pin 4, 5 V) to ESP32 GPIO16 through a voltage divider: 1 kΩ in series, then 2 kΩ to ground at the ESP32 side. That gives 5 × 2/3 = 3.3 V.",
+            "ESP32 GPIO17 (3.3 V) straight to Roomba RXD (pin 3). Check with a test sketch that the Roomba accepts it; add a level shifter if it doesn't.",
+            "BRC (pin 5) to an ESP32 GPIO (GPIO4 suggested) through a 1 kΩ resistor; firmware drives it low to wake the Roomba.",
+            "Join grounds: Roomba pin 6 or 7 to ESP32 GND.",
+            "Measure the divider output with a meter while the Roomba streams (WS6-3), and record the reading, a wiring diagram and a photo in docs/hardware.md."
+          ],
+          "decisions": [
+            {
+              "choice": "A resistor divider on the Roomba-to-ESP32 line",
+              "why": "ESP32 inputs aren't 5 V tolerant, and two resistors are the simplest safe fix for one input line at 115200 baud."
+            },
+            {
+              "choice": "No shifter on the ESP32-to-Roomba line at first",
+              "why": "The Roomba usually reads 3.3 V as a logic high. Testing first avoids a part that may not be needed, and the step says what to do if it is."
+            },
+            {
+              "choice": "Wire BRC",
+              "why": "The Roomba sleeps in Passive mode after 5 minutes and then ignores serial. A BRC pulse wakes it without anyone pressing a button."
+            }
+          ],
+          "files": [
+            "docs/hardware.md"
+          ],
           "done_when": [
-            "Mini-DIN cable built per the pin table in OVERVIEW.md",
-            "Voltage divider or level shifter on Roomba TXD to ESP32 RX, checked with a meter",
-            "Wiring diagram and photo in docs/hardware.md"
+            "Mini-DIN cable built per the pin table in OVERVIEW.md, with BRC wired to an ESP32 GPIO",
+            "Voltage divider on Roomba TXD to ESP32 RX, measured at 3.3 V or less with a meter",
+            "Wiring diagram, meter reading and photo in docs/hardware.md"
+          ],
+          "test_plan": [
+            "Meter on the divider output while streaming",
+            "Send Start, Safe and a Play from a test sketch and hear the song"
+          ],
+          "pitfalls": [
+            "Pins 1 and 2 are Vpwr (raw battery voltage). Shorting them to a signal pin can damage the ESP32."
+          ],
+          "out_of_scope": [
+            "Power (WS7-2)"
           ],
           "depends": [],
           "size": "M",
@@ -387,11 +1628,44 @@
         {
           "id": "WS7-2",
           "title": "Power for the ESP32",
-          "summary": "Risk 5: Vpwr is raw battery voltage, limited to 200 mA.",
+          "summary": "Risk 5: Vpwr is raw battery voltage, about 14 V, limited to 200 mA. Power the ESP32 without browning out or overloading the Roomba's port.",
+          "runs_on": "On the Roomba.",
+          "inputs": [
+            "Roomba Vpwr (pins 1 and 2), or a USB power bank"
+          ],
+          "outputs": [
+            "Steady 5 V to the ESP32 board's 5 V pin"
+          ],
+          "steps": [
+            "Option A: a buck converter from Vpwr (rated for at least 20 V in, since a charging Roomba runs higher) to 5 V, into the ESP32 board's 5 V pin.",
+            "Check the current budget: the ESP32 draws up to about 250 mA at 3.3 V during Wi-Fi bursts, about 0.8 W. Through an 85 % efficient buck from 14 V, that's about 70 mA at Vpwr, well inside 200 mA.",
+            "Option B for demos: a USB power bank that doesn't auto-switch off at low current.",
+            "Run for a full class period with Wi-Fi active and the robot driving, and log any brownout resets (the ESP32 prints its reset reason at boot)."
+          ],
+          "decisions": [
+            {
+              "choice": "A buck converter, not a linear regulator",
+              "why": "Dropping 14 V to 5 V linearly would burn most of the power as heat, about three times the current from Vpwr, close to the 200 mA limit."
+            },
+            {
+              "choice": "A power bank as the demo fallback",
+              "why": "It is independent of the Roomba's port, so a wiring fault can't reset the robot mid-demo."
+            }
+          ],
+          "files": [
+            "docs/hardware.md"
+          ],
           "done_when": [
             "Buck converter to 5 V within the 200 mA limit, or a USB power bank",
-            "Runs for a full class period (measured)"
+            "Runs for a full class period with no brownout resets (measured)"
           ],
+          "test_plan": [
+            "Measure the current at Vpwr with a meter in series during Wi-Fi activity"
+          ],
+          "pitfalls": [
+            "Some power banks switch off below about 100 mA; pick one that doesn't, or add a keep-alive load."
+          ],
+          "out_of_scope": [],
           "depends": [],
           "size": "S",
           "area": "hardware",
@@ -400,11 +1674,41 @@
         {
           "id": "WS7-3",
           "title": "Phone mount",
-          "summary": "The phone rides on the Roomba facing forward.",
+          "summary": "The phone rides on the Roomba facing forward, which is the dashed 'same robot' link in the diagram: the camera moves with the robot.",
+          "runs_on": "The top of the Roomba.",
+          "inputs": [],
+          "outputs": [
+            "A stable camera view that WS1 and WS2 depend on"
+          ],
+          "steps": [
+            "Mount the phone near the front edge facing forward, in landscape, tilted down about 10° so objects 0.5 to 1.5 m ahead fill the centre square that the capture page crops (WS1-1).",
+            "Use a clamp or 3D-printed bracket screwed or strapped down, not tape alone.",
+            "Keep the bumper free to move, and keep the CLEAN button and the charging contacts clear.",
+            "Drive at 200 mm/s over a classroom floor and check the image doesn't shake enough to blur."
+          ],
+          "decisions": [
+            {
+              "choice": "Tilted slightly down and aimed at the centre square",
+              "why": "The capture page sends only the centre crop (WS1-1), so the object must sit in the middle of the view. At bin and bottle heights that means looking slightly down from the Roomba's top."
+            },
+            {
+              "choice": "Keep the bumper free",
+              "why": "The bumper is a sensor (packet 7). A mount that presses it makes the robot think it is always bumping."
+            }
+          ],
+          "files": [
+            "docs/hardware.md"
+          ],
           "done_when": [
             "Phone mounted facing forward, steady while driving at 200 mm/s",
-            "Doesn't block the bumper or the Roomba's buttons"
+            "An object 1 m ahead appears in the centre crop of the capture page",
+            "Doesn't block the bumper, the buttons or the charging contacts"
           ],
+          "test_plan": [
+            "Check the capture page preview with a bottle at 0.5, 1 and 1.5 m"
+          ],
+          "pitfalls": [],
+          "out_of_scope": [],
           "depends": [],
           "size": "S",
           "area": "hardware",
@@ -417,18 +1721,67 @@
       "key": "integration",
       "title": "Integration and classroom demo",
       "goal": "Prove the whole Teach and Run loop works for a student, privately, in a real room.",
-      "diagram": { "components": ["Student"], "steps": [] },
-      "paths": ["docs/"],
+      "diagram": {
+        "components": [
+          "Student"
+        ],
+        "steps": []
+      },
+      "paths": [
+        "docs/"
+      ],
       "tasks": [
         {
           "id": "WS8-1",
           "title": "End-to-end teach and run",
-          "summary": "The water bottle demo from OVERVIEW.md, on the real kit.",
+          "summary": "The water bottle demo from OVERVIEW.md on the real kit: every arrow T1 to T5 and R1 to R5 exercised in order.",
+          "runs_on": "The whole kit.",
+          "inputs": [
+            "Everything from WS1 to WS7"
+          ],
+          "outputs": [
+            "docs/measurements.md: delay and stopping distance; tuned K, threshold and default speed"
+          ],
+          "steps": [
+            "Set up per docs/network.md, start the relay, open the capture page on the mounted phone and the smartboard page on the laptop.",
+            "Teach: capture the empty room, then teach `water_bottle` with 10 to 20 examples from different angles (T1 to T5).",
+            "Run: build 'when start: drive 150, 150' and 'when I see water_bottle: stop, play sound', press Start, and place the bottle 1.5 m ahead (R1 to R5).",
+            "Measure camera-to-motor delay (film the robot and the bottle at 60 fps and count frames) and the stopping distance at 150 mm/s.",
+            "Tune K and the threshold (WS2-2) if it misses the bottle or stops for nothing, and record the final values and why."
+          ],
+          "decisions": [
+            {
+              "choice": "Measure stopping distance, not just delay",
+              "why": "Risk 7 is about the robot reaching the object before it stops. Distance is what matters in the room, and it combines delay and speed."
+            }
+          ],
+          "files": [
+            "docs/measurements.md"
+          ],
           "done_when": [
             "A student teaches water_bottle, builds when I see water_bottle: stop, play sound, and the Roomba stops and plays it",
-            "Camera-to-motor delay measured, and the stopping distance at 150 mm/s written in docs/measurements.md (Risk 7)"
+            "Camera-to-motor delay and the stopping distance at 150 mm/s are written in docs/measurements.md",
+            "The tuned classifier constants are recorded with the reason for each"
           ],
-          "depends": ["WS3-2", "WS5-3", "WS6-4", "WS7-1", "WS7-2", "WS7-3", "WS1-3"],
+          "test_plan": [
+            "Run the demo 10 times and record hits, misses and false stops"
+          ],
+          "pitfalls": [
+            "Teach and run in the same lighting; a window behind the bottle changes results a lot."
+          ],
+          "out_of_scope": [
+            "New features"
+          ],
+          "depends": [
+            "WS3-2",
+            "WS5-3",
+            "WS6-4",
+            "WS6-3",
+            "WS7-1",
+            "WS7-2",
+            "WS7-3",
+            "WS1-3"
+          ],
           "size": "M",
           "area": "hardware",
           "human": true
@@ -436,14 +1789,47 @@
         {
           "id": "WS8-2",
           "title": "Privacy check",
-          "summary": "Show the Privacy section is true of the built kit.",
-          "done_when": [
-            "The whole demo works with the router unplugged from the internet",
-            "Browser network log during a demo shows requests only to the laptop and the ESP32",
-            "No image files are written anywhere on the laptop or phone during a demo",
-            "Results written in docs/privacy-check.md"
+          "summary": "Show that the Privacy section of OVERVIEW.md is true of the built kit, with evidence a teacher can repeat.",
+          "runs_on": "The whole kit.",
+          "inputs": [
+            "The working demo from WS8-1"
           ],
-          "depends": ["WS8-1"],
+          "outputs": [
+            "docs/privacy-check.md: the checks, their results and how to repeat them"
+          ],
+          "steps": [
+            "Unplug the router's internet uplink, or use a hotspot with mobile data off, and run the whole demo.",
+            "Record the smartboard tab's network log (DevTools, Network, Preserve log) during the demo, and check every request goes to localhost, 127.0.0.1 or the ESP32's IP.",
+            "Do the same on the phone with Chrome remote debugging: only the laptop's IP.",
+            "Before and after a demo, list recently changed files in the relay folder, the browser profile's storage and the phone's Downloads and DCIM, and check that no image files appeared.",
+            "Close the tab, reopen it, and check that no variables survived (in memory only)."
+          ],
+          "decisions": [
+            {
+              "choice": "Check the built kit, not just the code",
+              "why": "The privacy promise is about what happens in the classroom. A test of the code can't catch a browser extension, a sync setting or a misconfigured phone."
+            }
+          ],
+          "files": [
+            "docs/privacy-check.md"
+          ],
+          "done_when": [
+            "The whole demo works with no internet connection",
+            "The network logs on the laptop and phone show requests only to the laptop and the ESP32",
+            "No image files are written anywhere on the laptop or phone during a demo",
+            "Reopening the tab starts with no variables",
+            "Results and steps written in docs/privacy-check.md"
+          ],
+          "test_plan": [
+            "A second person repeats the checks from the document alone"
+          ],
+          "pitfalls": [
+            "Browser sync and extensions can make requests of their own; use a clean browser profile for the kit."
+          ],
+          "out_of_scope": [],
+          "depends": [
+            "WS8-1"
+          ],
           "size": "S",
           "area": "docs",
           "human": true

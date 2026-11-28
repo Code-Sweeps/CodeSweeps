@@ -74,6 +74,19 @@ class Check(unittest.TestCase):
         task(d, "WS4-2")["done_when"] = []
         self.assertTrue(any("WS4-2 needs at least one" in e for e in self.errors(d)))
 
+    def test_decisions_need_reasons(self):
+        d = copy.deepcopy(DATA)
+        task(d, "WS6-4")["decisions"][0]["why"] = ""
+        self.assertTrue(any("WS6-4 needs 'decisions'" in e for e in self.errors(d)))
+
+    def test_guide_fields_are_required(self):
+        d = copy.deepcopy(DATA)
+        del task(d, "WS2-1")["runs_on"]
+        task(d, "WS2-1")["steps"] = ["only one"]
+        errors = self.errors(d)
+        self.assertTrue(any("WS2-1 is missing 'runs_on'" in e for e in errors))
+        self.assertTrue(any("WS2-1 needs at least two" in e for e in errors))
+
     def test_task_id_matches_stream(self):
         d = copy.deepcopy(DATA)
         task(d, "WS4-2")["id"] = "WS5-9"
@@ -87,9 +100,28 @@ class Output(unittest.TestCase):
     def test_issue_body_links_dependencies(self):
         s = stream(DATA, "WS2")
         body = ws.issue_body(s, task(DATA, "WS2-2"), {"WS0-1": 3, "WS2-1": 7})
-        self.assertIn("**Depends on:** #3, #7", body)
+        self.assertIn("**Depends on:** #3 (WS0-1), #7 (WS2-1)", body)
         self.assertIn("stream:vision", body)
         self.assertIn("steps T4, R3", body)
+
+    def test_issue_body_is_a_guide(self):
+        body = ws.issue_body(stream(DATA, "WS6"), task(DATA, "WS6-2"), {"WS6-1": 19, "WS6-3": 21, "WS6-4": 22},
+                             ws.unblocks(DATA)["WS6-2"])
+        for heading in ("## Where this sits in the system", "## Implementation guide", "## Why it's built this way",
+                        "## Files", "## Done when", "## How to test it"):
+            self.assertIn(heading, body)
+        self.assertIn("**Unblocks:** #21 (WS6-3), #22 (WS6-4)", body)
+        self.assertIn("1. ", body)
+        self.assertIn("- [ ] ", body)
+
+    def test_task_paths_override_stream_paths(self):
+        body = ws.issue_body(stream(DATA, "WS0"), task(DATA, "WS0-5"), {})
+        self.assertIn("**Works in:** `.github/workflows/ci.yml`", body)
+
+    def test_resync_keeps_ticked_boxes(self):
+        new = "## Done when\n\n- [ ] A\n- [ ] B\n- [ ] C\n"
+        old = "- [x] A\n- [ ] B\n- [x] removed item\n"
+        self.assertEqual(ws.keep_ticks(new, old), "## Done when\n\n- [x] A\n- [ ] B\n- [ ] C\n")
 
     def test_human_tasks_say_so(self):
         body = ws.issue_body(stream(DATA, "WS7"), task(DATA, "WS7-1"), {})
