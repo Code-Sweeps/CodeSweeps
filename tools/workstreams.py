@@ -1,0 +1,304 @@
+"""The work breakdown in workstreams.json: check it, write docs/workstreams.md, sync it to GitHub.
+
+    python3 tools/workstreams.py check          rules CI enforces (see check())
+    python3 tools/workstreams.py md             rewrite docs/workstreams.md
+    python3 tools/workstreams.py sync --repo OWNER/NAME [--apply]
+                                                create or update one issue per task, plus the
+                                                stream labels and milestones. Dry run without --apply.
+
+Each workstream owns parts of architecture.svg (its components) and the arrows between them (its
+steps), so the diagram decides how work is split. Every step in the diagram belongs to exactly one
+workstream, and every component a workstream names must be in the diagram: renaming or adding
+something in the diagram means updating the breakdown too.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import re
+import subprocess
+import sys
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import diagram  # noqa: E402
+
+DATA = ROOT / "workstreams.json"
+DOC = ROOT / "docs" / "workstreams.md"
+TASK_RE = re.compile(r"^WS[0-9]+-[0-9]+$")
+STREAM_RE = re.compile(r"^WS[0-9]+$")
+SIZES = {"S", "M", "L"}
+AREAS = {"code", "infra", "hardware", "docs", "diagram"}
+STREAM_COLOR = "d4c5f9"
+GENERATED = "<!-- Generated from workstreams.json by tools/workstreams.py. Edit that file, not this one. -->"
+
+
+def load(path: Path = DATA) -> dict:
+    return json.loads(path.read_text(encoding="utf-8"))
+
+
+def tasks(data: dict):
+    for s in data["streams"]:
+        for t in s["tasks"]:
+            yield s, t
+
+
+# ---------- check ----------
+
+def check(data: dict, svg: Path) -> list[str]:
+    errors: list[str] = []
+    streams = data.get("streams", [])
+    ids, keys, task_ids = set(), set(), {}
+    for s in streams:
+        for field in ("id", "key", "title", "goal", "diagram", "paths", "tasks"):
+            if field not in s:
+                errors.append(f"stream {s.get('id', '?')} is missing {field!r}")
+        if not STREAM_RE.match(s.get("id", "")):
+            errors.append(f"stream id {s.get('id')!r} must look like WS3")
+        if s.get("id") in ids or s.get("key") in keys:
+            errors.append(f"stream {s.get('id')} / {s.get('key')} is not unique")
+        ids.add(s.get("id"))
+        keys.add(s.get("key"))
+        if not re.fullmatch(r"[a-z][a-z0-9-]*", s.get("key", "")):
+            errors.append(f"stream key {s.get('key')!r} must be lowercase (it becomes the label stream:<key>)")
+        for t in s.get("tasks", []):
+            tid = t.get("id", "")
+            if not TASK_RE.match(tid) or not tid.startswith(s.get("id", "") + "-"):
+                errors.append(f"task id {tid!r} must look like {s.get('id')}-1")
+            if tid in task_ids:
+                errors.append(f"task id {tid} is used twice")
+            task_ids[tid] = t
+            for field in ("title", "summary", "done_when", "depends", "size", "area"):
+                if field not in t:
+                    errors.append(f"{tid} is missing {field!r}")
+            if not t.get("done_when"):
+                errors.append(f"{tid} needs at least one 'done_when' item: it is the acceptance criteria")
+            if t.get("size") not in SIZES:
+                errors.append(f"{tid} size must be one of {sorted(SIZES)}")
+            if t.get("area") not in AREAS:
+                errors.append(f"{tid} area must be one of {sorted(AREAS)}")
+
+    for tid, t in task_ids.items():
+        for dep in t.get("depends", []):
+            if dep not in task_ids:
+                errors.append(f"{tid} depends on {dep}, which is not a task")
+            elif dep == tid:
+                errors.append(f"{tid} depends on itself")
+    errors += _cycles(task_ids)
+
+    # The diagram decides the split.
+    try:
+        texts = diagram._texts(ET.fromstring(svg.read_text(encoding="utf-8")))
+    except (ET.ParseError, FileNotFoundError):
+        return errors + [f"cannot read {svg.name}"]
+    # Labels can wrap over several <text> lines ("Phone" / "camera"), so search all text in order.
+    all_text = " " + " ".join(texts) + " "
+    svg_steps = {t for t in texts if diagram.STEP_RE.fullmatch(t)}
+    owner: dict[str, str] = {}
+    for s in streams:
+        for comp in s.get("diagram", {}).get("components", []):
+            if f" {comp} " not in all_text and not any(t.startswith(comp + " ") for t in texts):
+                errors.append(f"{s['id']} owns {comp!r}, but the diagram has no text {comp!r}")
+        for step in s.get("diagram", {}).get("steps", []):
+            if step not in svg_steps:
+                errors.append(f"{s['id']} owns step {step}, which is not in the diagram")
+            if step in owner:
+                errors.append(f"step {step} is owned by both {owner[step]} and {s['id']}")
+            owner[step] = s["id"]
+    for step in sorted(svg_steps - set(owner)):
+        errors.append(f"diagram step {step} is not owned by any workstream")
+    return errors
+
+
+def _cycles(task_ids: dict) -> list[str]:
+    state: dict[str, int] = {}
+    errors: list[str] = []
+
+    def visit(tid, path):
+        if state.get(tid) == 1:
+            errors.append("dependency cycle: " + " -> ".join(path[path.index(tid):] + [tid]))
+            return
+        if state.get(tid) == 2 or tid not in task_ids:
+            return
+        state[tid] = 1
+        for dep in task_ids[tid].get("depends", []):
+            visit(dep, path + [tid])
+        state[tid] = 2
+
+    for tid in task_ids:
+        visit(tid, [])
+    return errors
+
+
+# ---------- docs/workstreams.md ----------
+
+def render_md(data: dict) -> str:
+    by_task = {t["id"]: s for s, t in tasks(data)}
+    out = [GENERATED, "", "# Workstreams", "",
+           "The work, split along the parts of [the architecture diagram](../architecture.svg). "
+           "Each workstream owns some of the diagram's components and the steps between them; each "
+           "task is a GitHub issue titled `[ID]`, labelled `stream:<key>`, in the workstream's "
+           "milestone. To change the plan, edit `workstreams.json` and the issues follow.", "",
+           "Pick up a task by adding `agent-ready:<your username>` to its issue. Then build it "
+           "yourself, or add `agent-queue` to have the agent build it. Tasks marked **person** "
+           "need hardware or a decision, so the agent skips them.", "",
+           "## Overview", "",
+           "| Workstream | Owns in the diagram | Steps | Tasks | Works in |",
+           "| --- | --- | --- | --- | --- |"]
+    for s in data["streams"]:
+        comps = ", ".join(s["diagram"]["components"]) or "—"
+        steps = ", ".join(s["diagram"]["steps"]) or "—"
+        paths = ", ".join(f"`{p}`" for p in s["paths"])
+        out.append(f"| **{s['id']} {s['title']}** (`stream:{s['key']}`) | {comps} | {steps} | {len(s['tasks'])} | {paths} |")
+
+    out += ["", "## Which workstreams wait on which", "",
+            "An arrow means a task in the second workstream needs a task in the first to be done.", "",
+            "```mermaid", "flowchart LR"]
+    for s in data["streams"]:
+        out.append(f'  {s["id"]}["{s["id"]} {s["title"]}"]')
+    edges = sorted({(by_task[d]["id"], s["id"]) for s, t in tasks(data) for d in t["depends"]
+                    if by_task[d]["id"] != s["id"]})
+    out += [f"  {a} --> {b}" for a, b in edges]
+    out += ["```", "", "Tasks with no dependencies can start today: "
+            + ", ".join(f"`{t['id']}`" for _, t in tasks(data) if not t["depends"]) + ".", ""]
+
+    for s in data["streams"]:
+        out += [f"## {s['id']} {s['title']}", "", s["goal"], ""]
+        out += [f"- **Owns:** {', '.join(s['diagram']['components']) or '—'}"
+                + (f"; steps {', '.join(s['diagram']['steps'])}" if s["diagram"]["steps"] else ""),
+                f"- **Works in:** {', '.join(f'`{p}`' for p in s['paths'])}", "",
+                "| Task | Size | Who | Needs |", "| --- | --- | --- | --- |"]
+        for t in s["tasks"]:
+            who = "person" if t.get("human") else "anyone or the agent"
+            needs = ", ".join(t["depends"]) or "—"
+            out.append(f"| **{t['id']}** {t['title']} | {t['size']} | {who} | {needs} |")
+        out.append("")
+    return "\n".join(out)
+
+
+# ---------- GitHub sync ----------
+
+def issue_title(t: dict) -> str:
+    return f"[{t['id']}] {t['title']}"
+
+
+def issue_body(s: dict, t: dict, numbers: dict[str, int]) -> str:
+    deps = ", ".join(f"#{numbers[d]}" if d in numbers else d for d in t["depends"]) or "none"
+    comps = ", ".join(s["diagram"]["components"]) or "—"
+    steps = ", ".join(s["diagram"]["steps"])
+    lines = [
+        f"**Workstream:** {s['id']} {s['title']} · `stream:{s['key']}`",
+        f"**Diagram:** {comps}" + (f" · steps {steps}" if steps else ""),
+        f"**Works in:** {', '.join(f'`{p}`' for p in s['paths'])}",
+        f"**Depends on:** {deps}",
+        f"**Who:** {'a person (hardware or a decision; the agent skips this)' if t.get('human') else 'anyone, or the agent'}",
+        "",
+        "## Summary", "", t["summary"], "",
+        "## Done when", "",
+        *[f"- {d}" for d in t["done_when"]], "",
+        "<details>", "<summary>Agent context</summary>", "",
+        f"Generated from `workstreams.json` ({t['id']}). Edit it there, not here: syncing rewrites this body.",
+        "",
+        "The spec is `OVERVIEW.md` and `architecture.svg`; message shapes are in OVERVIEW.md's "
+        "Interfaces section (and `shared/schemas/` once WS0-1 is done). Stay inside \"Works in\". "
+        "If the spec looks wrong, comment and add `needs-human` instead of changing it.",
+        "",
+        "</details>", "",
+    ]
+    return "\n".join(lines)
+
+
+def gh(*args: str, input: str | None = None) -> str:
+    return subprocess.run(["gh", *args], check=True, capture_output=True, text=True, input=input).stdout
+
+
+def sync(data: dict, repo: str, apply: bool) -> int:
+    def do(desc: str, *args: str, input: str | None = None) -> str:
+        print(("" if apply else "[dry run] ") + desc)
+        return gh(*args, input=input) if apply else ""
+
+    for s in data["streams"]:
+        do(f"label stream:{s['key']}", "label", "create", f"stream:{s['key']}", "--force", "-R", repo,
+           "--color", STREAM_COLOR, "--description", f"{s['id']} {s['title']}"[:100])
+    for name, color, desc in [("human", "5319e7", "Needs a person: hardware or a decision; the agent skips it"),
+                              ("area:code", "0e8a16", "Application or firmware code"),
+                              ("area:hardware", "fbca04", "Wiring, power, mounting, devices"),
+                              ("size:S", "c5def5", "Small"), ("size:M", "c5def5", "Medium"), ("size:L", "c5def5", "Large")]:
+        do(f"label {name}", "label", "create", name, "--force", "-R", repo, "--color", color, "--description", desc)
+
+    milestones = {m["title"]: m["number"] for m in json.loads(
+        gh("api", f"repos/{repo}/milestones?state=all&per_page=100") or "[]")}
+    for s in data["streams"]:
+        title = f"{s['id']} {s['title']}"
+        if title not in milestones:
+            out = do(f"milestone {title}", "api", f"repos/{repo}/milestones", "-f", f"title={title}",
+                     "-f", f"description={s['goal']}")
+            if out:
+                milestones[title] = json.loads(out)["number"]
+
+    existing = {}
+    for i in json.loads(gh("issue", "list", "-R", repo, "--state", "all", "--limit", "500",
+                           "--json", "number,title")):
+        m = re.match(r"^\[(WS[0-9]+-[0-9]+)\]", i["title"])
+        if m:
+            existing[m.group(1)] = i["number"]
+
+    # Pass 1: create missing issues so dependencies can link to them.
+    numbers = dict(existing)
+    for s, t in tasks(data):
+        if t["id"] in numbers:
+            continue
+        labels = [f"stream:{s['key']}", f"area:{t['area']}", f"size:{t['size']}"] + (["human"] if t.get("human") else [])
+        url = do(f"create {issue_title(t)}", "issue", "create", "-R", repo, "--title", issue_title(t),
+                 "--body", "(syncing)", "--label", ",".join(labels), "--milestone", f"{s['id']} {s['title']}")
+        if url:
+            numbers[t["id"]] = int(url.strip().rsplit("/", 1)[1])
+
+    # Pass 2: write every body with dependency links; add labels, never remove any.
+    for s, t in tasks(data):
+        n = numbers.get(t["id"])
+        if n is None:
+            continue
+        labels = [f"stream:{s['key']}", f"area:{t['area']}", f"size:{t['size']}"] + (["human"] if t.get("human") else [])
+        do(f"update #{n} {issue_title(t)}", "issue", "edit", str(n), "-R", repo, "--title", issue_title(t),
+           "--body-file", "-", "--add-label", ",".join(labels), "--milestone", f"{s['id']} {s['title']}",
+           input=issue_body(s, t, numbers))
+    return 0
+
+
+# ---------- main ----------
+
+def main(argv=None) -> int:
+    p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    sub = p.add_subparsers(dest="cmd", required=True)
+    sub.add_parser("check")
+    sub.add_parser("md")
+    sy = sub.add_parser("sync")
+    sy.add_argument("--repo", required=True)
+    sy.add_argument("--apply", action="store_true")
+    args = p.parse_args(argv)
+    data = load()
+    style = diagram.load_style()
+    if args.cmd == "md":
+        DOC.write_text(render_md(data), encoding="utf-8", newline="\n")
+        print(f"wrote {DOC.relative_to(ROOT)}")
+        return 0
+    errors = check(data, ROOT / style["svg"])
+    if args.cmd == "check":
+        if not DOC.exists() or DOC.read_text(encoding="utf-8") != render_md(data):
+            errors.append("docs/workstreams.md is out of date; run `python3 tools/workstreams.py md`")
+        print(f"{'FAIL' if errors else 'ok  '} workstreams.json")
+        for e in errors:
+            print(f"     - {e}")
+        return 1 if errors else 0
+    if errors:
+        print("\n".join(errors), file=sys.stderr)
+        return 1
+    return sync(data, args.repo, args.apply)
+
+
+if __name__ == "__main__":
+    sys.exit(main())

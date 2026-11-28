@@ -4,14 +4,15 @@ One-time settings for CI, the agent reviewer and the coding agent. A repo admin 
 
 ## Workflows
 
-| Workflow         | Starts on                                | Does                                                                             |
-| ---------------- | ---------------------------------------- | -------------------------------------------------------------------------------- |
-| `CI`             | every PR and push to `main`              | `tools/diagram.py check` and its tests; renders the PNG when the diagram changes |
-| `agent-review`   | ready PRs, `/review`, `review:request`   | Claude approves the PR or requests changes, looking at before/after renders      |
-| `render-diagram` | `/render` comment, manual run            | commits a freshly rendered `architecture.png` to the PR branch                   |
-| `agent-build`    | `agent-queue` label, manual run, nightly | Claude builds an `agent-ready:<username>` issue and opens a draft PR for them    |
-| `pr-hygiene`     | PR opened or edited                      | branch prefix and Conventional Commit title                                      |
-| `labels`         | `.github/labels.json` changes on `main`  | creates and updates the labels                                                   |
+| Workflow         | Starts on                                        | Does                                                                             |
+| ---------------- | ------------------------------------------------ | -------------------------------------------------------------------------------- |
+| `CI`             | every PR and push to `main`                      | `tools/diagram.py check` and its tests; renders the PNG when the diagram changes |
+| `agent-review`   | ready PRs, `/review`, `review:request`           | Claude approves the PR or requests changes, looking at before/after renders      |
+| `render-diagram` | `/render` comment, manual run                    | commits a freshly rendered `architecture.png` to the PR branch                   |
+| `agent-build`    | `agent-queue` label, manual run, nightly         | Claude builds an `agent-ready:<username>` issue and opens a draft PR for them    |
+| `workstreams`    | `workstreams.json` changes on `main`, manual run | one issue per task, a milestone and `stream:<key>` label per workstream          |
+| `pr-hygiene`     | PR opened or edited                              | branch prefix and Conventional Commit title                                      |
+| `labels`         | `.github/labels.json` changes on `main`          | creates and updates the labels                                                   |
 
 ## Secrets and variables
 
@@ -71,11 +72,22 @@ an `agent-ready:<their username>` entry to `.github/labels.json`.
   `agent-queue` and add it again.
 - `agent`: set on PRs the agent opened.
 - `needs-human`, `blocked`: the agent skips the issue.
-- `area:diagram`, `area:docs`, `area:infra`: what a change touches.
+- `stream:<key>`: which workstream a task belongs to (set by the `workstreams` sync).
+- `human`: the task needs a person (hardware or a decision); the agent skips it.
+- `area:code`, `area:hardware`, `area:diagram`, `area:docs`, `area:infra`: what a change touches. `size:S`/`M`/`L`: rough size.
 - `safety:privacy`: the change touches a privacy claim; the diagram and the Privacy section must
   change together.
 - `review:pass`, `review:changes`: set by the reviewer. `review:request`, `review:rerequest`: ask
   for a (re-)review; removed when the run starts.
+
+## Workstreams
+
+The work is split along the diagram into workstreams (`workstreams.json`, readable as
+`docs/workstreams.md`). The `workstreams` workflow turns each task into an issue `[WSn-m] …` with
+its milestone, `stream:<key>` label, "Works in" paths, "Depends on" links and "Done when" list. It
+never closes issues or removes labels, so owners and queue labels stay. Run it once after merging
+(Actions → workstreams → Run workflow), or it runs on its own the next time `workstreams.json`
+changes on `main`.
 
 ## How a PR moves
 

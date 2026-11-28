@@ -1,5 +1,10 @@
 # Coding agent. Claude builds one issue and opens a DRAFT PR; agent-review.yml then reviews it.
 #
+# Work is split into workstreams from the architecture diagram (workstreams.json, docs/workstreams.md):
+# each task is an issue with "Done when", "Works in" paths and "Depends on". The agent builds the
+# part of the system a task describes; the diagram and OVERVIEW.md are its spec, not its output.
+# It skips tasks labelled `human` and tasks whose dependencies are still open.
+#
 # Labels (see .github/labels.json):
 #   agent-ready:<username>  The issue is specified well enough for the agent, and <username> owns it:
 #                           they are assigned the issue and the PR, and asked to review it. Like
@@ -7,7 +12,8 @@
 #   agent-queue             Opt in: build it now. Adding the label starts a run; a manual run with
 #                           no issue number takes the lowest queued issue.
 #   agent-night             Opt in: only the nightly run (ENABLE_NIGHTLY=true) picks it up.
-#   needs-human / blocked   The agent skips the issue (and adds needs-human when it gets stuck).
+#   human / needs-human / blocked
+#                           The agent skips the issue (and adds needs-human when it gets stuck).
 #   agent                   Set on PRs the agent opened.
 # Queue labels stay on the issue until its PR opens, so an issue with an open PR is never rebuilt.
 # To retry a queued issue, remove agent-queue and add it again.
@@ -86,6 +92,12 @@ jobs:
           }
           has_open_pr() { [ "$(gh pr list --state open --head "claude/issue-$1" --json number --jq length)" != 0 ]; }
           say() { gh issue comment "$n" --body "$1"; }
+          # Issues synced from workstreams.json list their prerequisites as "**Depends on:** #3, #7".
+          open_deps() {
+            for d in $(gh issue view "$1" --json body --jq .body | grep -m1 '^\*\*Depends on:\*\*' | grep -oE '#[0-9]+' | tr -d '#'); do
+              [ "$(gh issue view "$d" --json state --jq .state)" = OPEN ] && printf '#%s ' "$d"
+            done; true
+          }
 
           n="${LABELED_ISSUE:-$INPUT_ISSUE}"
           if [ "$EVENT" = issues ]; then
@@ -97,10 +109,10 @@ jobs:
             # or blocked, no open PR yet.
             for c in $(gh issue list --state open --limit 200 --label "$QUEUE" --json number,labels --jq \
                 '[.[] | select(any(.labels[]; .name | startswith("agent-ready:")))
-                      | select(all(.labels[]; .name != "needs-human" and .name != "blocked"))
+                      | select(all(.labels[]; .name != "needs-human" and .name != "blocked" and .name != "human"))
                       | .number] | sort | .[]'); do
               author=$(gh issue view "$c" --json author --jq .author.login)
-              if can_write "$author" && ! has_open_pr "$c"; then n=$c; break; fi
+              if can_write "$author" && ! has_open_pr "$c" && [ -z "$(open_deps "$c")" ]; then n=$c; break; fi
             done
             [ -n "$n" ] || { echo "No $QUEUE issue to build."; exit 0; }
           fi
@@ -110,8 +122,12 @@ jobs:
           if ! can_write "$(jq -r .author.login <<< "$meta")"; then
             say "The agent only builds issues opened by someone with write access. Open a new issue with the Task template."; exit 0
           fi
-          if jq -e '.labels[] | select(.name == "needs-human" or .name == "blocked")' <<< "$meta" >/dev/null; then
-            say "Skipped: this issue is labelled needs-human or blocked."; exit 0
+          if jq -e '.labels[] | select(.name == "needs-human" or .name == "blocked" or .name == "human")' <<< "$meta" >/dev/null; then
+            say "Skipped: this issue is labelled human, needs-human or blocked, so a person does it."; exit 0
+          fi
+          waiting=$(open_deps "$n")
+          if [ -n "$waiting" ]; then
+            say "Not started: this task depends on ${waiting}which are still open. It stays queued; re-add \`agent-queue\` once they're closed."; exit 0
           fi
           owners=$(jq -r '.labels[].name | select(startswith("agent-ready:")) | sub("^agent-ready:"; "")' <<< "$meta")
           if [ "$(grep -c . <<< "$owners" || true)" != 1 ]; then
@@ -175,6 +191,9 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GH_PAT }} # PAT so the PR starts CI and the reviewer
       - uses: ./.github/actions/setup-render
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
       - name: Git identity
         run: |
           git config user.name "roomba-agent[bot]"
@@ -186,7 +205,7 @@ jobs:
           allowed_bots: ${{ env.TRUSTED_BOTS }}
           claude_args: >-
             --max-turns 80
-            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(python3 tools/diagram.py:*),Bash(python3 -m unittest:*),Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(ls:*),Bash(cat:*),Bash(mkdir:*)"
+            --allowedTools "Read,Write,Edit,Glob,Grep,Bash(python3:*),Bash(pip install:*),Bash(pio:*),Bash(npm:*),Bash(npx:*),Bash(node:*),Bash(git:*),Bash(gh issue view:*),Bash(gh issue comment:*),Bash(gh issue edit:*),Bash(gh pr create:*),Bash(gh pr view:*),Bash(ls:*),Bash(cat:*),Bash(mkdir:*)"
             --disallowedTools "WebFetch,WebSearch"
           prompt: |
             Build GitHub issue #${{ needs.pick.outputs.number }} in ${{ github.repository }}. Its owner is @${{ needs.pick.outputs.owner }}.
@@ -197,16 +216,18 @@ jobs:
             2. If the criteria are ambiguous, or the issue is a big feature that AGENTS.md says needs
                a plan first, comment on the issue with specific questions, run
                `gh issue edit ${{ needs.pick.outputs.number }} --add-label needs-human`, and stop. Do not guess.
-            3. Create branch claude/issue-${{ needs.pick.outputs.number }}. Make the smallest change that meets every
-               criterion, following AGENTS.md: architecture.svg is hand-written SVG and the source of
-               truth; edit it directly in the existing style (palette, fonts and layout grid in
-               tools/diagram_style.json), and keep OVERVIEW.md in step with it. Never edit .github/ or
-               tools/, and never hand-edit architecture.png.
-            4. If you changed architecture.svg, run `python3 tools/diagram.py render`, then Read
-               architecture.png and check the change looks right: nothing overlaps, no text is cut
-               off, arrows land on their boxes. Then run `python3 tools/diagram.py check` and
-               `python3 -m unittest discover -s tests` until they pass. Never claim a check passed
-               unless you ran it.
+            3. The issue is one task in a workstream (see docs/workstreams.md). OVERVIEW.md and
+               architecture.svg are the spec, not the work: build the part of the system the task
+               describes, and follow the message shapes in OVERVIEW.md's Interfaces section (and
+               shared/schemas/ once it exists). Do not change OVERVIEW.md, architecture.svg,
+               workstreams.json, .github/ or tools/ unless "Done when" says so. If the spec looks
+               wrong or incomplete, comment on the issue, add needs-human, and stop.
+            4. Create branch claude/issue-${{ needs.pick.outputs.number }}. Work only inside the paths in the issue's
+               "Works in" line, plus tests. Make the smallest change that meets every "Done when"
+               item, with a test for each one that can be tested. Keep the privacy rules in AGENTS.md:
+               no images stored or uploaded, no requests beyond the laptop and the ESP32, no CDN.
+               Run the project's tests (and `python3 tools/diagram.py check`) until they pass. Never
+               claim a check passed unless you ran it.
             5. Commit with a Conventional Commit message, push, and open a DRAFT pull request against
                ${{ github.event.repository.default_branch }} with a Conventional Commit title, using
                .github/pull_request_template.md. The body starts with "Closes #${{ needs.pick.outputs.number }}", then

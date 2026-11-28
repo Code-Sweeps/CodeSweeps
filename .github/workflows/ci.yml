@@ -1,7 +1,8 @@
 # CI. Make the `ci` job the one required status check: it is green only when every layer
 # that had to run passed.
-#   diagram  tools/diagram.py check (SVG rules, diagram <-> OVERVIEW.md sync, PNG is fresh, links)
-#            and its unit tests. Python standard library only: nothing to install.
+#   diagram  tools/diagram.py check (SVG rules, diagram <-> OVERVIEW.md sync, PNG is fresh, links),
+#            tools/workstreams.py check (every diagram step has one owning workstream, tasks and
+#            dependencies are valid, docs/workstreams.md is current) and their unit tests. Python standard library only: nothing to install.
 #   render   renders architecture.svg with the real fonts and uploads the PNG as an artifact, so
 #            every diagram change can be looked at. Only when the diagram or its tools change.
 name: CI
@@ -30,7 +31,9 @@ jobs:
           persist-credentials: false
       - name: Check diagram, doc sync, PNG and links
         run: python3 tools/diagram.py check
-      - name: Unit tests for the checker
+      - name: Check the workstreams against the diagram
+        run: python3 tools/workstreams.py check
+      - name: Unit tests for the tools
         run: python3 -m unittest discover -s tests
 
   changes:

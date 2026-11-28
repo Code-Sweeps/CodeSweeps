@@ -1,0 +1,454 @@
+{
+  "_about": "The work breakdown, derived from architecture.svg and OVERVIEW.md. Each workstream owns parts of the diagram and the steps between them; each task becomes a GitHub issue titled [ID] via tools/workstreams.py sync. Edit tasks here, not in the issues.",
+  "streams": [
+    {
+      "id": "WS0",
+      "key": "contracts",
+      "title": "Contracts and scaffold",
+      "goal": "Agree the four message shapes and set up the projects, so every other stream can be built and tested against a stub in parallel.",
+      "diagram": { "components": ["Smartboard web app"], "steps": [] },
+      "paths": ["shared/", "web/package.json", "web/vite.config.*", "firmware/platformio.ini", ".github/workflows/"],
+      "tasks": [
+        {
+          "id": "WS0-1",
+          "title": "Message schemas for the four interfaces",
+          "summary": "Write JSON Schemas for the messages in OVERVIEW.md's Interfaces section, with example fixtures, so each side can be built against them.",
+          "done_when": [
+            "shared/schemas/ has a schema each for: phone frame envelope, vision result, runtime-to-ESP32 command, ESP32-to-runtime sensor update",
+            "The command schema allows `drive` (left and right wheel speeds, integers from -500 to 500), `stop` and `sound` (id), and nothing else",
+            "The vision result allows `variable` to be a string or null and `confidence` from 0 to 1",
+            "shared/fixtures/ has valid and invalid examples for each schema, and a test checks that each validates as expected",
+            "The schemas match the JSON examples in OVERVIEW.md exactly"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "code"
+        },
+        {
+          "id": "WS0-2",
+          "title": "Project scaffold: web app and firmware",
+          "summary": "Create the web app (the one browser tab with the Teach panel, Block editor, Run controls, vision and runtime) and the ESP32 firmware project, each with a test command that CI runs.",
+          "done_when": [
+            "web/ is a Vite + TypeScript app **[suggested]** with `npm test` and `npm run build`, serving an empty page with three regions: Teach panel, Block editor, Run controls",
+            "firmware/ is a PlatformIO project **[suggested]** for the ESP32 with a host-side unit test environment",
+            "CI runs the web tests and build, and the firmware host tests, on every PR",
+            "The web app makes no network request to anything but the laptop itself (no CDN), so it works offline"
+          ],
+          "depends": [],
+          "size": "M",
+          "area": "infra"
+        },
+        {
+          "id": "WS0-3",
+          "title": "Stubs for each seam",
+          "summary": "Fakes that let each stream work without the others: a fake ESP32, a fake vision feed and a recorded-frames player.",
+          "done_when": [
+            "A fake ESP32 (local WebSocket server) accepts commands that match the command schema, rejects others, and sends sensor updates 10 to 20 times a second",
+            "A fake vision feed emits vision results from a script, for testing the runtime without a camera",
+            "A frames player replays a folder of JPEG frames as if from the phone",
+            "Each stub is documented in one line in shared/README.md with the command that starts it"
+          ],
+          "depends": ["WS0-1", "WS0-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS0-4",
+          "title": "Network and serving setup",
+          "summary": "Prove the network arrangement from Risks 1 and 2 on real devices before anything depends on it.",
+          "done_when": [
+            "A travel router or hotspot is chosen, and the laptop, phone and ESP32 all join it",
+            "The smartboard page is served from http://localhost on the laptop, and the phone page over HTTPS with a self-signed certificate",
+            "The phone browser gets camera access on that page, and the laptop page can open a plain ws:// connection to the ESP32",
+            "The steps are written down in docs/network.md"
+          ],
+          "depends": [],
+          "size": "M",
+          "area": "hardware",
+          "human": true
+        }
+      ]
+    },
+    {
+      "id": "WS1",
+      "key": "capture",
+      "title": "Phone capture",
+      "goal": "Get frames from the phone camera to the vision module over the local Wi-Fi, without storing them anywhere.",
+      "diagram": { "components": ["Phone camera"], "steps": ["T1", "T3", "R2"] },
+      "paths": ["relay/", "web/capture/"],
+      "tasks": [
+        {
+          "id": "WS1-1",
+          "title": "Phone capture page",
+          "summary": "A small page the phone opens: rear camera on, frames downscaled and sent to the laptop.",
+          "done_when": [
+            "Uses the rear camera with getUserMedia and shows a preview",
+            "Sends JPEG frames of about 224 x 224 at 5 to 10 per second, wrapped in the frame envelope schema",
+            "Reconnects on its own if the connection drops, and shows whether it is connected",
+            "Never stores a frame (no IndexedDB, localStorage, download or upload)"
+          ],
+          "depends": ["WS0-1", "WS0-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS1-2",
+          "title": "Local relay server",
+          "summary": "A small server on the laptop that serves the capture page over HTTPS and relays frames from the phone to the smartboard tab.",
+          "done_when": [
+            "Serves the capture page over HTTPS with a self-signed certificate, and relays frames to the smartboard tab over WebSocket",
+            "Writes nothing to disk: a test runs the relay with frames and checks no files are created",
+            "Works with no internet connection",
+            "Drops frames rather than queueing them when the smartboard tab is slow, so lag doesn't build up"
+          ],
+          "depends": ["WS0-1", "WS0-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS1-3",
+          "title": "Test capture on the old Android phone",
+          "summary": "Measure what the real phone can do.",
+          "done_when": [
+            "Frame rate and phone-to-laptop delay measured on the real phone and travel router, and written in docs/measurements.md",
+            "Battery life with the capture page open measured for at least 30 minutes"
+          ],
+          "depends": ["WS1-1", "WS1-2", "WS0-4"],
+          "size": "S",
+          "area": "hardware",
+          "human": true
+        }
+      ]
+    },
+    {
+      "id": "WS2",
+      "key": "vision",
+      "title": "Vision module",
+      "goal": "Turn frames into feature vectors and match them against the student's saved examples, in the browser, in memory only.",
+      "diagram": {
+        "components": ["Vision module", "Image model", "Nearest-example classifier", "Saved examples"],
+        "steps": ["T4", "R3"]
+      },
+      "paths": ["web/src/vision/"],
+      "tasks": [
+        {
+          "id": "WS2-1",
+          "title": "Image model: frame in, feature vector out",
+          "summary": "Load MobileNet in the browser and use its embedding output as the feature vector **[suggested]**.",
+          "done_when": [
+            "Loads MobileNet from files served by the laptop, not a CDN, so it works offline",
+            "Turns a frame into a feature vector, and the time per frame on the laptop is logged",
+            "A test turns a fixture frame into a vector of the expected length"
+          ],
+          "depends": ["WS0-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS2-2",
+          "title": "Nearest-example classifier with a nothing class",
+          "summary": "Save feature vectors by variable name and match new frames to the closest one, handling Risk 3 (always seeing something).",
+          "done_when": [
+            "addExample(name, vector) saves a vector under a variable name, in memory only",
+            "classify(vector) returns a result that matches the vision result schema",
+            "A built-in nothing class is captured from the empty room at start-up, and a match to it returns variable null",
+            "Results below a confidence threshold return variable null; the threshold is one named constant",
+            "Tests cover: one variable taught, two variables, the nothing class and the threshold"
+          ],
+          "depends": ["WS0-1", "WS2-1"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS2-3",
+          "title": "Vision store for the other parts of the page",
+          "summary": "One in-memory store that the Teach panel, Block editor and runtime all read from.",
+          "done_when": [
+            "Exposes the list of variables with example counts, the latest vision result, and change events",
+            "Nothing is persisted: reloading the tab starts empty",
+            "Documented with a short usage example in web/src/vision/README.md"
+          ],
+          "depends": ["WS2-2"],
+          "size": "S",
+          "area": "code"
+        }
+      ]
+    },
+    {
+      "id": "WS3",
+      "key": "teach",
+      "title": "Teach panel",
+      "goal": "Let a student name an object, capture examples, and see it become a variable.",
+      "diagram": { "components": ["Teach panel"], "steps": ["T2", "T5"] },
+      "paths": ["web/src/teach/"],
+      "tasks": [
+        {
+          "id": "WS3-1",
+          "title": "Teach panel UI",
+          "summary": "Live camera view, a variable name field, a capture button and the list of learned variables.",
+          "done_when": [
+            "Shows the live frames from the phone",
+            "The name field only accepts names that work as block variables (letters, digits and underscores, not starting with a digit, not already used)",
+            "Each tap of capture saves one example under that name and the count goes up",
+            "Lists learned variables with example counts, and can delete one",
+            "Big enough to use by touch on the smartboard (targets at least 48 px)"
+          ],
+          "depends": ["WS2-3", "WS1-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS3-2",
+          "title": "New variable becomes a block",
+          "summary": "Step T5: a taught variable shows up in the Block editor straight away.",
+          "done_when": [
+            "Teaching a new name adds it to the variable choices in the Block editor without a reload",
+            "Deleting a variable removes it, and blocks that used it show a warning instead of breaking"
+          ],
+          "depends": ["WS3-1", "WS4-1"],
+          "size": "S",
+          "area": "code"
+        }
+      ]
+    },
+    {
+      "id": "WS4",
+      "key": "blocks",
+      "title": "Block editor",
+      "goal": "Drag-and-drop blocks for the kit, including a block for every taught variable.",
+      "diagram": { "components": ["Block editor"], "steps": ["R1"] },
+      "paths": ["web/src/blocks/"],
+      "tasks": [
+        {
+          "id": "WS4-1",
+          "title": "Kit blocks in Blockly",
+          "summary": "Blockly **[assumed]** with the blocks a student needs.",
+          "done_when": [
+            "Blocks: when I see [variable], drive (left, right), stop, play sound, wait (seconds), repeat",
+            "The variable dropdown on when I see lists the variables from the vision store",
+            "Wheel speed inputs are limited to -500 to 500",
+            "Usable by touch on the smartboard"
+          ],
+          "depends": ["WS0-2", "WS2-3"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS4-2",
+          "title": "Generate code for the runtime",
+          "summary": "Blockly generates JavaScript that the runtime runs step by step.",
+          "done_when": [
+            "Each kit block generates JavaScript that calls only the runtime's API (sees, drive, stop, sound, wait)",
+            "Snapshot tests cover the generated code for each block and for the example program in OVERVIEW.md (R1)"
+          ],
+          "depends": ["WS4-1"],
+          "size": "S",
+          "area": "code"
+        }
+      ]
+    },
+    {
+      "id": "WS5",
+      "key": "runtime",
+      "title": "Program runtime and run controls",
+      "goal": "Run the student's program safely, react to what the robot sees, and drive the Roomba.",
+      "diagram": { "components": ["Program runtime", "Run controls"], "steps": ["R4"] },
+      "paths": ["web/src/runtime/", "web/src/run/"],
+      "tasks": [
+        {
+          "id": "WS5-1",
+          "title": "Step-by-step interpreter with stop",
+          "summary": "Run generated code in JS-Interpreter **[suggested]** so stop can halt a program mid-loop.",
+          "done_when": [
+            "Runs the generated code step by step",
+            "Stop halts a program within 100 ms, even inside an endless loop, and sends a stop command",
+            "sees(name) answers from the latest vision result",
+            "Tested against the fake vision feed and the fake ESP32"
+          ],
+          "depends": ["WS0-3", "WS4-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS5-2",
+          "title": "Robot link to the ESP32",
+          "summary": "Step R4: the WebSocket connection that carries commands out and sensor data back.",
+          "done_when": [
+            "Sends only messages that match the command schema",
+            "Sends a command at least every 200 ms while a program runs, so the firmware watchdog doesn't stop the robot",
+            "Sends stop when the tab closes or the program ends, and shows whether the robot is connected",
+            "Exposes the latest bump and encoder values to the runtime"
+          ],
+          "depends": ["WS0-3"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS5-3",
+          "title": "Run controls",
+          "summary": "Start, stop and the robot sees readout.",
+          "done_when": [
+            "Start and stop buttons, big enough for touch",
+            "Shows robot sees: with the latest variable and confidence, or nothing",
+            "Start is disabled while the robot is not connected"
+          ],
+          "depends": ["WS5-1", "WS5-2"],
+          "size": "S",
+          "area": "code"
+        }
+      ]
+    },
+    {
+      "id": "WS6",
+      "key": "firmware",
+      "title": "ESP32 firmware",
+      "goal": "Bridge Wi-Fi to the Roomba's serial port, and stop the robot if the laptop goes quiet.",
+      "diagram": { "components": ["ESP32"], "steps": ["R5"] },
+      "paths": ["firmware/"],
+      "tasks": [
+        {
+          "id": "WS6-1",
+          "title": "Wi-Fi and WebSocket server",
+          "summary": "Receive commands from the runtime and send sensor updates back.",
+          "done_when": [
+            "Joins the travel router's network; the SSID and password come from a file that is not committed",
+            "Runs a WebSocket server that accepts commands matching the command schema and ignores anything else",
+            "Host-side tests cover parsing every command in the fixtures"
+          ],
+          "depends": ["WS0-1", "WS0-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS6-2",
+          "title": "Roomba Open Interface driver",
+          "summary": "Turn commands into Roomba serial bytes, per the cheat sheet in OVERVIEW.md.",
+          "done_when": [
+            "Serial at 115200 baud, 8N1",
+            "Sends Start (128) then Safe (131) at boot, never Full mode",
+            "drive becomes Drive Direct (145) with the right wheel first, speeds clamped to -500 to 500",
+            "sound uses Song (140) and Play (141)",
+            "Host-side tests check the exact bytes for each command"
+          ],
+          "depends": ["WS6-1"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS6-3",
+          "title": "Sensor stream",
+          "summary": "Read bumps and encoders and send them to the runtime.",
+          "done_when": [
+            "Uses Stream (148) for packets 7 (bumps and wheel drops), 43 and 44 (encoders)",
+            "Sends sensor updates matching the schema 10 to 20 times a second",
+            "Host-side tests decode recorded packet bytes"
+          ],
+          "depends": ["WS6-2"],
+          "size": "M",
+          "area": "code"
+        },
+        {
+          "id": "WS6-4",
+          "title": "Watchdog",
+          "summary": "Risk 6: if no command arrives for about 500 ms, stop the wheels.",
+          "done_when": [
+            "No command for 500 ms sends Drive Direct with both speeds 0",
+            "Covers a closed laptop lid, a dropped Wi-Fi link and a crashed tab (all look like silence)",
+            "A host-side test with a fake clock checks it"
+          ],
+          "depends": ["WS6-2"],
+          "size": "S",
+          "area": "code"
+        }
+      ]
+    },
+    {
+      "id": "WS7",
+      "key": "hardware",
+      "title": "Robot hardware",
+      "goal": "Wire, power and mount everything on the Roomba safely.",
+      "diagram": { "components": ["Roomba 650"], "steps": [] },
+      "paths": ["docs/hardware.md"],
+      "tasks": [
+        {
+          "id": "WS7-1",
+          "title": "Serial cable with level shifting",
+          "summary": "Risk 4: the Roomba's serial lines are 0 to 5 V, the ESP32 is 3.3 V.",
+          "done_when": [
+            "Mini-DIN cable built per the pin table in OVERVIEW.md",
+            "Voltage divider or level shifter on Roomba TXD to ESP32 RX, checked with a meter",
+            "Wiring diagram and photo in docs/hardware.md"
+          ],
+          "depends": [],
+          "size": "M",
+          "area": "hardware",
+          "human": true
+        },
+        {
+          "id": "WS7-2",
+          "title": "Power for the ESP32",
+          "summary": "Risk 5: Vpwr is raw battery voltage, limited to 200 mA.",
+          "done_when": [
+            "Buck converter to 5 V within the 200 mA limit, or a USB power bank",
+            "Runs for a full class period (measured)"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "hardware",
+          "human": true
+        },
+        {
+          "id": "WS7-3",
+          "title": "Phone mount",
+          "summary": "The phone rides on the Roomba facing forward.",
+          "done_when": [
+            "Phone mounted facing forward, steady while driving at 200 mm/s",
+            "Doesn't block the bumper or the Roomba's buttons"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "hardware",
+          "human": true
+        }
+      ]
+    },
+    {
+      "id": "WS8",
+      "key": "integration",
+      "title": "Integration and classroom demo",
+      "goal": "Prove the whole Teach and Run loop works for a student, privately, in a real room.",
+      "diagram": { "components": ["Student"], "steps": [] },
+      "paths": ["docs/"],
+      "tasks": [
+        {
+          "id": "WS8-1",
+          "title": "End-to-end teach and run",
+          "summary": "The water bottle demo from OVERVIEW.md, on the real kit.",
+          "done_when": [
+            "A student teaches water_bottle, builds when I see water_bottle: stop, play sound, and the Roomba stops and plays it",
+            "Camera-to-motor delay measured, and the stopping distance at 150 mm/s written in docs/measurements.md (Risk 7)"
+          ],
+          "depends": ["WS3-2", "WS5-3", "WS6-4", "WS7-1", "WS7-2", "WS7-3", "WS1-3"],
+          "size": "M",
+          "area": "hardware",
+          "human": true
+        },
+        {
+          "id": "WS8-2",
+          "title": "Privacy check",
+          "summary": "Show the Privacy section is true of the built kit.",
+          "done_when": [
+            "The whole demo works with the router unplugged from the internet",
+            "Browser network log during a demo shows requests only to the laptop and the ESP32",
+            "No image files are written anywhere on the laptop or phone during a demo",
+            "Results written in docs/privacy-check.md"
+          ],
+          "depends": ["WS8-1"],
+          "size": "S",
+          "area": "docs",
+          "human": true
+        }
+      ]
+    }
+  ]
+}

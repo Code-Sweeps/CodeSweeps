@@ -40,6 +40,36 @@
     "description": "Waiting on something else; the agent skips it"
   },
   {
+    "name": "human",
+    "color": "5319e7",
+    "description": "Needs a person: hardware or a decision; the agent skips it"
+  },
+  {
+    "name": "area:code",
+    "color": "0e8a16",
+    "description": "Application or firmware code"
+  },
+  {
+    "name": "area:hardware",
+    "color": "fbca04",
+    "description": "Wiring, power, mounting, devices"
+  },
+  {
+    "name": "size:S",
+    "color": "c5def5",
+    "description": "Small"
+  },
+  {
+    "name": "size:M",
+    "color": "c5def5",
+    "description": "Medium"
+  },
+  {
+    "name": "size:L",
+    "color": "c5def5",
+    "description": "Large"
+  },
+  {
     "name": "area:diagram",
     "color": "c2410c",
     "description": "Changes architecture.svg (and its PNG)"
