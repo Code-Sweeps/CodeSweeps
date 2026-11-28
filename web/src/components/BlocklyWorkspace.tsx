@@ -1,0 +1,32 @@
+import { useEffect, useRef } from "react";
+import * as Blockly from "blockly";
+import { defineBlocks } from "../blocks/blocks";
+import { starterProgram, toolbox } from "../blocks/toolbox";
+
+interface Props {
+  /** Called once the workspace exists, so the parent can generate code from it. */
+  onReady: (workspace: Blockly.WorkspaceSvg) => void;
+}
+
+export default function BlocklyWorkspace({ onReady }: Props) {
+  const divRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!divRef.current) return;
+    defineBlocks();
+    const workspace = Blockly.inject(divRef.current, {
+      toolbox,
+      renderer: "zelos", // Scratch-style blocks
+      media: "/blockly-media/", // served locally so it works offline in class
+      trashcan: true,
+      zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.5 },
+      move: { scrollbars: true, drag: true, wheel: false },
+      grid: { spacing: 32, length: 2, colour: "#e3e8ef", snap: true },
+    });
+    Blockly.serialization.workspaces.load(starterProgram, workspace);
+    onReady(workspace);
+    return () => workspace.dispose();
+  }, [onReady]);
+
+  return <div ref={divRef} className="blockly-area" />;
+}
