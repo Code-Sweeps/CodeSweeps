@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import TrackView from "../levels/TrackView";
+import CameraView from "../frames/CameraView";
 import { generateProgram } from "../blocks/blocks";
 import { starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
@@ -212,6 +213,8 @@ export default function App() {
               <p className="instructions">Build anything you like!</p>
             </>
           )}
+
+          <CameraView />
 
           <TrackView
             path={path}
