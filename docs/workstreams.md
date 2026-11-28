@@ -14,12 +14,12 @@ Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node)
 
 | Workstream | Owns in the diagram | Steps | Tasks | Works in |
 | --- | --- | --- | --- | --- |
-| **WS0 Contracts and scaffold** (`stream:contracts`) | Smartboard web app | — | 5 | `shared/`, `web/package.json`, `web/vite.config.ts`, `web/tsconfig.json`, `web/index.html`, `web/src/main.ts`, `firmware/platformio.ini`, `firmware/include/`, `relay/package.json` |
+| **WS0 Contracts and scaffold** (`stream:contracts`) | Smartboard web app | — | 5 | `web/package.json`, `web/package-lock.json`, `web/tsconfig*.json`, `web/vite.config.ts`, `web/index.html`, `web/.oxlintrc.json`, `web/.gitignore`, `web/README.md`, `web/public/`, `web/src/main.tsx`, `web/src/index.css`, `web/src/app/`, `shared/`, `relay/package.json`, `firmware/platformio.ini`, `firmware/include/` |
 | **WS1 Phone capture** (`stream:capture`) | Phone camera | T1, T3, R2 | 3 | `relay/`, `web/capture/`, `web/src/frames/` |
-| **WS2 Vision module** (`stream:vision`) | Vision module, Image model, Nearest-example classifier, Saved examples | T4, R3 | 3 | `web/src/vision/`, `web/public/models/README.md`, `web/scripts/fetch-model.mjs` |
+| **WS2 Vision module** (`stream:vision`) | Vision module, Image model, Nearest-example classifier, Saved examples | T4, R3 | 3 | `web/src/vision/`, `web/public/models/`, `web/scripts/fetch-model.mjs` |
 | **WS3 Teach panel** (`stream:teach`) | Teach panel | T2, T5 | 2 | `web/src/teach/` |
 | **WS4 Block editor** (`stream:blocks`) | Block editor | R1 | 2 | `web/src/blocks/` |
-| **WS5 Program runtime and run controls** (`stream:runtime`) | Program runtime, Run controls | R4 | 3 | `web/src/runtime/`, `web/src/run/` |
+| **WS5 Program runtime and run controls** (`stream:runtime`) | Program runtime, Run controls | R4 | 3 | `web/src/runtime/`, `web/src/robot/`, `web/src/run/` |
 | **WS6 ESP32 firmware** (`stream:firmware`) | ESP32 | R5 | 4 | `firmware/` |
 | **WS7 Robot hardware** (`stream:hardware`) | Roomba 650 | — | 3 | `docs/hardware.md` |
 | **WS8 Integration and classroom demo** (`stream:integration`) | Student | — | 2 | `docs/` |
@@ -41,7 +41,6 @@ flowchart LR
   WS8["WS8 Integration and classroom demo"]
   WS0 --> WS1
   WS0 --> WS2
-  WS0 --> WS4
   WS0 --> WS5
   WS0 --> WS6
   WS1 --> WS2
@@ -65,15 +64,15 @@ Tasks with no dependencies can start today: `WS0-1`, `WS0-2`, `WS0-4`, `WS7-1`, 
 Agree the four message shapes and set up the projects, so every other stream can be built and tested against a stub in parallel.
 
 - **Owns:** Smartboard web app
-- **Works in:** `shared/`, `web/package.json`, `web/vite.config.ts`, `web/tsconfig.json`, `web/index.html`, `web/src/main.ts`, `firmware/platformio.ini`, `firmware/include/`, `relay/package.json`
+- **Works in:** `web/package.json`, `web/package-lock.json`, `web/tsconfig*.json`, `web/vite.config.ts`, `web/index.html`, `web/.oxlintrc.json`, `web/.gitignore`, `web/README.md`, `web/public/`, `web/src/main.tsx`, `web/src/index.css`, `web/src/app/`, `shared/`, `relay/package.json`, `firmware/platformio.ini`, `firmware/include/`
 
 | Task | Runs on | Size | Who | Needs |
 | --- | --- | --- | --- | --- |
 | **WS0-1** Message schemas for the four interfaces | Nowhere at run time: these files are the contract | S | anyone or the agent | — |
-| **WS0-2** Project scaffold: web app, relay and firmware | web/: the smartboard browser tab | M | anyone or the agent | — |
+| **WS0-2** Project scaffold: relay and firmware (web app done) | relay/: Node 22 on the laptop | S | anyone or the agent | — |
 | **WS0-3** Stubs for each seam | Laptop (Node scripts) and the smartboard tab (fake vision) | M | anyone or the agent | WS0-1, WS0-2 |
 | **WS0-4** Network and serving setup | The travel router, the laptop, the phone and the ESP32 | M | person | — |
-| **WS0-5** CI jobs for the web app, relay and firmware | GitHub Actions | S | person | WS0-2 |
+| **WS0-5** CI jobs for the relay, shared schemas and firmware | GitHub Actions | S | person | WS0-2 |
 
 ## WS1 Phone capture
 
@@ -93,7 +92,7 @@ Get frames from the phone camera to the vision module over the local Wi-Fi, with
 Turn frames into feature vectors and match them against the student's saved examples, in the browser, in memory only.
 
 - **Owns:** Vision module, Image model, Nearest-example classifier, Saved examples; steps T4, R3
-- **Works in:** `web/src/vision/`, `web/public/models/README.md`, `web/scripts/fetch-model.mjs`
+- **Works in:** `web/src/vision/`, `web/public/models/`, `web/scripts/fetch-model.mjs`
 
 | Task | Runs on | Size | Who | Needs |
 | --- | --- | --- | --- | --- |
@@ -122,19 +121,19 @@ Drag-and-drop blocks for the kit, including a block for every taught variable.
 
 | Task | Runs on | Size | Who | Needs |
 | --- | --- | --- | --- | --- |
-| **WS4-1** Kit blocks in Blockly | The smartboard tab, in `#blocks` | M | anyone or the agent | WS0-2, WS2-3 |
-| **WS4-2** Generate code for the runtime | The smartboard tab | S | anyone or the agent | WS4-1 |
+| **WS4-1** Add the 'when I see' block to the existing blocks | The smartboard tab, in the Blockly workspace mounted by `web/src/blocks/BlocklyWorkspace | S | anyone or the agent | WS2-3 |
+| **WS4-2** Generate code for 'when I see' | The smartboard tab | S | anyone or the agent | WS4-1 |
 
 ## WS5 Program runtime and run controls
 
 Run the student's program safely, react to what the robot sees, and drive the Roomba.
 
 - **Owns:** Program runtime, Run controls; steps R4
-- **Works in:** `web/src/runtime/`, `web/src/run/`
+- **Works in:** `web/src/runtime/`, `web/src/robot/`, `web/src/run/`
 
 | Task | Runs on | Size | Who | Needs |
 | --- | --- | --- | --- | --- |
-| **WS5-1** Step-by-step interpreter with stop | The smartboard tab | M | anyone or the agent | WS0-3, WS4-2, WS2-3 |
+| **WS5-1** Fire 'when I see' handlers in the runtime | The smartboard tab, in `web/src/runtime/runtime | M | anyone or the agent | WS4-2, WS2-3 |
 | **WS5-2** Robot link to the ESP32 | The smartboard tab (http://localhost), connecting across the local Wi-Fi to the ESP32 | M | anyone or the agent | WS0-3 |
 | **WS5-3** Run controls | The smartboard tab, in `#run` | S | anyone or the agent | WS5-1, WS5-2 |
 

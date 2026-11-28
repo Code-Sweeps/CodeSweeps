@@ -15,7 +15,22 @@ A classroom robotics kit: a retired Roomba, an old Android phone and an ESP32, p
 | `tools/diagram_style.json` | The diagram's rules: size, palette, fonts, minimum font size                   |
 | `workstreams.json`         | The work breakdown: workstreams, their tasks, who waits on whom                |
 | `docs/workstreams.md`      | The same breakdown to read, generated from `workstreams.json`                  |
+| `web/`                     | The smartboard web app (see Project structure below)                           |
 | `tools/workstreams.py`     | Checks the breakdown against the diagram and syncs it to GitHub issues         |
+
+## Project structure
+
+Code lives in four folders, and every file in them belongs to one workstream ([docs/workstreams.md](docs/workstreams.md)). `python3 tools/workstreams.py check` fails if a file sits somewhere no workstream owns, so put new code in your task's "Works in" folder.
+
+| Folder         | What runs there                                                                              | Workstream                                                                                                                  |
+| -------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `web/`         | The smartboard app: React 19, Vite, Blockly, JS-Interpreter ([web/README.md](web/README.md)) | shell WS0; `src/frames` WS1; `src/vision` WS2; `src/teach` WS3; `src/blocks` WS4; `src/runtime`, `src/robot`, `src/run` WS5 |
+| `web/capture/` | The phone's capture page                                                                     | WS1                                                                                                                         |
+| `relay/`       | The Node relay on the laptop                                                                 | WS1 (scaffold WS0)                                                                                                          |
+| `firmware/`    | The ESP32 firmware (PlatformIO)                                                              | WS6 (scaffold WS0)                                                                                                          |
+| `shared/`      | Message schemas, fixtures and stubs                                                          | WS0                                                                                                                         |
+
+Folders not built yet have a README naming the issues that fill them.
 
 ## Commands
 

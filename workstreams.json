@@ -14,15 +14,22 @@
         "steps": []
       },
       "paths": [
-        "shared/",
         "web/package.json",
+        "web/package-lock.json",
+        "web/tsconfig*.json",
         "web/vite.config.ts",
-        "web/tsconfig.json",
         "web/index.html",
-        "web/src/main.ts",
+        "web/.oxlintrc.json",
+        "web/.gitignore",
+        "web/README.md",
+        "web/public/",
+        "web/src/main.tsx",
+        "web/src/index.css",
+        "web/src/app/",
+        "shared/",
+        "relay/package.json",
         "firmware/platformio.ini",
-        "firmware/include/",
-        "relay/package.json"
+        "firmware/include/"
       ],
       "tasks": [
         {
@@ -103,84 +110,79 @@
         },
         {
           "id": "WS0-2",
-          "title": "Project scaffold: web app, relay and firmware",
-          "summary": "Create the three projects (the smartboard web app, the laptop relay and the ESP32 firmware), each with a test command, so the other streams have somewhere to put their code.",
-          "runs_on": "web/: the smartboard browser tab. relay/: Node on the laptop. firmware/: the ESP32, plus a native build that runs the tests on a computer.",
+          "title": "Project scaffold: relay and firmware (web app done)",
+          "summary": "The web app is already scaffolded (PR #28: React 19, Vite, Blockly, JS-Interpreter, vitest, oxlint), and the workstream folders exist with a README each. What's left is the relay and firmware projects, each with a test command, so WS1 and WS6 have somewhere to put code.",
+          "runs_on": "relay/: Node 22 on the laptop. firmware/: the ESP32, plus a native build that runs the tests on a computer.",
           "inputs": [
-            "OVERVIEW.md, Software components: which component runs where"
+            "OVERVIEW.md, Software components: which component runs where",
+            "The folder layout in web/README.md and docs/workstreams.md"
           ],
           "outputs": [
-            "web/ with folders for WS2 to WS5 (`src/vision`, `src/teach`, `src/blocks`, `src/runtime`, `src/run`)",
-            "relay/ for WS1",
+            "relay/ for WS1-2",
             "firmware/ for WS6"
           ],
           "steps": [
-            "web/: run `npm create vite@latest web -- --template vanilla-ts`. Add `vitest`. Scripts: `dev`, `build`, `test`. `index.html` has three regions with ids `teach`, `blocks` and `run`, laid out for a 16:9 touch screen.",
-            "Create empty `index.ts` entry points under web/src/ for `vision`, `teach`, `blocks`, `runtime`, `run` and `frames`, and import them from `main.ts`, so each stream owns one folder and merges don't collide.",
-            "relay/: `npm init`, ES modules (`\"type\": \"module\"`), Node 22, dependency `ws`, and `node --test` for tests. Add an empty `src/server.mjs` and a `start` script.",
-            "firmware/: a PlatformIO project with two environments: `esp32dev` (framework arduino) and `native` (host, with the Unity test framework). Keep `src/` for Arduino code and `lib/` for pure C++ that compiles in both.",
+            "web/: nothing to scaffold. Already in place from PR #28; `npm test`, `npm run lint` and `npm run build` pass. Don't restructure it; each folder under `web/src/` already belongs to one workstream.",
+            "relay/: `npm init`, ES modules (`\"type\": \"module\"`), Node 22 (`\"engines\"`), dependency `ws`, and `node --test` as the `test` script. Add an empty `src/server.mjs` and a `start` script.",
+            "firmware/: a PlatformIO project with two environments: `esp32dev` (framework arduino) and `native` (host, with the Unity test framework). Keep `src/` for Arduino code and `lib/` for pure C++ that builds in both.",
             "Add `firmware/include/secrets.example.h` with `WIFI_SSID` and `WIFI_PASSWORD` placeholders, and gitignore `secrets.h`.",
-            "Add a root `README` section: how to run each project's tests in one command each. CI wiring is WS0-5."
+            "Add one passing placeholder test in each, so CI (WS0-5) has something to run.",
+            "Keep the existing READMEs in relay/ and firmware/ up to date with the commands."
           ],
           "decisions": [
             {
-              "choice": "Vite with vanilla TypeScript, no UI framework **[suggested]**",
-              "why": "Blockly owns its own DOM and the rest of the page is three panels. A framework adds a rendering layer to fight with Blockly and more to load on an old laptop, for no gain at this size."
+              "choice": "Keep the React web app as it is",
+              "why": "PR #28 is working, tested code. React keeps Blockly inside one component that owns its DOM node (BlocklyWorkspace.tsx), and the runtime is plain TypeScript outside React. Rewriting it would throw away tested work for no gain."
             },
             {
               "choice": "One folder per workstream under web/src/",
-              "why": "Five workstreams share one browser tab. Separate folders with one `index.ts` each keep pull requests from touching each other's files, which is what makes parallel delegation work."
+              "why": "Five workstreams share one browser tab. With one folder each, pull requests don't touch each other's files, which is what makes parallel delegation work. CI checks every file sits in an owned folder."
             },
             {
               "choice": "PlatformIO with a `native` environment **[suggested]**",
-              "why": "Firmware logic (Open Interface bytes, the packet parser, the watchdog) can then be unit-tested on any computer and in CI without an ESP32 or a Roomba attached."
+              "why": "Firmware logic (Open Interface bytes, the packet parser, the watchdog) can then be unit-tested on any computer and in CI, without an ESP32 or a Roomba."
             },
             {
               "choice": "Pure C++ in firmware/lib/, Arduino glue in firmware/src/",
-              "why": "Code that includes `Arduino.h` can't build in the native environment. Keeping the logic free of it is what makes it testable."
+              "why": "Code that includes `Arduino.h` can't build in the native environment, so keeping the logic free of it is what makes it testable."
             }
           ],
           "files": [
-            "web/package.json",
-            "web/vite.config.ts",
-            "web/tsconfig.json",
-            "web/index.html",
-            "web/src/main.ts",
-            "web/src/*/index.ts",
             "relay/package.json",
             "relay/src/server.mjs",
+            "relay/test/placeholder.test.mjs",
             "firmware/platformio.ini",
             "firmware/include/secrets.example.h",
-            "firmware/.gitignore"
+            "firmware/.gitignore",
+            "firmware/test/test_placeholder/test_main.cpp"
           ],
           "done_when": [
-            "web/ is a Vite + TypeScript app with `npm test` and `npm run build`, serving a page with three regions: Teach panel, Block editor, Run controls",
-            "relay/ is a Node 22 project with `npm test`",
-            "firmware/ is a PlatformIO project with `esp32dev` and `native` environments, and `pio test -e native` runs",
-            "The web app makes no network request to anything but the laptop itself (no CDN, no web fonts), so it works offline"
+            "relay/ is a Node 22 project where `npm test` runs and passes",
+            "firmware/ is a PlatformIO project with `esp32dev` and `native` environments, and `pio test -e native` runs and passes",
+            "`secrets.h` is gitignored and `secrets.example.h` documents the settings",
+            "The web app is unchanged and still passes `npm test`, `npm run lint` and `npm run build`"
           ],
           "test_plan": [
-            "`npm test` and `npm run build` in web/",
             "`npm test` in relay/",
             "`pio test -e native` and `pio run -e esp32dev` in firmware/",
-            "Load the built page with the network unplugged and check the browser's network log"
+            "`npm test` and `npm run build` in web/"
           ],
           "pitfalls": [
-            "Vite templates link Google Fonts in some versions; remove them (offline, privacy).",
             "Don't commit `secrets.h`; check `.gitignore` before the first firmware commit."
           ],
           "out_of_scope": [
             "CI jobs (WS0-5)",
-            "Any feature code"
+            "Any feature code",
+            "Changing the web app"
           ],
           "depends": [],
-          "size": "M",
+          "size": "S",
           "area": "infra"
         },
         {
           "id": "WS0-3",
           "title": "Stubs for each seam",
-          "summary": "Fakes that stand in for the phone, the vision module and the ESP32, so each workstream can be built and tested without the parts on the other side of its seam.",
+          "summary": "Fakes that stand in for the phone and the ESP32 on the network, and for the vision module in the tab, so each workstream can be built without the parts on the other side of its seam. The in-tab fake robot already exists (`web/src/robot/fakeRobot.ts`, PR #28).",
           "runs_on": "Laptop (Node scripts) and the smartboard tab (fake vision).",
           "inputs": [
             "shared/schemas/ (WS0-1): the stubs send and accept exactly these messages"
@@ -191,13 +193,17 @@
             "A fake vision feed for WS5"
           ],
           "steps": [
-            "`shared/stubs/fake-esp32.mjs`: a `ws` server on port 81 (the same port the real firmware uses). It validates every incoming message against `command.schema.json` and logs accepted and rejected messages. It sends a sensor update every 66 ms (15 Hz), with encoder counts that grow while the last drive command has non-zero speed. After 500 ms with no command it logs `watchdog stop`, mirroring WS6-4.",
+            "`shared/stubs/fake-esp32.mjs`: a `ws` server on port 81 (the port the firmware uses). It validates every message against `command.schema.json` and logs accepted and rejected ones. It sends a sensor update every 66 ms (15 Hz), with encoder counts that grow while the last drive has non-zero speed, using the same maths as `web/src/robot/encoders.ts`. After 500 ms with no command it logs `watchdog stop`, mirroring WS6-4.",
             "`shared/stubs/frames-player.mjs <folder> [fps]`: connects to the relay's phone endpoint as if it were the phone. It reads JPEGs from a folder and sends them as frame envelopes at the given fps (default 8), looping.",
             "Fake vision, in the web app: if the page URL has `?fakeVision=<name>`, the vision store (WS2-3) is fed from `web/public/fake-vision/<name>.json` instead of the classifier. That file is a list of `{at_ms, variable, confidence}` steps.",
             "Add 20 sample frames of an empty room and a water bottle to `shared/stubs/frames/` (taken by you, no people in them).",
             "Document each stub in `shared/README.md`: what it replaces in the topology, and the command that starts it."
           ],
           "decisions": [
+            {
+              "choice": "A network fake as well as the in-tab fake robot",
+              "why": "`fakeRobot.ts` replaces the robot inside the tab, which is right for testing blocks and the runtime. It can't test the real WebSocket link (WS5-2) or the JSON on the wire. The network fake sits exactly where the ESP32 sits in the topology."
+            },
             {
               "choice": "The fake ESP32 listens on the real port and validates with the real schema",
               "why": "The runtime (WS5) then connects to it with no code changes, and any message the fake rejects would also be rejected by the firmware."
@@ -301,8 +307,8 @@
         },
         {
           "id": "WS0-5",
-          "title": "CI jobs for the web app, relay and firmware",
-          "summary": "Run every project's tests on every pull request, so the agent reviewer and humans see failures before review.",
+          "title": "CI jobs for the relay, shared schemas and firmware",
+          "summary": "The web app's CI job (`npm ci`, test, lint, build) was added with the workstreams PR. Add the same for relay/, shared/ and firmware/ once WS0-1 and WS0-2 create them, so every project is checked on every pull request.",
           "runs_on": "GitHub Actions.",
           "inputs": [
             "The test commands from WS0-2"
@@ -311,10 +317,10 @@
             "New jobs under the existing `ci` gate in .github/workflows/ci.yml"
           ],
           "steps": [
-            "Add jobs `web` (`npm ci`, `npm test`, `npm run build` in web/), `relay` (`npm ci`, `npm test`) and `shared` (`npm ci`, `npm test`) using actions/setup-node pinned by SHA like the rest of ci.yml.",
-            "Add job `firmware`: install PlatformIO with pip, cache `~/.platformio`, run `pio test -e native` and `pio run -e esp32dev`.",
-            "Add the new jobs to the `needs:` list of the `ci` gate job, so they count towards the required check.",
-            "Skip each job when its folder hasn't changed, using the existing `changes` job's pattern, so a docs-only PR stays fast."
+            "Copy the `web` job in .github/workflows/ci.yml for `relay` and `shared` (`npm ci`, `npm test`), with actions/setup-node pinned by SHA.",
+            "Add a `firmware` job: install PlatformIO with pip, cache `~/.platformio`, and run `pio test -e native` and `pio run -e esp32dev`.",
+            "Add each new job to the `needs:` list of the `ci` gate job, so it counts towards the required check.",
+            "Run each job only when its folder changed, using the existing `changes` job, so a docs-only PR stays fast."
           ],
           "decisions": [
             {
@@ -330,7 +336,7 @@
             ".github/workflows/ci.yml"
           ],
           "done_when": [
-            "CI runs the web, relay, shared and firmware tests and the esp32dev build on every PR that touches them",
+            "CI runs the relay, shared and firmware tests and the esp32dev build on every PR that touches them",
             "All of them are part of the required `ci` check"
           ],
           "test_plan": [
@@ -387,7 +393,7 @@
             "Frame envelopes (`frame.schema.json`) over WSS to the relay at `wss://<laptop-ip>:8443/phone`"
           ],
           "steps": [
-            "Create `web/capture/index.html` and `capture.ts`, built by Vite as a second entry point, so the relay can serve it as static files.",
+            "Create `web/capture/index.html` and `web/capture/capture.ts` (plain TypeScript, no React: it's one video element and a socket). Add it as a second entry in `web/vite.config.ts` (`build.rolldownOptions.input` with `main: 'index.html'` and `capture: 'capture/index.html'`), so the relay can serve it from `web/dist/capture/`.",
             "Call `getUserMedia({ video: { facingMode: { ideal: 'environment' }, width: { ideal: 640 }, height: { ideal: 480 } }, audio: false })` and show the video full-screen.",
             "Each tick, draw the centre square of the video into a 224 x 224 canvas: source rectangle `(w - s) / 2, (h - s) / 2, s, s` where `s = min(w, h)`. Then call `canvas.toBlob(cb, 'image/jpeg', 0.7)`.",
             "Base64-encode the blob and send `{type: 'frame', seq, t, w: 224, h: 224, jpeg}`. Drive the loop with `setTimeout` at 125 ms (8 fps), not `requestAnimationFrame`.",
@@ -416,7 +422,8 @@
           "files": [
             "web/capture/index.html",
             "web/capture/capture.ts",
-            "web/vite.config.ts (add the second entry point)"
+            "web/capture/capture.test.ts",
+            "web/vite.config.ts (second entry, coordinate with WS0)"
           ],
           "done_when": [
             "Uses the rear camera with getUserMedia and shows a preview",
@@ -593,7 +600,7 @@
       },
       "paths": [
         "web/src/vision/",
-        "web/public/models/README.md",
+        "web/public/models/",
         "web/scripts/fetch-model.mjs"
       ],
       "tasks": [
@@ -746,7 +753,7 @@
             "Change events"
           ],
           "steps": [
-            "`web/src/vision/store.ts`: a small typed event emitter with `variables()`, `latest()`, `subscribe(event, cb)` and the events `variables-changed` and `result`.",
+            "`web/src/vision/store.ts`: a small typed event emitter with `variables()`, `latest()`, `subscribe(event, cb)` and the events `variables-changed` and `result`. Add a `useVision()` hook built on `useSyncExternalStore` for React components.",
             "The frame loop: whenever a frame arrives and no inference is running, embed it, classify it, dispose the vector, and publish the result. Frames that arrive during inference are skipped.",
             "`teach(name)`: embed the latest frame and call `addExample`, then emit `variables-changed`. `forget(name)` does the opposite.",
             "Hook in the `?fakeVision=` switch from WS0-3: when it's set, publish results from the script instead of the loop.",
@@ -762,8 +769,8 @@
               "why": "If inference is slower than the frame rate, processing every frame builds a backlog, so the runtime would act on old results (Risk 7)."
             },
             {
-              "choice": "No framework store",
-              "why": "It's a dozen lines, and the web app has no framework (WS0-2)."
+              "choice": "A plain TypeScript store, not React state",
+              "why": "The runtime (`ProgramRunner`) runs outside React and must read the latest result on every frame. React components subscribe with `useSyncExternalStore`, so both sides read one store."
             }
           ],
           "files": [
@@ -828,7 +835,7 @@
             "`store.teach(name)` and `store.forget(name)` calls (step T2 into T4)"
           ],
           "steps": [
-            "Render into `#teach`: a live view (draw `latestFrame()` into a 224 x 224 canvas at 8 fps, scaled up with CSS), a name field, a big Capture button, and the list of learned variables with counts and a delete button each.",
+            "Write `web/src/teach/TeachPanel.tsx`: a live view (draw `latestFrame()` into a 224 x 224 canvas at 8 fps, scaled up with CSS), a name field, a big Capture button, and the learned variables with counts and a delete button each. Mount it in `web/src/app/App.tsx` next to the Blockly workspace.",
             "First-run flow: before anything else, ask the student to point the camera at the empty room and tap Ready. That captures the nothing class (20 frames, about 2.5 seconds) through the store.",
             "Validate the name as the student types: `^[A-Za-z_][A-Za-z0-9_]*$`, at most 24 characters, not already used, and not `nothing`. Show why it's invalid in plain words.",
             "Capture: one tap saves one example. Holding the button saves one example every 200 ms while held.",
@@ -849,11 +856,11 @@
             }
           ],
           "files": [
-            "web/src/teach/index.ts",
-            "web/src/teach/panel.ts",
+            "web/src/teach/TeachPanel.tsx",
             "web/src/teach/validate.ts",
             "web/src/teach/teach.test.ts",
-            "web/src/teach/teach.css"
+            "web/src/teach/TeachPanel.css",
+            "web/src/app/App.tsx (mount only)"
           ],
           "done_when": [
             "Shows the live frames from the phone",
@@ -894,7 +901,7 @@
           ],
           "steps": [
             "Subscribe to `variables-changed` in `web/src/teach/link-blocks.ts`.",
-            "The `when I see` block's dropdown reads its options from a function (WS4-1), so new variables appear the next time it opens. Call `workspace.refreshToolboxSelection()` so the toolbox flyout updates too.",
+            "The `when I see` block's dropdown (WS4-1) reads its options from a function, so new variables appear the next time it opens. Get the workspace from `BlocklyWorkspace`'s `onReady` (as `App.tsx` does) and call `workspace.refreshToolboxSelection()` so the flyout updates too.",
             "On delete: find every block whose variable field is the deleted name and call `block.setWarningText('Teach this object again')`. Clear the warning if the name comes back.",
             "Flash the new block in the toolbox for 1 second when a variable is added, so students notice step T5."
           ],
@@ -953,121 +960,118 @@
       "tasks": [
         {
           "id": "WS4-1",
-          "title": "Kit blocks in Blockly",
-          "summary": "Blockly with only the blocks this kit needs, sized for a touch smartboard.",
-          "runs_on": "The smartboard tab, in `#blocks`.",
+          "title": "Add the 'when I see' block to the existing blocks",
+          "summary": "The kit's movement blocks exist (PR #28): when Run pressed, move forward/back N steps, turn left/right, play song, repeat, wait. Add the block that makes the Teach flow matter: `when I see [variable]`, whose dropdown lists the variables the students taught. This is the Block editor end of step T5 and the start of R1.",
+          "runs_on": "The smartboard tab, in the Blockly workspace mounted by `web/src/blocks/BlocklyWorkspace.tsx`.",
           "inputs": [
             "Variable names from the vision store (WS2-3)"
           ],
           "outputs": [
-            "A Blockly workspace that WS4-2 turns into code (step R1)"
+            "A `when_i_see` hat block in the workspace, which WS4-2 turns into code (step R1)"
           ],
           "steps": [
-            "Add `blockly`. Inject a workspace into `#blocks` with `zoom: { startScale: 1.4, controls: true }`, `grid`, `trashcan: true`, and `move: { scrollbars: true, drag: true }`.",
-            "Define blocks in JSON in `web/src/blocks/definitions.ts`. Hats: `when_start`, and `when_i_see` with a dropdown field `VAR`. Statements: `drive` (number inputs LEFT and RIGHT), `stop`, `play_sound` (dropdown of 5 sounds), `wait_seconds` (number input) and `repeat_times`.",
-            "The `VAR` dropdown option function returns `store.variables()` as `[name, name]` pairs, or `[['(teach something first)', '']]` when there are none.",
-            "Number inputs for LEFT and RIGHT use `field_number` with `min: -500`, `max: 500`, `precision: 10`. Their default shadow values are 150.",
-            "Build a toolbox with categories Events, Motion, Sound and Control, with large fonts (Blockly theme `fontStyle.size: 16`)."
+            "Already in place from PR #28: `defineBlocks()` and the generators in `web/src/blocks/blocks.ts`, the toolbox and starter program in `toolbox.ts`, and the zelos renderer and local media in `BlocklyWorkspace.tsx`. Follow the same patterns and colours (`COLOURS`).",
+            "In `defineBlocks()`, add a hat block `when_i_see` with a `field_dropdown` named `VAR`, styled like `when_run` but in a new `COLOURS.see` colour.",
+            "Make `VAR`'s options a function that returns `store.variables()` as `[name, name]` pairs, or `[['(teach something first)', '']]` when there are none. Never include the nothing class.",
+            "Add an 'Seeing' category to `toolbox.ts` with the new block, and leave the starter program unchanged.",
+            "Add a `stop moving` statement block (`stop_moving`), so a student can write the R1 example 'when I see water_bottle: stop, play sound'."
           ],
           "decisions": [
             {
-              "choice": "Blockly **[assumed]**",
-              "why": "It's what the brief assumes, it supports touch, and it can generate JavaScript that runs in JS-Interpreter (WS5-1), which is how a stop button can halt a program."
+              "choice": "Keep the step and turn blocks instead of raw wheel speeds",
+              "why": "PR #28 chose 'move 3 steps' and 'turn right' because children reason in steps and quarter turns, not mm/s. The runtime turns them into drive commands with the encoders, so the robot contract is unchanged."
             },
             {
-              "choice": "Event hats (`when start`, `when I see`) instead of a forever loop",
-              "why": "\"When I see water_bottle\" is how students describe the behaviour (R1 in OVERVIEW.md). Event hats let them write exactly that, and the runtime decides when to fire them."
+              "choice": "A hat block for 'when I see'",
+              "why": "It reads the way students describe the behaviour (R1 in OVERVIEW.md), and the runtime decides when to fire it (WS5-1), which keeps the 'fire once per sighting' rule out of students' code."
             },
             {
-              "choice": "Clamp speeds in the block itself",
-              "why": "The Roomba accepts -500 to 500 mm/s. Limiting the field means a student never writes a value that would be clamped somewhere else without explanation."
+              "choice": "Dropdown options computed when opened",
+              "why": "Blockly calls the options function each time the dropdown opens, so the vision store stays the single source of truth and nothing has to be kept in sync."
             },
             {
-              "choice": "A default speed of 150",
-              "why": "OVERVIEW.md, Risk 7, advises 100 to 200 mm/s so the robot stops before reaching the object."
+              "choice": "Add a 'stop moving' block",
+              "why": "The R1 example in OVERVIEW.md needs it, and the STOP button stops the whole program, which is not the same thing."
             }
           ],
           "files": [
-            "web/src/blocks/index.ts",
-            "web/src/blocks/definitions.ts",
+            "web/src/blocks/blocks.ts",
             "web/src/blocks/toolbox.ts",
             "web/src/blocks/blocks.test.ts"
           ],
           "done_when": [
-            "Blocks: when start, when I see [variable], drive (left, right), stop, play sound, wait (seconds), repeat",
-            "The variable dropdown on when I see lists the variables from the vision store",
-            "Wheel speed inputs are limited to -500 to 500, defaulting to 150",
-            "Usable by touch on the smartboard"
+            "A `when I see [variable]` hat block exists, in its own toolbox category",
+            "Its dropdown lists the variables from the vision store, and a placeholder when there are none",
+            "A `stop moving` block exists",
+            "The existing blocks, starter program and 8 existing tests are unchanged and pass"
           ],
           "test_plan": [
-            "In a headless workspace, create each block and check its fields",
-            "Check that the dropdown follows a fake store's variables"
+            "In a headless workspace, create `when_i_see` with a fake store and check the dropdown options before and after teaching",
+            "`npm test` still passes the existing runtime and code generation tests"
           ],
           "pitfalls": [
-            "Blockly's default theme is small for a projector; check it from the back of the room."
+            "Blockly validates a dropdown's current value against its options; an empty option list throws, hence the placeholder."
           ],
           "out_of_scope": [
-            "Code generation (WS4-2)",
-            "Running programs (WS5)"
+            "Running the handler (WS5-1)",
+            "Teaching (WS3)"
           ],
           "depends": [
-            "WS0-2",
             "WS2-3"
           ],
-          "size": "M",
+          "size": "S",
           "area": "code"
         },
         {
           "id": "WS4-2",
-          "title": "Generate code for the runtime",
-          "summary": "Turn the workspace into JavaScript that calls only the runtime's API, in a shape the step-by-step interpreter (WS5-1) can run and stop.",
+          "title": "Generate code for 'when I see'",
+          "summary": "`generateProgram()` already turns the movement blocks into calls like `moveSteps(3);` and `turn(1);` (PR #28). Add generators for `when_i_see` and `stop_moving` that register a handler the runtime can fire, in ES5 so JS-Interpreter can run it.",
           "runs_on": "The smartboard tab.",
           "inputs": [
             "The Blockly workspace (WS4-1)"
           ],
           "outputs": [
-            "A JavaScript string for the runtime (WS5-1): step R1 'program'"
+            "A JavaScript string for `ProgramRunner.run()` (WS5-1): step R1 'program'"
           ],
           "steps": [
-            "Use `javascriptGenerator` from `blockly/javascript`, and set `forBlock[type]` for each kit block.",
-            "`when_start` generates `onStart(function () { … });`. `when_i_see` generates `onSee('water_bottle', function () { … });` with the variable as a quoted string literal.",
-            "Statement blocks generate calls to the runtime API only: `drive(l, r);`, `stop();`, `sound(id);`, `wait(seconds);`, and a `for` loop for `repeat_times`.",
-            "Emit ES5 only: `var` and `function`, no arrow functions or `let`. Configure the generator and check its output against that.",
-            "Export `generate(workspace): string` and the list of API names it may call, which WS5-1 must provide."
+            "Already in place from PR #28: `g.forBlock[...]` generators and `generateProgram(workspace)` in `web/src/blocks/blocks.ts`; the runtime API they call is installed by `installApi()` in `web/src/runtime/runtime.ts`.",
+            "`when_i_see` generates `onSee('water_bottle', function () { … });` with the variable as a quoted string literal, wrapping the statements inside the hat.",
+            "`stop_moving` generates `stopMoving();`.",
+            "Make sure `generateProgram` still emits the top-level `when_run` code first, followed by the `onSee` registrations, and only ES5 (`var`, `function`).",
+            "List the new API names (`onSee`, `stopMoving`) in a comment next to `installApi()` callers so WS5-1 adds them."
           ],
           "decisions": [
             {
-              "choice": "Generated code registers handlers (`onStart`, `onSee`) instead of running straight through",
-              "why": "The runtime, not the student's code, decides when a `when I see` handler fires. That lets it fire once per sighting instead of every frame, and stop everything at once."
+              "choice": "The handler is registered, not run straight away",
+              "why": "The runtime, not the student's code, decides when 'when I see' fires. That way it fires once per sighting instead of every frame, and STOP can drop every handler at once."
+            },
+            {
+              "choice": "The variable as a string literal",
+              "why": "Names are validated as identifiers (WS3-1), but a string can never collide with a JavaScript keyword or a runtime function name."
             },
             {
               "choice": "ES5 output",
-              "why": "JS-Interpreter, used for a stoppable runtime, only understands ES5."
-            },
-            {
-              "choice": "The variable passed as a string literal",
-              "why": "Names are validated as identifiers (WS3-1), but a string can never collide with a JavaScript keyword or a runtime function name."
+              "why": "JS-Interpreter only understands ES5, and the existing generators already follow that."
             }
           ],
           "files": [
-            "web/src/blocks/generator.ts",
-            "web/src/blocks/generator.test.ts",
-            "web/src/blocks/__snapshots__/"
+            "web/src/blocks/blocks.ts",
+            "web/src/blocks/blocks.test.ts"
           ],
           "done_when": [
-            "Each kit block generates JavaScript that calls only the runtime's API (onStart, onSee, drive, stop, sound, wait)",
-            "The output is ES5 (checked by parsing it with JS-Interpreter's parser in a test)",
-            "Snapshot tests cover the generated code for each block and for the example program in OVERVIEW.md (R1)"
+            "`when_i_see` generates an `onSee('<name>', function () { … });` registration and `stop_moving` generates `stopMoving();`",
+            "The output parses with JS-Interpreter (ES5)",
+            "A test covers the R1 example from OVERVIEW.md: when I see water_bottle: stop moving, play song"
           ],
           "test_plan": [
-            "Build the R1 example (when I see water_bottle: stop, play sound) in a headless workspace and snapshot the code",
-            "Parse every snapshot with JS-Interpreter to prove it's ES5"
+            "Build the R1 example in a headless workspace and snapshot the generated code",
+            "Parse the snapshot with JS-Interpreter"
           ],
           "pitfalls": [
-            "Blockly's generator may add `var` declarations for its own variables at the top; keep them, JS-Interpreter needs them."
+            "Blockly's generator may prepend `var` declarations; keep them, JS-Interpreter needs them."
           ],
           "out_of_scope": [
-            "Running the code (WS5-1)"
+            "Firing handlers (WS5-1)"
           ],
           "depends": [
             "WS4-1"
@@ -1093,68 +1097,71 @@
       },
       "paths": [
         "web/src/runtime/",
+        "web/src/robot/",
         "web/src/run/"
       ],
       "tasks": [
         {
           "id": "WS5-1",
-          "title": "Step-by-step interpreter with stop",
-          "summary": "Run generated code in JS-Interpreter so stop can halt a program mid-loop, and fire 'when I see' handlers from vision results (R3 in, decisions out).",
-          "runs_on": "The smartboard tab.",
+          "title": "Fire 'when I see' handlers in the runtime",
+          "summary": "`ProgramRunner` already runs generated code step by step in JS-Interpreter, highlights blocks, drives with encoder feedback, re-sends drive every 200 ms and stops instantly (PR #28). Add vision: register `onSee` handlers and fire them when the variable comes into view (step R3 into R4).",
+          "runs_on": "The smartboard tab, in `web/src/runtime/runtime.ts`.",
           "inputs": [
             "Generated code from WS4-2",
             "Vision results from the store (WS2-3), step R3"
           ],
           "outputs": [
-            "Calls to the robot link (WS5-2): drive, stop, sound"
+            "Robot calls through the `Robot` interface (`web/src/robot/types.ts`), step R4"
           ],
           "steps": [
-            "Add `js-interpreter`. In `web/src/runtime/runner.ts`, create an `Interpreter` with an init function that defines the API from WS4-2: `onStart` and `onSee` (store handlers), `drive`, `stop` and `sound` (call the robot link), and `wait` (an async function that resumes after the given time).",
-            "Run handlers by stepping the interpreter in slices: up to 500 steps per `setTimeout(0)` tick, so the page stays responsive.",
-            "Firing rule: on each vision result, for each `onSee(name)` handler, fire it when `name` becomes seen (it was not seen in the previous result). Don't fire again while it is still running, and don't re-fire while the object stays in view.",
-            "`start()` runs the top-level code (which registers handlers), then fires `onStart` handlers.",
-            "`stop()` stops stepping immediately, drops all handlers, and calls the robot link's `stop()`. It's idempotent.",
-            "Expose `state` (idle, running or error) and an error message for WS5-3. A thrown error stops the program and the robot."
+            "Already in place from PR #28: `ProgramRunner` (`run`, `stop`, status events), `installApi()` with `moveSteps`, `turn`, `playSong`, `wait`, the 200 ms drive heartbeat and the telemetry timeout. Extend it; don't restructure it.",
+            "Give `ProgramRunner` an optional vision source in its constructor (anything with `latest()` and `subscribe('result', cb)`), so tests and the fake vision feed can drive it.",
+            "In `installApi()`, add `onSee(name, fn)` (store the handler) and `stopMoving()` (send `robot.stop()`, keep the program running).",
+            "Firing rule: on each vision result, for each handler, fire when `name` becomes seen (not seen in the previous result). Don't fire again while that handler is running or while the object stays in view.",
+            "Run a fired handler in the same interpreter, after the current top-level step finishes, so moves never overlap. If the main program has finished, keep the runner alive while handlers exist, until STOP.",
+            "On STOP, drop all handlers as well as halting the interpreter."
           ],
           "decisions": [
             {
-              "choice": "JS-Interpreter instead of `eval` or `new Function` **[suggested]**",
-              "why": "Native JavaScript can't be interrupted, so a student's endless loop would freeze the tab and the stop button with it, and the robot would keep driving. The interpreter runs in steps the page controls, and it sandboxes student code away from the page."
+              "choice": "Extend `ProgramRunner` rather than writing a new runtime",
+              "why": "It already solves the hard parts (stoppable JS-Interpreter, the drive heartbeat, encoder-based moves), and its 8 tests cover them."
             },
             {
               "choice": "Fire on the transition to seen (edge), not while seen (level)",
-              "why": "Vision results arrive about 8 times a second. Firing at that rate would restart 'stop, play sound' over and over. The edge rule matches what students mean by 'when I see'."
+              "why": "Vision results arrive about 8 times a second. Firing at that rate would restart 'stop, play song' over and over. The edge rule matches what students mean by 'when I see'."
             },
             {
-              "choice": "Stop also stops the robot",
-              "why": "A halted program that leaves the last drive command active would leave the robot moving until the 500 ms watchdog (WS6-4) caught it. Stopping explicitly is faster and doesn't rely on the backstop."
+              "choice": "Handlers wait for the current move to finish",
+              "why": "Two moves at once would send conflicting drive commands. Queueing keeps the robot's motion one thing at a time, which children can follow."
+            },
+            {
+              "choice": "The vision source is injected",
+              "why": "Tests and the `?fakeVision=` feed (WS0-3) can then drive the runtime without a camera."
             }
           ],
           "files": [
-            "web/src/runtime/index.ts",
-            "web/src/runtime/runner.ts",
-            "web/src/runtime/runner.test.ts"
+            "web/src/runtime/runtime.ts",
+            "web/src/runtime/runtime.test.ts"
           ],
           "done_when": [
-            "Runs the generated code step by step",
-            "Stop halts a program within 100 ms, even inside an endless loop, and sends a stop command",
-            "'When I see' handlers fire once when the variable comes into view, not on every frame",
-            "Tested against the fake vision feed and the fake ESP32"
+            "`onSee` handlers fire once when the variable comes into view, not on every frame",
+            "A handler never runs at the same time as a move from the main program",
+            "STOP drops all handlers and halts within 100 ms",
+            "The existing 8 runtime tests still pass, plus new ones for the cases above"
           ],
           "test_plan": [
-            "Run `onStart(function(){ while(true){} })`, call stop, and check it returns within 100 ms and a stop command was sent",
-            "Feed seen, seen, not seen, seen and check that the handler fired twice",
-            "An end-to-end test with WS0-3's fake vision and fake ESP32 runs the R1 example"
+            "With the fake robot and a fake vision source: feed seen, seen, not seen, seen and check the handler fired twice",
+            "Run the R1 example end to end against the fake robot",
+            "STOP while a handler is waiting"
           ],
           "pitfalls": [
-            "JS-Interpreter async functions must call their callback exactly once, even when stopped mid-wait."
+            "JS-Interpreter async functions must call their callback exactly once, even when stopped mid-wait (the existing code already handles this for `wait`; follow it)."
           ],
           "out_of_scope": [
             "The WebSocket to the ESP32 (WS5-2)",
             "Buttons (WS5-3)"
           ],
           "depends": [
-            "WS0-3",
             "WS4-2",
             "WS2-3"
           ],
@@ -1164,30 +1171,36 @@
         {
           "id": "WS5-2",
           "title": "Robot link to the ESP32",
-          "summary": "Step R4: the WebSocket from the tab to the ESP32 that carries commands out and sensor data back, with a heartbeat that keeps the firmware watchdog satisfied only while a program runs.",
+          "summary": "Step R4: implement the existing `Robot` interface (`web/src/robot/types.ts`) over a WebSocket to the ESP32, so `App.tsx` can swap `createFakeRobot()` for the real robot with no other changes.",
           "runs_on": "The smartboard tab (http://localhost), connecting across the local Wi-Fi to the ESP32.",
           "inputs": [
-            "drive, stop and sound calls from the runner (WS5-1)",
+            "`drive`, `stop` and `sound` calls from `ProgramRunner` (WS5-1)",
             "Sensor updates from the ESP32 (step R5, return)"
           ],
           "outputs": [
-            "Command messages (`command.schema.json`) to `ws://<esp32-ip>:81/`"
+            "Command messages (`command.schema.json`) to `ws://<esp32-ip>:81/`",
+            "`Telemetry` to `onTelemetry` subscribers"
           ],
           "steps": [
-            "`web/src/runtime/robot-link.ts`: connect to the ESP32 address from a settings field, saved in localStorage (an IP address, not student data). Reconnect with backoff.",
-            "Validate every outgoing message against `command.schema.json` in development builds, and clamp speeds to -500 to 500 in all builds.",
-            "Heartbeat: while a program is running, resend the last drive command every 150 ms. When stopped, send `stop` once and then nothing.",
-            "Send `stop` on `pagehide` and `beforeunload`, best effort; the firmware watchdog (WS6-4) is the guarantee.",
-            "Parse sensor updates, validate them, and expose `latestSensors()` and a connected or disconnected status."
+            "Already in place from PR #28: the `Robot` interface and `Telemetry` type (`web/src/robot/types.ts`), the fake robot that implements it, and the runtime's 200 ms drive heartbeat. The heartbeat lives in the runtime, so the link sends exactly what it is given.",
+            "Write `web/src/robot/esp32Robot.ts`: `createEsp32Robot(url)` returning a `Robot`. `drive` sends `{cmd:'drive', left, right}` with both clamped to -500 to 500 and rounded to integers; `stop` sends `{cmd:'stop'}`; `sound` sends `{cmd:'sound', id}`.",
+            "Parse incoming messages, check them against the `Telemetry` shape, and call every `onTelemetry` subscriber.",
+            "Reconnect with backoff (0.5, 1, 2, then every 4 seconds), and expose a connected/disconnected status for WS5-3.",
+            "Send `stop` on `pagehide`, best effort; the firmware watchdog (WS6-4) is the guarantee.",
+            "Read the ESP32's address from a settings field saved in localStorage (an IP address, not student data). Switch `App.tsx` to the real robot when an address is set, and keep the fake robot otherwise."
           ],
           "decisions": [
             {
-              "choice": "Repeat the last drive command as the heartbeat",
-              "why": "The firmware stops the wheels after 500 ms of silence (WS6-4). Repeating the real command at 150 ms keeps a running program moving with three chances per window, and it needs no separate 'ping' message in the contract."
+              "choice": "Implement the existing `Robot` interface",
+              "why": "PR #28 made `Robot` the one seam between the runtime and whatever drives the robot. Implementing it means the blocks and runtime need no changes, and the fake robot stays a drop-in replacement for tests and classroom practice."
             },
             {
-              "choice": "Silence when idle",
-              "why": "When no program runs, the robot should be still. Sending nothing lets the watchdog enforce that even if a stop was lost."
+              "choice": "No heartbeat in the link",
+              "why": "`ProgramRunner` already re-sends drive every 200 ms while a move runs, and is silent when stopped. A second heartbeat here would double the traffic and blur which part keeps the robot moving."
+            },
+            {
+              "choice": "Clamp and round before sending",
+              "why": "The firmware rejects anything outside `command.schema.json` (integers from -500 to 500). Clamping here means a tuning mistake slows the robot instead of making it ignore commands."
             },
             {
               "choice": "A settings field for the ESP32's IP",
@@ -1195,21 +1208,22 @@
             }
           ],
           "files": [
-            "web/src/runtime/robot-link.ts",
-            "web/src/runtime/robot-link.test.ts"
+            "web/src/robot/esp32Robot.ts",
+            "web/src/robot/esp32Robot.test.ts",
+            "web/src/app/App.tsx (swap the robot)"
           ],
           "done_when": [
-            "Sends only messages that match the command schema, with speeds clamped to -500 to 500",
-            "Sends a command at least every 200 ms while a program runs, and nothing after stop",
-            "Sends stop when the tab closes or the program ends, and shows whether the robot is connected",
-            "Exposes the latest bump and encoder values to the runtime"
+            "`createEsp32Robot(url)` implements `Robot`, and the runtime works with it unchanged",
+            "Sends only messages that match the command schema, with speeds clamped to -500 to 500 and rounded",
+            "Sends stop when the page closes, and shows whether the robot is connected",
+            "Telemetry from the ESP32 reaches `onTelemetry` subscribers"
           ],
           "test_plan": [
-            "Against WS0-3's fake ESP32: run for 2 seconds and check the gaps between commands are all under 200 ms; stop and check nothing arrives after the stop",
-            "Check that a speed of 900 is sent as 500"
+            "Against WS0-3's fake ESP32: run the starter program (a square) and check every command is valid and the gaps between drives are under 250 ms",
+            "Check that `drive(900, 12.6)` is sent as 500 and 13"
           ],
           "pitfalls": [
-            "The page must stay on http://localhost: from an HTTPS page the browser blocks ws:// (WS0-4)."
+            "The page must stay on an http://localhost origin: from an HTTPS page the browser blocks ws:// (WS0-4). Vite's dev server on http://localhost:5173 is fine."
           ],
           "out_of_scope": [
             "Firmware (WS6)"
@@ -1223,7 +1237,7 @@
         {
           "id": "WS5-3",
           "title": "Run controls",
-          "summary": "Start, stop, and the 'robot sees' readout: the Run controls box, wired to the runner and the vision store.",
+          "summary": "Run, STOP and the 'robot sees' readout: the Run controls box. Run and STOP exist in the top bar of `App.tsx` (PR #28); move them into `web/src/run/` and add the readout and the connection status.",
           "runs_on": "The smartboard tab, in `#run`.",
           "inputs": [
             "Runner state (WS5-1)",
@@ -1234,10 +1248,11 @@
             "start and stop calls to the runner (the 'start / stop' arrow)"
           ],
           "steps": [
-            "Render a green Start and a red Stop button, each at least 96 px tall, and the text `robot sees: <variable> (<confidence as %>)` or `robot sees: nothing`.",
-            "Start calls `generate(workspace)`, then `runner.start(code)`. Disable Start while the robot is disconnected or a program is running.",
-            "Stop is always enabled, and also bound to the Escape and space keys for the teacher.",
-            "Show runner errors in plain words next to the buttons."
+            "Already in place from PR #28: Run and STOP buttons and the status text in `web/src/app/App.tsx`, wired to `ProgramRunner`.",
+            "Move them into `web/src/run/RunControls.tsx`, taking the runner, the robot status and the vision store as props. `App.tsx` just mounts it.",
+            "Add the text `robot sees: <variable> (<confidence as %>)` or `robot sees: nothing`, from the vision store.",
+            "Disable Run while the robot is disconnected or a program is running. STOP is never disabled, and is also bound to the Escape and space keys.",
+            "Keep the buttons at least 96 px tall on the smartboard."
           ],
           "decisions": [
             {
@@ -1250,14 +1265,14 @@
             }
           ],
           "files": [
-            "web/src/run/index.ts",
-            "web/src/run/controls.ts",
-            "web/src/run/controls.test.ts"
+            "web/src/run/RunControls.tsx",
+            "web/src/run/RunControls.test.tsx",
+            "web/src/app/App.tsx (mount only)"
           ],
           "done_when": [
-            "Start and stop buttons, big enough for touch",
+            "Run and STOP live in web/src/run/ and behave as before",
             "Shows robot sees: with the latest variable and confidence, or nothing",
-            "Start is disabled while the robot is not connected; Stop is never disabled"
+            "Run is disabled while the robot is not connected; STOP is never disabled"
           ],
           "test_plan": [
             "With a fake runner and link, check button states for disconnected, idle and running",
@@ -1377,7 +1392,7 @@
             "Put the byte encoding in `lib/oi/` (pure C++) with functions that fill a buffer: `start() -> {128}`, `safe() -> {131}`, `driveDirect(l, r) -> {145, rh, rl, lh, ll}`, `song(n, notes)`, `play(n) -> {141, n}`.",
             "`driveDirect` clamps both speeds to -500 to 500, writes the right wheel first, and encodes each as a signed 16-bit big-endian value (two's complement).",
             "In `src/roomba.cpp`, open `Serial2` at 115200 baud on GPIO16 (RX) and GPIO17 (TX).",
-            "At boot: pulse the BRC pin low for 500 ms to wake the Roomba (GPIO from WS7-1), send Start, wait 20 ms, send Safe, wait 20 ms, then define songs 0 to 4 with Song (140) and five short tunes.",
+            "At boot: pulse the BRC pin low for 500 ms to wake the Roomba (GPIO from WS7-1), send Start, wait 20 ms, send Safe, wait 20 ms, then define songs with Song (140). Songs 0 to 3 must match `SONGS` in `web/src/blocks/blocks.ts` (happy, beep beep, victory, oh no); slot 4 is free.",
             "Map commands: Drive goes to driveDirect, Stop to driveDirect(0, 0), and Sound{id} to play(id).",
             "Never send Full mode (132)."
           ],
@@ -1401,6 +1416,10 @@
             {
               "choice": "Wake with BRC",
               "why": "In Passive mode the Roomba sleeps after 5 minutes of inactivity and then ignores serial. Pulsing BRC low wakes it, so the kit starts reliably."
+            },
+            {
+              "choice": "Song numbers fixed by the web app's `SONGS` list",
+              "why": "The play-song block sends an id (0 to 3) that the firmware must have defined at boot. One list, in the web app, avoids a block that plays the wrong tune or nothing."
             }
           ],
           "files": [
@@ -1413,7 +1432,7 @@
             "Serial at 115200 baud, 8N1, on UART2",
             "Sends Start (128) then Safe (131) at boot, never Full mode",
             "drive becomes Drive Direct (145) with the right wheel first, speeds clamped to -500 to 500",
-            "sound uses Song (140) at boot and Play (141) per command, for songs 0 to 4",
+            "sound uses Song (140) at boot and Play (141) per command, for songs 0 to 3 matching the web app's `SONGS`",
             "Native tests check the exact bytes for each command"
           ],
           "test_plan": [

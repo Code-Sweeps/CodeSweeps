@@ -93,6 +93,33 @@ class Check(unittest.TestCase):
         self.assertTrue(any("WS5-9" in e for e in self.errors(d)))
 
 
+class Layout(unittest.TestCase):
+    def test_current_tree_fits_the_structure(self):
+        self.assertEqual(ws.check_layout(DATA), [])
+
+    def test_most_specific_owner_wins(self):
+        self.assertEqual(ws.owner_of("relay/package.json", DATA), "WS0")
+        self.assertEqual(ws.owner_of("relay/src/server.mjs", DATA), "WS1")
+        self.assertEqual(ws.owner_of("web/public/models/m.json", DATA), "WS2")
+        self.assertEqual(ws.owner_of("web/src/robot/types.ts", DATA), "WS5")
+
+    def test_stray_file_is_reported(self):
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            (root / "web" / "src" / "stray").mkdir(parents=True)
+            (root / "web" / "src" / "stray" / "x.ts").write_text("", encoding="utf-8")
+            (root / "web" / "node_modules" / "pkg").mkdir(parents=True)
+            (root / "web" / "node_modules" / "pkg" / "i.js").write_text("", encoding="utf-8")
+            errors = ws.check_layout(DATA, root)
+        self.assertEqual(len(errors), 1, errors)
+        self.assertIn("web/src/stray/x.ts", errors[0])
+
+    def test_a_path_has_one_owner(self):
+        d = copy.deepcopy(DATA)
+        stream(d, "WS3")["paths"].append("web/src/blocks/")
+        self.assertTrue(any("owned by both" in e for e in ws.check_layout(d)))
+
+
 class Output(unittest.TestCase):
     def test_doc_is_up_to_date(self):
         self.assertEqual((ROOT / "docs" / "workstreams.md").read_text(encoding="utf-8"), ws.render_md(DATA))

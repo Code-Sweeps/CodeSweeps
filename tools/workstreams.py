@@ -15,6 +15,7 @@ something in the diagram means updating the breakdown too.
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import json
 import re
 import subprocess
@@ -122,6 +123,50 @@ def check(data: dict, svg: Path) -> list[str]:
             owner[step] = s["id"]
     for step in sorted(svg_steps - set(owner)):
         errors.append(f"diagram step {step} is not owned by any workstream")
+    return errors
+
+
+# ---------- project structure: every code file belongs to one workstream ----------
+
+CODE_ROOTS = ("web", "relay", "firmware", "shared")
+SKIP_DIRS = {"node_modules", "dist", ".tmp", ".pio", "__pycache__", ".vite"}
+
+
+def owner_of(path: str, data: dict) -> str | None:
+    """The stream whose most specific path matches `path` (a POSIX path relative to the repo root)."""
+    best, best_len = None, -1
+    for s in data["streams"]:
+        for pattern in s["paths"]:
+            if pattern.endswith("/"):
+                hit = path.startswith(pattern)
+            else:
+                hit = fnmatch.fnmatchcase(path, pattern)
+            if hit and len(pattern) > best_len:
+                best, best_len = s["id"], len(pattern)
+    return best
+
+
+def check_layout(data: dict, root: Path = ROOT) -> list[str]:
+    """Every file under the code folders sits in a path some workstream owns, so work lands where its
+    owner expects it and parallel pull requests don't collide."""
+    errors = []
+    for top in CODE_ROOTS:
+        base = root / top
+        if not base.exists():
+            continue
+        for p in sorted(base.rglob("*")):
+            if p.is_dir() or SKIP_DIRS.intersection(p.relative_to(root).parts):
+                continue
+            rel = p.relative_to(root).as_posix()
+            if owner_of(rel, data) is None:
+                errors.append(f"{rel} is not in any workstream's paths: move it into an owned folder "
+                              "or add its folder to a workstream in workstreams.json")
+    seen: dict[str, str] = {}
+    for s in data["streams"]:
+        for pattern in s["paths"]:
+            if pattern in seen and seen[pattern] != s["id"]:
+                errors.append(f"path {pattern!r} is owned by both {seen[pattern]} and {s['id']}")
+            seen[pattern] = s["id"]
     return errors
 
 
@@ -349,6 +394,7 @@ def main(argv=None) -> int:
         return 0
     errors = check(data, ROOT / style["svg"])
     if args.cmd == "check":
+        errors += check_layout(data)
         if not DOC.exists() or DOC.read_text(encoding="utf-8") != render_md(data):
             errors.append("docs/workstreams.md is out of date; run `python3 tools/workstreams.py md`")
         print(f"{'FAIL' if errors else 'ok  '} workstreams.json")
