@@ -2,17 +2,18 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import { generateProgram } from "../blocks/blocks";
-import { emptyProgram, starterProgram, toolboxFor } from "../blocks/toolbox";
+import { starterProgram } from "../blocks/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import { createFakeRobot, type Pose } from "../robot/fakeRobot";
 import { createWsRobot, STATUS_LABEL, type ConnectionStatus } from "../robot/wsRobot";
-import { Odometry, withCommandTracking } from "../robot/odometry";
 import { DEFAULT_WORLD } from "../robot/simWorld";
 import SimView from "./SimView";
-import TrackView from "./TrackView";
-import { LEVELS, pathMm, toleranceMm } from "./levels/levels";
-import { PathTracker, type Pt } from "./levels/pathTracker";
-import type { Level } from "./levels/types";
+import TrackView from "../levels/TrackView";
+import { emptyProgram, toolboxFor } from "../levels/toolbox";
+import { Odometry, withCommandTracking } from "../levels/odometry";
+import { LEVELS, pathMm, toleranceMm } from "../levels/levels";
+import { PathTracker, type Pt } from "../levels/pathTracker";
+import type { Level } from "../levels/types";
 import "./App.css";
 
 // Temporary page wiring blocks, runtime, levels, the simulator and the real

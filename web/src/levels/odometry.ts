@@ -1,6 +1,6 @@
-import type { Robot, Telemetry } from "./types";
-import { encoderDelta, MM_PER_COUNT, WHEEL_BASE_MM } from "./encoders";
-import type { Pose } from "./fakeRobot";
+import type { Robot, Telemetry } from "../robot/types";
+import { encoderDelta, MM_PER_COUNT, WHEEL_BASE_MM } from "../robot/encoders";
+import type { Pose } from "../robot/fakeRobot";
 
 // Works out where the robot is from its wheel encoders alone ("dead reckoning").
 // Same code for the pretend robot and the real Roomba, so no floor markings or

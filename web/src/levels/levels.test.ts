@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { createFakeRobot } from "../../robot/fakeRobot";
-import { Odometry, withCommandTracking } from "../../robot/odometry";
-import { ProgramRunner } from "../../runtime/runtime";
+import { createFakeRobot } from "../robot/fakeRobot";
+import { Odometry, withCommandTracking } from "./odometry";
+import { ProgramRunner } from "../runtime/runtime";
 import { LEVELS, pathMm, toleranceMm } from "./levels";
 import { PathTracker } from "./pathTracker";
 

@@ -1,4 +1,4 @@
-import type { Pose } from "../../robot/fakeRobot";
+import type { Pose } from "../robot/fakeRobot";
 
 // Checks a robot's pose against a level path, in mm.
 // - "off": the robot drifted more than `tolerance` from the path.

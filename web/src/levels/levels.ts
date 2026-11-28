@@ -1,6 +1,6 @@
 import type { Level } from "./types";
 import type { Pt } from "./pathTracker";
-import { DEFAULT_CONFIG } from "../../runtime/runtime";
+import { DEFAULT_CONFIG } from "../runtime/runtime";
 
 // Paths are in steps (1 step = DEFAULT_CONFIG.stepMm). The robot starts at
 // [0, 0] facing forward; a right turn makes the second number go negative.

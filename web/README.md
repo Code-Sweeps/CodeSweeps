@@ -50,7 +50,7 @@ Empty folders have a README saying which issues fill them.
 | `src/robot/fakeRobot.ts` | Pretend Roomba: turns `drive` into encoder counts and a pose. Use it until the real robot works. |
 | `src/robot/wsRobot.ts` | The real Roomba via the ESP32 WebSocket: contract messages, auto-reconnect, connection status (`connected` / `silent` / `reconnecting`). |
 | `src/robot/simWorld.ts` | Simulator arena for the fake robot: walls, boxes, collisions and front-bumper sensing. |
-| `src/robot/odometry.ts` | Works out the robot's position from its wheel encoders; same for both robots. |
+| `src/levels/odometry.ts` | Works out the robot's position from its wheel encoders; same for both robots. |
 | `src/robot/encoders.ts` | Roomba encoder maths (mm per count, turn counts, 16-bit wraparound). |
 | `src/sim/SimulatorView.tsx` | Top-down view of the simulated Roomba, its trail and bumpers. |
 | `src/levels/` | The levels, the path tracker that judges them, and `TrackView` (map of a level's path from odometry). |
@@ -76,22 +76,6 @@ in `src/app/App.tsx`. Nothing in the blocks or runtime needs to change.
 
 `DEFAULT_CONFIG` in `src/runtime/runtime.ts`: `distanceScale` and `turnScale`
 correct short or long moves and turns; `driveSpeed` and `turnSpeed` set speeds.
-
-## Levels
-
-Each level shows a path on screen; the kid writes code that makes the robot
-drive the same shape, wherever it's placed in the room. No floor markings.
-
-- The robot's position comes from its wheel encoders (`src/robot/odometry.ts`),
-  so this works the same for the fake robot and the real Roomba.
-- `src/app/levels/pathTracker.ts` fails the level if the robot drifts more than the
-  tolerance (default 15 cm) from the path, and only counts the goal if the robot
-  followed the whole path (no shortcuts).
-- Levels live in `src/app/levels/levels.ts` as data: path in steps, allowed blocks,
-  tolerance, bonus-star block count, hint. Add a level by adding an entry, and
-  add its solution to `src/app/levels/levels.test.ts` so the tests prove it's solvable.
-- With the real robot there's no automatic reset: carry it back to the start
-  (facing the same way) before each try.
 
 Dev tip: in `npm run dev`, the browser console has `workspace` and
 `loadProgram(json)` for loading block programs quickly.
