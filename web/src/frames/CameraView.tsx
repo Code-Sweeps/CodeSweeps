@@ -3,7 +3,7 @@ import { latestFrame, onFrame, startFramesClient } from "./client";
 
 const STALE_MS = 2000;
 
-/** Live phone camera preview for the Teach panel and Code mode right panel. */
+/** Live phone camera preview — same panel role as TrackView (visual, no extra chrome). */
 export default function CameraView() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [stale, setStale] = useState(true);
@@ -35,12 +35,9 @@ export default function CameraView() {
   }, []);
 
   return (
-    <div className="camera-wrap">
-      <h2 className="camera-title">Phone camera</h2>
-      <div className="camera-frame">
-        <canvas ref={canvasRef} className="camera-canvas" aria-label="Live phone camera" />
-        {stale && <p className="camera-empty">No camera yet</p>}
-      </div>
+    <div className="camera">
+      <canvas ref={canvasRef} className="track" aria-label="Live phone camera" />
+      {stale && <p className="camera-empty">No camera yet</p>}
     </div>
   );
 }
