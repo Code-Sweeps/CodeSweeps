@@ -64,7 +64,7 @@
 }
 
 .panel {
-  width: 320px;
+  width: 460px;
   padding: 16px;
   overflow-y: auto;
   border-left: 1px solid #e2e8f0;
@@ -95,4 +95,15 @@
   padding: 10px;
   border-radius: 8px;
   white-space: pre-wrap;
+}
+
+.sim-view {
+  margin-bottom: 8px;
+  border: 4px solid #334155; /* the arena walls */
+  border-radius: 10px;
+  overflow: hidden;
+}
+.sim-view canvas {
+  display: block;
+  touch-action: none;
 }

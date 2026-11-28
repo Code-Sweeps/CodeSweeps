@@ -4,6 +4,8 @@ import BlocklyWorkspace from "./components/BlocklyWorkspace";
 import { generateProgram } from "./blocks/blocks";
 import { ProgramRunner, type RunStatus } from "./runtime/runtime";
 import { createFakeRobot, type Pose } from "./robot/fakeRobot";
+import SimView from "./sim/SimView";
+import { DEFAULT_WORLD } from "./sim/world";
 import "./App.css";
 
 // Temporary page for the blocks + runtime. The app shell, simulator and real
@@ -24,12 +26,15 @@ export default function App() {
   const [message, setMessage] = useState<string>("");
   const [log, setLog] = useState<string[]>([]);
   const [code, setCode] = useState<string>("");
-  const [pose, setPose] = useState<Pose>({ x: 0, y: 0, heading: 0 });
+  const [pose, setPose] = useState<Pose>(DEFAULT_WORLD.start);
 
   // Created once per page. Swap createFakeRobot for the simulator or the
   // real WebSocket robot when those exist; nothing else needs to change.
   const [robot] = useState(() =>
-    createFakeRobot({ onCommand: (m) => setLog((l) => [...l.slice(-40), m]) }),
+    createFakeRobot({
+      world: DEFAULT_WORLD,
+      onCommand: (m) => setLog((l) => [...l.slice(-40), m]),
+    }),
   );
   useEffect(() => {
     // The fake robot lives as long as the page, so it isn't disposed here
@@ -87,7 +92,8 @@ export default function App() {
         <aside className="panel">
           {message && <p className="message">{message}</p>}
 
-          <h2>Pretend robot</h2>
+          <h2>Simulator</h2>
+          <SimView robot={robot} />
           <p className="pose">
             x {(pose.x / 10).toFixed(0)} cm · y {(pose.y / 10).toFixed(0)} cm · facing{" "}
             {(((pose.heading % 360) + 360) % 360).toFixed(0)}°
