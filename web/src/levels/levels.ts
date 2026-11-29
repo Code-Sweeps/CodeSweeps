@@ -4,7 +4,8 @@ import { DEFAULT_CONFIG } from "../runtime/runtime";
 
 // Paths are in steps (1 step = DEFAULT_CONFIG.stepMm). The robot starts at
 // [0, 0] facing forward; a right turn makes the second number go negative.
-// Keep every level within about 1 m x 1 m so it fits a classroom floor.
+// Keep every level within about 1.5 m each way so it fits a classroom floor.
+// Three levels per range.
 
 export const RANGES: LevelRange[] = [
   { id: "starter", name: "Starter", grades: "Grades K–2", focus: "Driving forward and turning" },
@@ -13,6 +14,7 @@ export const RANGES: LevelRange[] = [
 ];
 
 export const LEVELS: Level[] = [
+  // ---- Starter (Grades K–2) ----
   {
     id: 1,
     title: "Straight to the star",
@@ -30,7 +32,7 @@ export const LEVELS: Level[] = [
     id: 2,
     title: "Turn the corner",
     range: "starter",
-    concept: "Turning",
+    concept: "Turning right",
     instructions: "Drive forward, turn, and keep going to the star.",
     blocks: ["move_forward", "turn_left", "turn_right"],
     path: [
@@ -43,6 +45,24 @@ export const LEVELS: Level[] = [
   },
   {
     id: 3,
+    title: "Round the bend",
+    range: "starter",
+    concept: "Turning left",
+    instructions: "This time the path bends the other way. Can you follow it?",
+    blocks: ["move_forward", "turn_left", "turn_right"],
+    path: [
+      [0, 0],
+      [3, 0],
+      [3, 4],
+      [6, 4],
+    ],
+    bonusBlocks: 6,
+    hint: "Left first, then right. Count the dots on each part.",
+  },
+
+  // ---- Explorer (Grades 2–3) ----
+  {
+    id: 4,
     title: "Up the stairs",
     range: "explorer",
     concept: "Patterns",
@@ -60,7 +80,7 @@ export const LEVELS: Level[] = [
     hint: "forward, right, forward, left... happens twice. Then one more forward.",
   },
   {
-    id: 4,
+    id: 5,
     title: "Square dance",
     range: "explorer",
     concept: "Repeat",
@@ -77,7 +97,28 @@ export const LEVELS: Level[] = [
     hint: "A square has 4 sides that are all the same. Try the repeat block!",
   },
   {
-    id: 5,
+    id: 6,
+    title: "Climbing wall",
+    range: "explorer",
+    concept: "Repeat a pattern",
+    instructions: "Climb the wall to the left all the way to the top.",
+    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    path: [
+      [0, 0],
+      [2, 0],
+      [2, 2],
+      [4, 2],
+      [4, 4],
+      [6, 4],
+      [6, 6],
+    ],
+    bonusBlocks: 6,
+    hint: "forward, left, forward, right... How many times does it happen?",
+  },
+
+  // ---- Master (Grades 3–5) ----
+  {
+    id: 7,
     title: "Snail shell",
     range: "master",
     concept: "Sequencing",
@@ -93,7 +134,7 @@ export const LEVELS: Level[] = [
     bonusBlocks: 9,
   },
   {
-    id: 6,
+    id: 8,
     title: "Around the block",
     range: "master",
     concept: "Repeating a bigger pattern",
@@ -108,6 +149,31 @@ export const LEVELS: Level[] = [
     ],
     bonusBlocks: 6,
     hint: "A rectangle has two long sides and two short sides. Which part happens twice?",
+  },
+  {
+    id: 9,
+    title: "Castle wall",
+    range: "master",
+    concept: "Long patterns",
+    instructions: "Drive along the top of the castle wall, up and down each tower.",
+    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    path: [
+      [0, 0],
+      [2, 0],
+      [2, 2],
+      [4, 2],
+      [4, 0],
+      [6, 0],
+      [6, 2],
+      [8, 2],
+      [8, 0],
+      [10, 0],
+      [10, 2],
+      [12, 2],
+      [12, 0],
+    ],
+    bonusBlocks: 10,
+    hint: "Find the moves for one tower. Then repeat them.",
   },
 ];
 

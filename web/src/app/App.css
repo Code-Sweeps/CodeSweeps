@@ -347,7 +347,6 @@ body {
   border-radius: 28px;
   box-shadow: var(--sticker-lg);
   padding: 18px;
-  transform: rotate(-1deg);
 }
 .playground-floor {
   position: relative;
@@ -680,10 +679,9 @@ body {
 }
 .level-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  grid-template-columns: repeat(3, 1fr);
   gap: 22px;
 }
-/* Level stickers sit a little crooked and straighten when touched. */
 .level-card {
   position: relative;
   display: flex;
@@ -697,23 +695,16 @@ body {
   box-shadow: var(--sticker);
   color: var(--ink);
   text-decoration: none;
-  transform: rotate(-1.2deg);
   transition:
     transform 0.15s,
     box-shadow 0.15s;
 }
-.level-card:nth-child(even) {
-  transform: rotate(1deg);
-}
-.level-card:nth-child(3n) {
-  transform: rotate(-0.4deg);
-}
 .level-card:hover {
-  transform: rotate(0) translate(-3px, -3px);
+  transform: translate(-3px, -3px);
   box-shadow: var(--sticker-lg);
 }
 .level-card:active {
-  transform: rotate(0) translate(3px, 3px);
+  transform: translate(3px, 3px);
   box-shadow: 1px 1px 0 var(--ink);
 }
 .level-num {
@@ -814,9 +805,9 @@ body {
   min-width: 0;
 }
 .toolbar-title strong {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 30px;
+  font-weight: 800;
+  font-size: 26px;
+  letter-spacing: -0.01em;
 }
 .toolbar-level {
   font-weight: 700;
@@ -855,7 +846,7 @@ body {
   min-width: 0;
 }
 .panel {
-  width: 440px;
+  width: clamp(460px, 46vw, 900px);
   padding: 20px;
   overflow-y: auto;
   background: transparent;
@@ -1082,11 +1073,12 @@ body {
   .hero h1 {
     font-size: 48px;
   }
-  .howto {
+  .howto,
+  .level-grid {
     grid-template-columns: 1fr;
   }
   .panel {
-    width: 340px;
+    width: 380px;
   }
   .panel-views {
     grid-template-columns: 1fr;
