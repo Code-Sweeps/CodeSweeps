@@ -2,6 +2,7 @@ import { useSyncExternalStore } from "react";
 import { createFakeRobot, type FakeRobot } from "../robot/fakeRobot";
 import { createEsp32Robot, type Esp32Robot } from "../robot/esp32Robot";
 import { withCommandTracking, type TrackedRobot } from "../levels/odometry";
+import { RunRecorder } from "../levels/runRecorder";
 import type { Target } from "../run/runControlsLogic";
 
 // The robots for the whole visit, shared by the play pages and the teacher's
@@ -16,6 +17,8 @@ export interface RobotSession {
   real: Esp32Robot;
   /** Each robot wrapped to remember its last wheel speeds, which odometry needs. */
   tracked: Record<Target, TrackedRobot>;
+  /** Sends run records to the Go recorder (#59) while a play page is open. */
+  recorder: RunRecorder;
 }
 
 /** Listeners for the robot's command log (the grown-ups panel). */
@@ -27,7 +30,12 @@ export function getSession(): RobotSession {
     const onCommand = (m: string) => logListeners.forEach((f) => f(m));
     const fake = createFakeRobot({ onCommand });
     const real = createEsp32Robot(null, { onCommand });
-    session = { fake, real, tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) } };
+    session = {
+      fake,
+      real,
+      tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) },
+      recorder: new RunRecorder(),
+    };
   }
   return session;
 }
