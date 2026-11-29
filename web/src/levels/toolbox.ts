@@ -1,4 +1,4 @@
-import { START_BLOCK } from "../blocks/blocks";
+import { START_BLOCK, blockAllowed } from "../blocks/blocks";
 import { toolboxWith, type Toolbox } from "../blocks/toolbox";
 
 /**
@@ -9,11 +9,14 @@ import { toolboxWith, type Toolbox } from "../blocks/toolbox";
 export function toolboxFor(allowed: string[] | null, taught: string[] = []): Toolbox {
   const toolbox = toolboxWith(taught);
   if (!allowed) return toolbox;
-  const keep = new Set([START_BLOCK, ...allowed]);
   return {
     ...toolbox,
     contents: toolbox.contents
-      .map((cat) => ({ ...cat, contents: cat.contents.filter((b) => b.kind === "block" && keep.has(b.type)) }))
+      .map((cat) => ({
+        ...cat,
+        // Labels and buttons belong to free play's Seeing menu; a level keeps only its blocks.
+        contents: cat.contents.filter((b) => b.kind === "block" && (b.type === START_BLOCK || blockAllowed(allowed, b.type))),
+      }))
       .filter((cat) => cat.contents.length > 0),
   };
 }

@@ -1,7 +1,7 @@
 import * as Blockly from "blockly";
 import { parser } from "@lezer/python";
 import type { SyntaxNode } from "@lezer/common";
-import { IF_I_SEE, SONGS, START_BLOCK, WHEN_I_SEE, defineBlocks, generateProgram } from "./blocks";
+import { IF_I_SEE, SONGS, START_BLOCK, TURN_BLOCKS, WHEN_I_SEE, blockAllowed, defineBlocks, generateProgram } from "./blocks";
 
 // Advanced mode, the other way: Python that kids type becomes blocks.
 // @lezer/python (the parser CodeMirror uses) reads the code; this file only
@@ -13,7 +13,8 @@ import { IF_I_SEE, SONGS, START_BLOCK, WHEN_I_SEE, defineBlocks, generateProgram
 // editor can light up line N instead.
 //
 // Supported, one per block: move_forward(n), move_backward(n), turn_left(),
-// turn_right(), play_song('name'), wait(seconds), `for x in range(n):`, pass
+// turn_right() (a quarter turn), turn_left(45), turn_right(45),
+// turn_around(), play_song('name'), wait(seconds), `for x in range(n):`, pass
 // and comments. The Seeing blocks: `if i_see('apple'):` with an optional
 // `else:`, and `def when_i_see_apple():` at the left edge for a "when I see"
 // stack. Keep this in step with python.ts (blocks -> Python).
@@ -35,18 +36,29 @@ type BlockJson = {
   next?: { block: BlockJson };
 };
 
+type ArgKind = "count" | "seconds" | "song";
+
 interface Command {
   type: string;
-  arg?: { field: string; kind: "count" | "seconds" | "song" };
+  arg?: { field: string; kind: ArgKind };
+  /**
+   * Turns: the block depends on the degrees in the brackets (none = 90).
+   * Maps degrees to block type.
+   */
+  turns?: Record<number, string>;
   example: string;
 }
+
+const turnType = (dir: -1 | 1, degrees: number) =>
+  TURN_BLOCKS.find((t) => t.dir === dir && t.degrees === degrees)?.type ?? "turn_around";
 
 /** The commands kids can type, and the block each one becomes. */
 export const COMMANDS: Record<string, Command> = {
   move_forward: { type: "move_forward", arg: { field: "STEPS", kind: "count" }, example: "move_forward(3)" },
   move_backward: { type: "move_backward", arg: { field: "STEPS", kind: "count" }, example: "move_backward(3)" },
-  turn_left: { type: "turn_left", example: "turn_left()" },
-  turn_right: { type: "turn_right", example: "turn_right()" },
+  turn_left: { type: "turn_left", turns: { 45: turnType(-1, 45), 90: "turn_left", 180: "turn_around" }, example: "turn_left(45)" },
+  turn_right: { type: "turn_right", turns: { 45: turnType(1, 45), 90: "turn_right", 180: "turn_around" }, example: "turn_right()" },
+  turn_around: { type: "turn_around", example: "turn_around()" },
   play_song: { type: "play_song", arg: { field: "SONG", kind: "song" }, example: "play_song('happy')" },
   wait: { type: "wait_seconds", arg: { field: "SECONDS", kind: "seconds" }, example: "wait(1)" },
 };
@@ -58,7 +70,7 @@ const OBJECT_NAME = /^[a-z0-9_]+$/;
 
 /** Examples of what can be typed, limited to the blocks a level allows. */
 export function examplesFor(allowed: string[] | null): string[] {
-  const ok = (type: string) => !allowed || allowed.includes(type);
+  const ok = (type: string) => blockAllowed(allowed, type);
   const list = Object.values(COMMANDS)
     .filter((c) => ok(c.type))
     .map((c) => c.example);
@@ -103,7 +115,7 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
     return id;
   };
   const allowedHere = (type: string, n: SyntaxNode, name: string) => {
-    if (!allowed || allowed.includes(type)) return true;
+    if (blockAllowed(allowed, type)) return true;
     fail(n, `this level doesn't use ${name}. Try: ${examplesFor(allowed).join(", ")}`);
     return false;
   };
@@ -146,6 +158,17 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
 
     const args = readArgs(call);
     const block: BlockJson = { type: cmd.type, id: idFor(stmt) };
+    if (cmd.turns) {
+      if (args.length === 0) return block; // a quarter turn
+      const n = args.length === 1 && args[0].name === "Number" ? Number(text(args[0])) : NaN;
+      const type = cmd.turns[n];
+      if (!type) {
+        fail(args[0] ?? call, `${name} turns by 45 or 90, like ${name}(45). For half a turn, use turn_around()`);
+        return null;
+      }
+      if (!allowedHere(type, callee, name)) return null;
+      return { ...block, type };
+    }
     if (!cmd.arg) {
       if (args.length > 0) fail(call, `${name}() doesn't need anything in the brackets.`);
       return block;
@@ -160,7 +183,7 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
     return block;
   };
 
-  const readValue = (arg: SyntaxNode, kind: "count" | "seconds" | "song", name: string, example: string) => {
+  const readValue = (arg: SyntaxNode, kind: ArgKind, name: string, example: string) => {
     if (kind === "song") {
       const song = arg.name === "String" ? text(arg).slice(1, -1) : null;
       const match = SONGS.find(([label]) => label === song);

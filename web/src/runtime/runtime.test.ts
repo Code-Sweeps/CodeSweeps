@@ -47,7 +47,7 @@ describe("code generation", () => {
   it("generates the starter program with highlight calls", () => {
     const code = generateProgram(loadWorkspace(starterProgram));
     expect(code).toContain("moveSteps(3);");
-    expect(code).toContain("turn(1);");
+    expect(code).toContain("turn(1, 90);");
     expect(code).toContain("playSong(2);");
     expect(code).toMatch(/for \(var count = 0; count < 4; count\+\+\)/);
     expect(code).toContain("highlightBlock(");
@@ -336,5 +336,35 @@ describe("runtime without Seeing blocks", () => {
     await pause(700);
     expect(t.statuses).toEqual(["running", "finished"]);
     t.robot.dispose();
+  });
+});
+
+describe("turns and diagonals", () => {
+  it("turns by the degrees asked, and turn(dir) alone is still a quarter turn", async () => {
+    const { robot } = await runToEnd("turn(-1, 45);");
+    expect(robot.getPose().heading).toBeCloseTo(45, -0.5);
+    robot.dispose();
+    const old = await runToEnd("turn(1);");
+    expect(old.robot.getPose().heading).toBeCloseTo(-90, -0.5);
+    old.robot.dispose();
+  });
+
+  it("a step on a diagonal goes corner to corner (about 14 cm)", async () => {
+    const { robot } = await runToEnd("turn(-1, 45); moveSteps(2);");
+    const p = robot.getPose();
+    expect(p.x).toBeGreaterThan(185); // 2 steps forward...
+    expect(p.x).toBeLessThan(215);
+    expect(p.y).toBeGreaterThan(185); // ...and 2 to the left
+    expect(p.y).toBeLessThan(215);
+    robot.dispose();
+  });
+
+  it("two 45° turns make a square corner, with normal steps again", async () => {
+    const { robot } = await runToEnd("turn(1, 45); turn(1, 45); moveSteps(3);");
+    const p = robot.getPose();
+    expect(Math.abs(p.x)).toBeLessThan(15);
+    expect(p.y).toBeLessThan(-285);
+    expect(p.y).toBeGreaterThan(-315);
+    robot.dispose();
   });
 });

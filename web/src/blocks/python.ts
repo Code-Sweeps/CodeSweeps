@@ -1,6 +1,6 @@
 import * as Blockly from "blockly";
 import { pythonGenerator } from "blockly/python";
-import { IF_I_SEE, SONGS, START_BLOCK, WHEN_I_SEE, defineBlocks } from "./blocks";
+import { IF_I_SEE, SONGS, START_BLOCK, TURN_BLOCKS, WHEN_I_SEE, defineBlocks } from "./blocks";
 
 // Advanced mode: show the blocks as simple Python, using Blockly's own Python
 // generator. This text is for reading only; the robot still runs the
@@ -34,8 +34,7 @@ function defineGenerators(): void {
   g.forBlock[START_BLOCK] = () => "# when Run is pressed\n";
   g.forBlock["move_forward"] = (b) => `move_forward(${Number(b.getFieldValue("STEPS"))})\n`;
   g.forBlock["move_backward"] = (b) => `move_backward(${Number(b.getFieldValue("STEPS"))})\n`;
-  g.forBlock["turn_left"] = () => "turn_left()\n";
-  g.forBlock["turn_right"] = () => "turn_right()\n";
+  for (const t of TURN_BLOCKS) g.forBlock[t.type] = () => `${t.python}\n`;
   g.forBlock["play_song"] = (b) => `play_song(${g.quote_(songName(b.getFieldValue("SONG")))})\n`;
   g.forBlock["wait_seconds"] = (b) => `wait(${Number(b.getFieldValue("SECONDS"))})\n`;
   g.forBlock["repeat_times"] = (b, gen) => {

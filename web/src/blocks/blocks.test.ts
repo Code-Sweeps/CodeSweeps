@@ -86,7 +86,7 @@ describe("Seeing code generation", () => {
       ),
     );
     const code = generateProgram(ws);
-    expect(code).toMatch(/function on_see_0\(\) \{[\s\S]*playSong\(0\);[\s\S]*turn\(1\);[\s\S]*turn\(1\);[\s\S]*\}/);
+    expect(code).toMatch(/function on_see_0\(\) \{[\s\S]*playSong\(0\);[\s\S]*turn\(1, 90\);[\s\S]*turn\(1, 90\);[\s\S]*\}/);
     expect(code).toContain('onSee("water_bottle", on_see_0);');
     expect(code.indexOf("onSee(")).toBeLessThan(code.indexOf("moveSteps(5);"));
     expect(code.indexOf("function on_see_0")).toBeLessThan(code.indexOf("moveSteps(5);"));
@@ -107,12 +107,12 @@ describe("Seeing code generation", () => {
       }),
     );
     const code = generateProgram(ws);
-    expect(code).toMatch(/if \(seesNow\("apple"\)\) \{[\s\S]*playSong\(2\);[\s\S]*\} else \{[\s\S]*turn\(-1\);[\s\S]*\}/);
+    expect(code).toMatch(/if \(seesNow\("apple"\)\) \{[\s\S]*playSong\(2\);[\s\S]*\} else \{[\s\S]*turn\(-1, 90\);[\s\S]*\}/);
   });
 
   it("checks for events before every block", () => {
     const ws = loadWorkspace(program({ type: "when_run", next: { block: { type: "turn_left" } } }));
-    expect(generateProgram(ws)).toMatch(/__events\(\);\s*highlightBlock\('[^']+'\);\s*turn\(-1\);/);
+    expect(generateProgram(ws)).toMatch(/__events\(\);\s*highlightBlock\('[^']+'\);\s*turn\(-1, 90\);/);
   });
 
   it("generates a program that has only event hats", () => {

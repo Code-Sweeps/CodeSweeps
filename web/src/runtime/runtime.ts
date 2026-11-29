@@ -104,9 +104,15 @@ function __events() {
 }
 `;
 
-/** Near the end of a rewound move, slow down so it doesn't overshoot. */
+/**
+ * Near the end of every move, slow down so it doesn't overshoot. Telemetry
+ * comes every 50-66 ms, so a move can only stop on a packet; at full speed
+ * that overshoots a 45° turn by over a degree, and 45° levels add those up.
+ */
 const APPROACH_COUNTS = 60; // ~27 mm of wheel travel
-const APPROACH_SCALE = 0.5; // half the run's speed
+const APPROACH_SCALE = 0.5; // half the move's speed
+/** A rewound move this close to done (~4 mm) counts as done. */
+const SETTLED_COUNTS = 10;
 
 /** One move the robot made: wheel speeds and how far the wheels went. */
 export interface Segment {
@@ -170,6 +176,12 @@ export class ProgramRunner {
   /** Cleanups for whatever async action is in flight (timers, subscriptions). */
   private cleanups = new Set<() => void>();
   private _status: RunStatus = "idle";
+  /**
+   * Which way the program has turned the robot, in degrees (left positive).
+   * On a diagonal (45°, 135°, ...) one step goes corner to corner on the grid,
+   * so it is √2 steps long.
+   */
+  private heading = 0;
   /** Every move since the robot was last at the start, oldest first. */
   private history: Segment[] = [];
   /** The block highlighted last, so moves know which block started them. */
@@ -216,6 +228,7 @@ export class ProgramRunner {
       return;
     }
     const id = ++this.runId;
+    this.heading = 0; // every run starts from the start, facing forward
     this.currentBlock = null;
     try {
       this.interpreter = new Interpreter(PRELUDE + code, (interp, global) => this.installApi(interp, global, id));
@@ -274,7 +287,7 @@ export class ProgramRunner {
         onHome?.();
         return;
       }
-      if (seg.counts <= 0) {
+      if (seg.counts <= SETTLED_COUNTS) {
         this.history.pop();
         next();
         return;
@@ -287,7 +300,7 @@ export class ProgramRunner {
         abortOnBumpMessage: "The robot bumped into something on the way back.",
         onEnd: (travelled) => {
           seg.counts -= travelled;
-          if (seg.counts <= 0 && this.history[this.history.length - 1] === seg) this.history.pop();
+          if (seg.counts <= SETTLED_COUNTS && this.history[this.history.length - 1] === seg) this.history.pop();
         },
       });
     };
@@ -402,10 +415,14 @@ export class ProgramRunner {
       "moveSteps",
       interp.createAsyncFunction((steps: number, done: () => void) => {
         const dir = Math.sign(steps) || 1;
-        const counts = mmToCounts(Math.abs(steps) * cfg.stepMm * cfg.distanceScale);
+        const diagonal = ((this.heading % 90) + 90) % 90 === 45;
+        const stepMm = cfg.stepMm * (diagonal ? Math.SQRT2 : 1);
+        const counts = mmToCounts(Math.abs(steps) * stepMm * cfg.distanceScale);
         const speed = dir * cfg.driveSpeed;
+        const slow = speed * APPROACH_SCALE;
         const report = this.reporter(dir > 0 ? "forward" : "backward", counts);
         this.move(id, speed, speed, counts, done, {
+          approach: { left: slow, right: slow },
           onEnd: (c, reason) => {
             this.record(speed, speed, c);
             report(c, reason);
@@ -417,13 +434,18 @@ export class ProgramRunner {
     interp.setProperty(
       global,
       "turn",
-      interp.createAsyncFunction((dir: number, done: () => void) => {
-        // dir 1 = right: left wheel forward, right wheel back.
+      interp.createAsyncFunction((dir: number, degrees: number | null, done: () => void) => {
+        // dir 1 = right: left wheel forward, right wheel back. Older code
+        // calls turn(dir) with no degrees, which means a quarter turn.
         const d = dir >= 0 ? 1 : -1;
-        const counts = turnCounts(cfg.turnDegrees * cfg.turnScale);
+        const deg = degrees == null ? cfg.turnDegrees : Number(degrees);
+        this.heading -= d * deg;
+        const counts = turnCounts(deg * cfg.turnScale);
         const l = d * cfg.turnSpeed;
+        const slow = l * APPROACH_SCALE;
         const report = this.reporter(d > 0 ? "turn_right" : "turn_left", counts);
         this.move(id, l, -l, counts, done, {
+          approach: { left: slow, right: -slow },
           onEnd: (c, reason) => {
             this.record(l, -l, c);
             report(c, reason);
@@ -553,6 +575,7 @@ export class ProgramRunner {
     let startL: number | null = null;
     let startR = 0;
     let travelled = 0;
+    let lastStep = 0; // counts travelled between the last two packets
     let lastTelemetry = Date.now();
     let ended = false;
     /** Why the move ended; halt() (STOP, a new Run) leaves it at "stop". */
@@ -596,8 +619,10 @@ export class ProgramRunner {
         heartbeat = setInterval(send, cfg.heartbeatMs);
         return;
       }
+      const before = travelled;
       travelled =
         (Math.abs(encoderDelta(startL, t.encLeft)) + Math.abs(encoderDelta(startR, t.encRight))) / 2;
+      if (travelled > before) lastStep = travelled - before;
       const bumped = t.bumpLeft || t.bumpRight;
       if (bumped && opts.abortOnBumpMessage) {
         reason = "bump";
@@ -605,8 +630,11 @@ export class ProgramRunner {
         this.fail(id, opts.abortOnBumpMessage);
         return;
       }
-      if (travelled >= targetCounts || (cfg.stopOnBump && bumped)) {
-        finish(travelled >= targetCounts ? "done" : "bump");
+      // Stop now if waiting for the next packet would overshoot by more than
+      // stopping here falls short (the next packet is about lastStep further).
+      const arrived = travelled + lastStep / 2 >= targetCounts;
+      if (arrived || (cfg.stopOnBump && bumped)) {
+        finish(arrived ? "done" : "bump");
         return;
       }
       if (opts.approach && speeds !== opts.approach && targetCounts - travelled <= APPROACH_COUNTS) {

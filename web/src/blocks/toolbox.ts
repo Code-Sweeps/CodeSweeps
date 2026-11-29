@@ -1,4 +1,4 @@
-import { COLOURS, IF_I_SEE, START_BLOCK, WHEN_I_SEE } from "./blocks";
+import { COLOURS, IF_I_SEE, START_BLOCK, TURN_BLOCKS, WHEN_I_SEE } from "./blocks";
 
 type ToolboxBlock = { kind: "block"; type: string; fields?: Record<string, string> };
 /** A line of text in a block menu. */
@@ -30,8 +30,7 @@ export const toolbox: Toolbox = {
       contents: [
         { kind: "block", type: "move_forward" },
         { kind: "block", type: "move_backward" },
-        { kind: "block", type: "turn_left" },
-        { kind: "block", type: "turn_right" },
+        ...TURN_BLOCKS.map((t): ToolboxBlock => ({ kind: "block", type: t.type })),
       ],
     },
     {
