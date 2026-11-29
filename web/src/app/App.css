@@ -1071,6 +1071,22 @@ svg.track {
 .info-btn-star {
   background: var(--butter-key);
 }
+/* Hints: shows up after the first failed try, with a little pop so kids notice it. */
+.info-btn-hint {
+  background: var(--lilac-key);
+  animation: hint-pop 0.5s ease-out;
+}
+@keyframes hint-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
 .info-btn svg {
   width: 28px;
   height: 28px;
@@ -1092,6 +1108,12 @@ svg.track {
   background: var(--paper);
   color: var(--ink);
   box-shadow: var(--sticker-lg);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+/* The hints and the answer use the dialog's full width. */
+.info-dialog-body > .level-help {
+  align-self: stretch;
 }
 .info-dialog::backdrop {
   background: rgba(31, 34, 64, 0.45);
