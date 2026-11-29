@@ -19,6 +19,8 @@ interface Props {
   allowed: string[] | null;
   /** 1-based line that is running now, or null. */
   activeLine: number | null;
+  /** The map is showing an old command, so the program cannot change yet. */
+  locked?: boolean;
 }
 
 // The running line: one line decoration, moved by an effect.
@@ -38,7 +40,7 @@ const runningLine = StateField.define<DecorationSet>({
   provide: (f) => EditorView.decorations.from(f),
 });
 
-export default function CodeEditor({ value, onChange, allowed, activeLine }: Props) {
+export default function CodeEditor({ value, onChange, allowed, activeLine, locked = false }: Props) {
   const ref = useRef<ReactCodeMirrorRef>(null);
 
   const extensions = useMemo(() => {
@@ -81,7 +83,9 @@ export default function CodeEditor({ value, onChange, allowed, activeLine }: Pro
         ref={ref}
         className="code-editor"
         value={value}
-        onChange={onChange}
+        onChange={locked ? () => {} : onChange}
+        editable={!locked}
+        readOnly={locked}
         extensions={extensions}
         height="100%"
         basicSetup={{ foldGutter: false, highlightActiveLine: true }}

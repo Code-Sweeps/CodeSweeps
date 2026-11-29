@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Info, MapView, Party, Star, type AppIcon } from "./icons";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Info, MapView, Party, Repeat, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -28,6 +28,14 @@ import { linkBlocks } from "../teach/linkBlocks";
 import { onPrediction, runOverlay, useLabels, useVisionView } from "../vision";
 import { href } from "./routes";
 import { getSession, logListeners, useTarget } from "./robotSession";
+import {
+  codingLocked,
+  formatPose,
+  snapshotCommand,
+  viewPose,
+  viewTrail,
+  type AuditEntry,
+} from "./auditView";
 import ViewSwitch, { type View } from "./ViewSwitch";
 import TeachSlot from "./TeachSlot";
 import { kidsTheme } from "./blocklyTheme";
@@ -142,7 +150,14 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const allowed = level ? level.blocks : null;
   const [status, setStatus] = useState<RunStatus>("idle");
   const [message, setMessage] = useState("");
-  const [log, setLog] = useState<string[]>([]);
+  const [log, setLog] = useState<AuditEntry[]>([]);
+  /** A websocket command the student is inspecting. The map then shows that spot, not the live robot. */
+  const [audit, setAudit] = useState<AuditEntry | null>(null);
+  const auditRef = useRef<AuditEntry | null>(null);
+  const poseRef = useRef<Pose>(ORIGIN);
+  const trailRef = useRef<Pt[]>([]);
+  const auditSeq = useRef(1);
+  const [replayOpen, setReplayOpen] = useState(false);
   const [code, setCode] = useState("");
   const [pose, setPose] = useState<Pose>(ORIGIN);
   const [trail, setTrail] = useState<Pt[]>([]);
@@ -253,14 +268,26 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }
 
 
-  // Command log for the grown-ups panel.
+  // Command log for Code logic replay. Each line keeps the pose at that moment.
   useEffect(() => {
-    const add = (m: string) => setLog((l) => [...l.slice(-40), m]);
+    const add = (text: string) => {
+      const entry = snapshotCommand(auditSeq.current++, text, poseRef.current, trailRef.current);
+      setLog((l) => [...l.slice(-40), entry]);
+    };
     logListeners.add(add);
     return () => {
       logListeners.delete(add);
     };
   }, []);
+
+  const lookAt = (entry: AuditEntry) => {
+    auditRef.current = entry;
+    setAudit(entry);
+  };
+  const backInSync = () => {
+    auditRef.current = null;
+    setAudit(null);
+  };
 
   const stopAll = useCallback(() => {
     runners.sim.stop();
@@ -289,25 +316,32 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   useEffect(() => {
     return robot.onTelemetry((t) => {
       const p = odometry.update(t, robot.lastLeft, robot.lastRight);
-      setPose({ ...p });
+      const snap = { x: p.x, y: p.y, heading: p.heading };
+      poseRef.current = snap;
+      setPose(snap);
       setBackingUp(robot.lastLeft < 0 && robot.lastRight < 0);
       if (rewindingRef.current) {
         // Rub out the line behind the robot as it backs along it.
         setTrail((tr) => {
           let n = tr.length;
-          while (n > 0 && Math.hypot(tr[n - 1].x - p.x, tr[n - 1].y - p.y) < 25) n--;
-          return n === tr.length ? tr : tr.slice(0, n);
+          while (n > 0 && Math.hypot(tr[n - 1].x - snap.x, tr[n - 1].y - snap.y) < 25) n--;
+          const next = n === tr.length ? tr : tr.slice(0, n);
+          trailRef.current = next;
+          return next;
         });
         return;
       }
       if (!runningRef.current) return;
-      const hit = checkpoints.update(p);
+      const hit = checkpoints.update(snap);
       if (hit) s.recorder.checkpoint(hit.index, hit.pose, hit.distanceMm);
       setTrail((tr) => {
         const last = tr[tr.length - 1];
-        return !last || Math.hypot(last.x - p.x, last.y - p.y) > 10 ? [...tr, { x: p.x, y: p.y }] : tr;
+        const next =
+          !last || Math.hypot(last.x - snap.x, last.y - snap.y) > 10 ? [...tr, { x: snap.x, y: snap.y }] : tr;
+        trailRef.current = next;
+        return next;
       });
-      if (tracker && tracker.state === "on" && tracker.update(p).state === "off") {
+      if (tracker && tracker.state === "on" && tracker.update(snap).state === "off") {
         offTrackRef.current = true;
         setOffTrack(true);
         failTry({ kind: "off" });
@@ -334,6 +368,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     checkpoints.reset();
     offTrackRef.current = false;
     lastBlockRef.current = null;
+    poseRef.current = ORIGIN;
+    trailRef.current = [];
+    auditRef.current = null;
+    setAudit(null);
     setPose(ORIGIN);
     setTrail([]);
     setOffTrack(false);
@@ -388,8 +426,25 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       // Keep the block counter up to date while kids build.
       const count = () => setBlocksUsed(ws.getAllBlocks(false).length);
       count();
+      let reverting = false;
+      let pendingUndo = false;
       ws.addChangeListener((e) => {
-        if (!e.isUiEvent) count();
+        if (e.isUiEvent || reverting) return;
+        // The map is on an old command. Put the blocks back and keep them there.
+        if (auditRef.current) {
+          if (!pendingUndo) {
+            pendingUndo = true;
+            setTimeout(() => {
+              reverting = true;
+              ws.undo(false);
+              reverting = false;
+              pendingUndo = false;
+              count();
+            }, 0);
+          }
+          return;
+        }
+        count();
       });
     },
     [level, placedOnStart],
@@ -545,13 +600,29 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
           </div>
           {mode === "code" && (
-            <CodeEditor value={pythonCode} onChange={setPythonCode} allowed={allowed} activeLine={activeLine} />
+            <CodeEditor
+              value={pythonCode}
+              onChange={setPythonCode}
+              allowed={allowed}
+              activeLine={activeLine}
+              locked={codingLocked(audit)}
+            />
+          )}
+          {audit && (
+            <div className="sync-lock">
+              <div className="sync-card">
+                <p>Out of sync</p>
+                <button type="button" className="btn btn-small" onClick={backInSync}>
+                  Back in sync
+                </button>
+              </div>
+            </div>
           )}
           <button
             className="btn btn-small editor-mode"
             aria-pressed={mode === "code"}
             onClick={toggleMode}
-            disabled={!fontLoaded}
+            disabled={!fontLoaded || codingLocked(audit)}
             title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
           >
             {mode === "blocks" ? (
@@ -624,11 +695,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 path={level ? pathMm(level) : null}
                 star={level ? null : star}
                 area={level ? undefined : FREE_PLAY_AREA}
-                onStarMove={level || busy ? undefined : moveStar}
+                onStarMove={level || busy || audit ? undefined : moveStar}
                 toleranceMm={level ? toleranceMm(level) : 0}
                 stepMm={DEFAULT_CONFIG.stepMm}
-                pose={pose}
-                trail={trail}
+                pose={viewPose(pose, audit)}
+                trail={viewTrail(trail, audit)}
                 offTrack={offTrack}
                 rewinding={status === "rewinding" && backingUp}
                 stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
@@ -693,24 +764,48 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             ))}
           {shownMessage && <p className="message">{shownMessage}</p>}
 
-          <details className="debug">
-            <summary>For grown-ups: commands and code</summary>
-            <p className="pose">
-              x {(pose.x / 10).toFixed(0)} cm · y {(pose.y / 10).toFixed(0)} cm · facing{" "}
-              {(((pose.heading % 360) + 360) % 360).toFixed(0)}° (from the wheel encoders)
-            </p>
-            {target === "sim" && (
-              <button className="btn btn-small" onClick={() => fake.bump("both")}>
-                Pretend bump
-              </button>
+          <div className="debug">
+            <button
+              type="button"
+              className={`btn replay-toggle${replayOpen ? " is-open" : ""}`}
+              aria-expanded={replayOpen}
+              onClick={() => setReplayOpen((open) => !open)}
+            >
+              <Repeat aria-hidden />
+              Code logic replay
+              <Chevron open={replayOpen} />
+            </button>
+            {replayOpen && (
+              <div className="replay-panel">
+                <p className="pose">{audit ? formatPose(audit.pose) : `${formatPose(pose)} (wheel encoders)`}</p>
+                {audit && (
+                  <button className="btn btn-small sync-back" type="button" onClick={backInSync}>
+                    Back in sync
+                  </button>
+                )}
+                {target === "sim" && (
+                  <button className="btn btn-small" onClick={() => fake.bump("both")}>
+                    Pretend bump
+                  </button>
+                )}
+                <ol className="log">
+                  {log.map((entry) => (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        className={`btn ${commandTone(entry.text)}${audit?.id === entry.id ? " is-on" : ""}`}
+                        aria-pressed={audit?.id === entry.id}
+                        onClick={() => lookAt(entry)}
+                      >
+                        {entry.text}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                <pre className="code">{code || "(press Run)"}</pre>
+              </div>
             )}
-            <ol className="log">
-              {log.map((l, i) => (
-                <li key={i}>{l}</li>
-              ))}
-            </ol>
-            <pre className="code">{code || "(press Run)"}</pre>
-          </details>
+          </div>
         </aside>
       </main>
     </div>
@@ -745,6 +840,32 @@ function blockInfo(ws: Blockly.WorkspaceSvg | null, id: string): { kind: string;
 }
 function toArg(v: unknown): string | number {
   return typeof v === "number" ? v : String(v);
+}
+
+/** Colour for one websocket command, using the site palette. */
+/** Down mark on the replay button. It flips up while the list is open. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className={`replay-chevron${open ? " is-open" : ""}`} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
+function commandTone(line: string): string {
+  const drive = /^drive left=(-?\d+) right=(-?\d+)$/.exec(line.trim());
+  if (drive) {
+    const left = Number(drive[1]);
+    const right = Number(drive[2]);
+    if (left !== 0 && right !== 0 && Math.sign(left) !== Math.sign(right)) {
+      return left > 0 ? "tone-right" : "tone-left";
+    }
+    return left + right < 0 ? "tone-back" : "tone-forward";
+  }
+  if (line.trim() === "stop") return "tone-stop";
+  if (line.startsWith("sound")) return "tone-sound";
+  if (line.startsWith("bump")) return "tone-bump";
+  return "tone-other";
 }
 
 function ResultBanner({ result }: { result: NonNullable<Result> }) {
