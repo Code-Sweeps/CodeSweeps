@@ -1,6 +1,7 @@
 /* Simulator arena (WS10): the canvas sits inside the arena walls. */
 
 .sim-view {
+  align-self: start; /* as tall as the arena, not stretched to the camera beside it */
   border: var(--line, 3px solid #1f2240);
   border-radius: 16px;
   box-shadow: var(--sticker, 5px 5px 0 #1f2240);

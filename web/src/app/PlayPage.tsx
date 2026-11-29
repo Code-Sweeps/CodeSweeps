@@ -22,6 +22,8 @@ import RunControls, { type Target } from "../run/RunControls";
 import RobotSees from "../run/RobotSees";
 import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
+import ViewSwitch, { type View } from "./ViewSwitch";
+import TeachSlot from "./TeachSlot";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 
@@ -146,6 +148,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     modeRef.current = mode;
   }, [mode]);
   const [pythonCode, setPythonCode] = useState("");
+  // Code (build the program) or Teach (show the robot objects). Teach is for
+  // free play only: levels don't use vision.
+  const [view, setView] = useState<View>("code");
+  const showTeach = !level && view === "teach";
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const blockCountRef = useRef(0); // blocks in the program that is running
   const allowed = level ? level.blocks : null;
@@ -352,6 +358,16 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     }
   };
 
+  /**
+   * Code <-> Teach. The block editor stays mounted (only hidden), so the kid's
+   * program is kept; Blockly measures its area again when it comes back.
+   */
+  const changeView = (v: View) => {
+    setView(v);
+    const ws = workspaceRef.current;
+    if (v === "code" && mode === "blocks" && ws) requestAnimationFrame(() => Blockly.svgResize(ws));
+  };
+
   /** Blocks -> Python, or Python -> blocks. */
   const toggleMode = () => {
     const ws = workspaceRef.current;
@@ -408,44 +424,54 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   return (
     <div className="play">
       <div className="toolbar">
-        <a className="back" href={href({ page: "home" })}>
-          ← All levels
-        </a>
-        <div className="toolbar-title">
-          {level ? (
-            <>
-              <span className="toolbar-level">{level.custom ? "Class level" : `Level ${level.id}`}</span>
-              <strong>{level.title}</strong>
-              {range && <span className={`chip chip-${range.id}`}>{range.name}</span>}
-            </>
-          ) : (
-            <strong>Free play</strong>
+        <div className="toolbar-start">
+          <a className="back" href={href({ page: "home" })}>
+            ← All levels
+          </a>
+          <div className="toolbar-title">
+            {level ? (
+              <>
+                <span className="toolbar-level">{level.custom ? "Class level" : `Level ${level.id}`}</span>
+                <strong>{level.title}</strong>
+                {range && <span className={`chip chip-${range.id}`}>{range.name}</span>}
+              </>
+            ) : (
+              <strong>Free play</strong>
+            )}
+          </div>
+        </div>
+        <div className="toolbar-modes">
+          {!level && <ViewSwitch view={view} onChange={changeView} />}
+          {!showTeach && (
+            <button
+              className="btn btn-small"
+              aria-pressed={mode === "code"}
+              onClick={toggleMode}
+              disabled={!fontLoaded}
+              title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
+            >
+              {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
+            </button>
           )}
         </div>
-        <button
-          className="btn btn-small"
-          aria-pressed={mode === "code"}
-          onClick={toggleMode}
-          disabled={!fontLoaded}
-          title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
-        >
-          {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
-        </button>
-        <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
-          ↺ Back to start
-        </button>
-        <RunControls
-          target={target}
-          status={shownStatus}
-          link={link}
-          blocked={needsPlacing}
-          onRun={run}
-          onStop={stopAll}
-          onTargetChange={switchTarget}
-        />
+        <div className="toolbar-run">
+          <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
+            ↺ Back to start
+          </button>
+          <RunControls
+            target={target}
+            status={shownStatus}
+            link={link}
+            blocked={needsPlacing}
+            onRun={run}
+            onStop={stopAll}
+            onTargetChange={switchTarget}
+          />
+        </div>
       </div>
 
-      <main className="main">
+      {showTeach && <TeachSlot />}
+      <main className="main" hidden={showTeach}>
         <div className="editor-slot" hidden={mode === "code"}>
           {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
         </div>
