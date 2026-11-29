@@ -10,10 +10,10 @@ import { generateProgram } from "../blocks/blocks";
 import { starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
-import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
-import { createEsp32Robot, type ConnectionStatus, type Esp32Robot } from "../robot/esp32Robot";
+import type { Pose } from "../robot/fakeRobot";
+import type { ConnectionStatus } from "../robot/esp32Robot";
 import { DEFAULT_WORLD } from "../robot/simWorld";
-import { Odometry, withCommandTracking, type TrackedRobot } from "../levels/odometry";
+import { Odometry } from "../levels/odometry";
 import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import { PathTracker, type Pt } from "../levels/pathTracker";
 import { recordProgress, type LevelProgress } from "../levels/progress";
@@ -22,14 +22,15 @@ import RunControls, { type Target } from "../run/RunControls";
 import RobotSees from "../run/RobotSees";
 import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
+import { getSession, logListeners, useTarget } from "./robotSession";
 import ViewSwitch, { type View } from "./ViewSwitch";
 import TeachSlot from "./TeachSlot";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 
 // One level (or free play): blocks on the left, the track, camera and results
-// on the right. Programs run on the simulator by default; the real robot is a
-// deliberate switch in the toolbar (RunControls).
+// on the right. Programs run on the simulator unless the teacher picked the
+// real robot in Teacher corner (robotSession); kids can't switch it here.
 //
 // Where the robot's position comes from:
 // - Levels (both robots) and free play on the real robot: odometry from the
@@ -66,66 +67,6 @@ const fontsReady: Promise<unknown> =
 // allows. The real robot keeps the runtime's lower reverse-speed cap.
 const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { rewindMaxSpeed: 500 }, real: {} };
 
-/** ESP32 in access-point mode is 192.168.4.1; on our router it gets another address. */
-const DEFAULT_ESP32_URL = "ws://192.168.4.1:81";
-const URL_KEY = "roomba.esp32Url";
-
-/** Accept "192.168.4.1", "192.168.4.1:81" or a full ws:// URL. */
-function normaliseUrl(input: string): string {
-  let u = input.trim();
-  if (!/^wss?:\/\//.test(u)) u = `ws://${u}`;
-  if (!/:\d+(\/|$)/.test(u.replace(/^wss?:\/\//, ""))) u = u.replace(/\/?$/, ":81");
-  return u;
-}
-
-/**
- * The ESP32 address: `?robot=<ip>` in the page URL wins, then the last one
- * used. It only fills the address box; the app never switches to the real
- * robot by itself.
- */
-function loadUrl(): string {
-  const fromPage = new URLSearchParams(window.location.search).get("robot");
-  if (fromPage) return normaliseUrl(fromPage);
-  try {
-    return localStorage.getItem(URL_KEY) || DEFAULT_ESP32_URL;
-  } catch {
-    return DEFAULT_ESP32_URL;
-  }
-}
-function saveUrl(url: string) {
-  try {
-    localStorage.setItem(URL_KEY, url); // only the address; never programs or camera data
-  } catch {
-    /* private window etc.: just don't remember it */
-  }
-}
-
-// Both robots live for the whole visit, shared by every level, so switching
-// levels doesn't start extra timers and the real robot keeps one connection.
-// Each is wrapped to remember the last wheel speeds, which odometry needs.
-const logListeners = new Set<(msg: string) => void>();
-interface Session {
-  fake: FakeRobot;
-  real: Esp32Robot;
-  tracked: Record<Target, TrackedRobot>;
-  /** Which robot programs run on; kept across levels. */
-  target: Target;
-}
-let session: Session | null = null;
-function getSession(): Session {
-  if (!session) {
-    const onCommand = (m: string) => logListeners.forEach((f) => f(m));
-    const fake = createFakeRobot({ onCommand });
-    const real = createEsp32Robot(null, { onCommand });
-    session = { fake, real, tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) }, target: "sim" };
-  }
-  return session;
-}
-/** Remember which robot programs run on, for the next level. */
-function rememberTarget(t: Target) {
-  getSession().target = t;
-}
-
 interface Props {
   /** null = free play */
   level: Level | null;
@@ -136,10 +77,9 @@ interface Props {
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const s = getSession();
   const { fake, real } = s;
-  const [target, setTarget] = useState<Target>(s.target);
+  const target = useTarget(); // the teacher's choice
   const robot = s.tracked[target];
   const [link, setLink] = useState<ConnectionStatus>(() => real.getStatus());
-  const [url, setUrl] = useState<string>(() => real.getUrl() ?? loadUrl());
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
   // Advanced mode: kids type Python instead of using blocks.
   const [mode, setMode] = useState<"blocks" | "code">("blocks");
@@ -393,22 +333,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
-  const switchTarget = (t: Target) => {
-    if (t === target) return;
-    rememberTarget(t);
-    setTarget(t);
-    setStatus("idle");
-    setMessage("");
-    placedOnStart(); // stops both robots; the other robot's path doesn't apply
-  };
-
-  const connect = () => {
-    const u = normaliseUrl(url);
-    setUrl(u);
-    saveUrl(u);
-    real.connect(u);
-  };
-
   const linkOk = link === "connected";
   // Once the robot wakes up, the "robot is asleep" warning from an earlier Run no longer applies.
   const stale = linkOk && message === ASLEEP_MSG;
@@ -465,7 +389,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             blocked={needsPlacing}
             onRun={run}
             onStop={stopAll}
-            onTargetChange={switchTarget}
           />
         </div>
       </div>
@@ -480,43 +403,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         )}
 
         <aside className="panel">
-          {target === "real" && (
-            <form
-              className="connect"
-              onSubmit={(e) => {
-                e.preventDefault();
-                connect();
-              }}
-            >
-              <label htmlFor="esp32-url">Robot address</label>
-              <input
-                id="esp32-url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="192.168.4.1"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <div className="row">
-                <button className="btn btn-small" type="submit">
-                  {link === "off" ? "Connect" : "Reconnect"}
-                </button>
-                {link !== "off" && (
-                  <button className="btn btn-small" type="button" onClick={() => real.disconnect()}>
-                    Disconnect
-                  </button>
-                )}
-                <button className="btn btn-small" type="button" disabled={!linkOk} onClick={() => real.sound(0)}>
-                  ♪ Beep
-                </button>
-              </div>
-              <p className="connect-hint">
-                Testing without the robot? In <code>shared/</code>, run <code>npm run fake-esp32</code>, then connect to{" "}
-                <code>localhost</code>.
-              </p>
-            </form>
-          )}
-
           <div className="panel-goal">
             <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
             {level?.bonusBlocks !== undefined && (

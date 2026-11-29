@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import HomePage from "./HomePage";
 import PlayPage from "./PlayPage";
 import TeacherCorner from "../levels/TeacherCorner";
+import SetupScreen from "../setup/SetupScreen";
 import LevelMaker from "../levels/LevelMaker";
 import { LEVELS } from "../levels/levels";
 import { loadCustomLevels } from "../levels/customLevels";
@@ -52,7 +53,13 @@ export default function App() {
       );
     }
   } else if (route.page === "teacher") {
-    page = <TeacherCorner levels={customLevels} onChange={refreshCustom} />;
+    // Robot setup (only the teacher switches to the real robot), then class levels.
+    page = (
+      <>
+        <SetupScreen />
+        <TeacherCorner levels={customLevels} onChange={refreshCustom} />
+      </>
+    );
   } else {
     const editing = route.editId === null ? null : (customLevels.find((l) => l.id === route.editId) ?? null);
     page = (

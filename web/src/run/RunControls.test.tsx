@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import RunControls, { type RunControlsProps } from "./RunControls";
-import { chooseTarget, isStopKey, runState, type Target } from "./runControlsLogic";
+import { isStopKey, runState, type Target } from "./runControlsLogic";
 import type { RunStatus } from "../runtime/runtime";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 
@@ -11,7 +11,7 @@ import type { ConnectionStatus } from "../robot/esp32Robot";
 const noop = () => {};
 function render(p: Partial<RunControlsProps>) {
   return renderToStaticMarkup(
-    <RunControls target="sim" status="idle" link="off" onRun={noop} onStop={noop} onTargetChange={noop} {...p} />,
+    <RunControls target="sim" status="idle" link="off" onRun={noop} onStop={noop} {...p} />,
   );
 }
 const buttonTag = (html: string, text: string) => {
@@ -60,11 +60,14 @@ describe("RunControls", () => {
     expect(isDisabled(render({ target: "real", status: "idle", link: "connected" }), "Run on robot")).toBe(false);
   });
 
-  it("starts on the simulator and shows the robot light only for the real robot", () => {
+  it("shows which robot is on, with no way for kids to switch it", () => {
     const sim = render({ target: "sim" });
-    expect(buttonTag(sim, "Simulator")).toMatch(/aria-checked="true"/);
+    expect(sim).toMatch(/robot-badge[^>]*>🖥 Simulator/);
+    expect(sim).not.toMatch(/role="radio"/);
     expect(sim).not.toMatch(/link-/);
-    expect(render({ target: "real", link: "connected" })).toMatch(/link-connected[^]*Robot ready/);
+    const real = render({ target: "real", link: "connected" });
+    expect(real).toMatch(/link-connected[^]*Robot ready/);
+    expect(real).not.toMatch(/role="radio"/);
   });
 });
 
@@ -82,25 +85,5 @@ describe("isStopKey", () => {
   });
   it("ignores other keys", () => {
     expect(isStopKey({ key: "Enter", target: div })).toBe(false);
-  });
-});
-
-describe("chooseTarget", () => {
-  function choose(status: RunStatus, from: Target, to: Target) {
-    const calls: string[] = [];
-    chooseTarget(from, to, status, () => calls.push("stop"), (t) => calls.push(`target:${t}`));
-    return calls;
-  }
-  it("stops a running program before switching robots", () => {
-    expect(choose("running", "sim", "real")).toEqual(["stop", "target:real"]);
-  });
-  it("stops a rewind before switching robots", () => {
-    expect(choose("rewinding", "real", "sim")).toEqual(["stop", "target:sim"]);
-  });
-  it("just switches when nothing is running", () => {
-    expect(choose("idle", "real", "sim")).toEqual(["target:sim"]);
-  });
-  it("does nothing when the target is already chosen", () => {
-    expect(choose("running", "sim", "sim")).toEqual([]);
   });
 });
