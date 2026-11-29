@@ -52,7 +52,7 @@ Command line equivalent: `idf.py set-target esp32s3 && idf.py build && idf.py -p
 
 The tab sends `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}` and `{"cmd":"sound","id":0}` (OVERVIEW.md, Interfaces). Anything else is ignored and counted on the console. Only one tab is in control: a new connection replaces the old one.
 
-`sound` plays a song numbered as in the web app's play-song block (`SONGS` in `web/src/blocks/blocks.ts`): 0 happy, 1 beep beep, 2 victory, 3 oh no, then 4 baby shark, 5 clown horn, 6 barbie, 7 celebrate. The ESP32 stores 0 to 3 on the Roomba when the tab connects. Ids 4 to 7 are short beeps: the same notes load into the free slot and play when the packet arrives, and the smartboard beeps them too. Other numbers are ignored with a note on the console. The Roomba only plays in Safe mode, so after a cliff or wheel drop it stays quiet until the next move.
+`sound` plays a song numbered as in the web app's play-song block (`SONGS` in `web/src/blocks/blocks.ts`): 0 happy, 1 beep beep, 2 victory, 3 oh no, then 4 baby shark, 5 clown horn, 6 barbie, 7 celebrate, 8 tung tung tung sahur. The ESP32 stores 0 to 3 on the Roomba when the tab connects. Ids 4 to 8 are short beeps: the same notes load into the free slot and play when the packet arrives, and the smartboard beeps them too. Other numbers are ignored with a note on the console. The Roomba only plays in Safe mode, so after a cliff or wheel drop it stays quiet until the next move.
 
 The wheels stop when:
 

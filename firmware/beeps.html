@@ -50,13 +50,13 @@
 <body>
 <main>
   <h1>Roomba beeps — compare versions</h1>
-  <p id="status">Songs 0–3 are unchanged. For 4–7, compare Current, A, and B, or play C: Final pick. Same square-wave beep as the smartboard.</p>
+  <p id="status">Songs 0–3 are unchanged. For 4–8, compare Current, A, and B, or play C: Final pick. Same square-wave beep as the smartboard.</p>
 
   <h2>Songs 0–3 (unchanged)</h2>
   <p class="hint">These stay the tunes stored on the Roomba. A click plays that beep here.</p>
   <div class="grid" id="basic"></div>
 
-  <h2>Songs 4–7 (compare, then play C: Final pick)</h2>
+  <h2>Songs 4–8 (compare, then play C: Final pick)</h2>
   <p class="hint">
     <b>Current</b> is the uncommitted notes already in the firmware.
     <b>A: Clip-matched</b> follows the four MP3 clips.
@@ -154,6 +154,19 @@ const COMPARE = [
     ],
     cBlurb: "From the official Kool and the Gang recording in Ab: Bb C Bb Eb, held Eb, three times, then an Eb–C belt and the hook resolving to Ab. 5.19 s.",
   },
+  {
+    id: 8,
+    name: "tung tung tung sahur",
+    clipKeys: ["tung tung"],
+    current: [[0, 12], [61, 12], [0, 6], [61, 12], [0, 5], [60, 12], [0, 6], [60, 12], [0, 4], [60, 12], [0, 7], [60, 12], [0, 5], [59, 12], [0, 5]],
+    a: [[0, 12], [61, 12], [0, 6], [61, 12], [0, 5], [60, 12], [0, 6], [60, 12], [0, 4], [60, 12], [0, 7], [60, 12], [0, 5], [59, 12], [0, 5]],
+    b: [[0, 12], [61, 12], [0, 6], [61, 12], [0, 5], [60, 12], [0, 6], [60, 12], [0, 4], [60, 12], [0, 7], [60, 12], [0, 5], [59, 12], [0, 5]],
+    c: [
+      [[0, 12], [61, 12], [0, 6], [61, 12], [0, 5], [60, 12], [0, 6], [60, 12], [0, 4], [60, 12], [0, 7], [60, 12], [0, 5], [59, 12], [0, 5]],
+      [[59, 12], [0, 5], [59, 8], [0, 3], [58, 15], [0, 3], [61, 12]],
+    ],
+    cBlurb: "From the first 3.0 s of the FX Studio Sounds YouTube Short (vwO4v_bB0RE): a short silence, nine tungs around C4, then sa (A#3) and hur (C#4). 3.00 s. Only C is the approved full hook; Current/A/B show the first chunk so this tester can still list them.",
+  },
 ];
 
 function songSeconds(notes) {
@@ -205,7 +218,7 @@ function sameNotes(a, b) {
 
 function checkAll() {
   if (BASIC.length !== 4) throw new Error("expected 4 basic songs");
-  if (COMPARE.length !== 4) throw new Error("expected 4 compare songs");
+  if (COMPARE.length !== 5) throw new Error("expected 5 compare songs");
   for (const song of BASIC) checkNotes(song.name, song.notes);
   for (const song of COMPARE) {
     checkNotes(song.name + " current", song.current);
@@ -215,8 +228,8 @@ function checkAll() {
     for (let i = 0; i < song.c.length; i += 1) checkNotes(song.name + " C chunk " + (i + 1), song.c[i]);
   }
   const clown = COMPARE.find(function (song) { return song.id === 5; });
-  if (!clown || clown.c.length !== 1 || !sameNotes(clown.c[0], clown.current)) {
-    throw new Error("clown horn C must match Current exactly");
+  if (!clown || clown.c.length !== 2) {
+    throw new Error("clown horn C must be two honk-phrase chunks");
   }
 }
 

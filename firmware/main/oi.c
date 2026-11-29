@@ -13,7 +13,7 @@
 
 // ---- Songs -----------------------------------------------------------------
 //
-// Songs 0 to 3 are the tunes stored on the Roomba at boot. Ids 4 to 7 are
+// Songs 0 to 3 are the tunes stored on the Roomba at boot. Ids 4 to 8 are
 // the same notes as web/src/robot/songs.ts, split into chunks of at most
 // 16 notes so each chunk fits the free slot. Notes are MIDI numbers
 // (60 = C, 261.6 Hz; 72 is the C above it), durations are in 1/64 s.
@@ -52,6 +52,9 @@ static const oi_note_t CELEBRATE_0[] = {{70, 8}, {72, 6}, {70, 5}, {OI_REST, 2},
 static const oi_note_t CELEBRATE_1[] = {{70, 8}, {72, 6}, {70, 5}, {OI_REST, 2}, {75, 8}, {OI_REST, 2}, {75, 32}};
 static const oi_note_t CELEBRATE_2[] = {{75, 24}, {OI_REST, 8}, {72, 32}, {70, 8}, {72, 6}, {70, 5}, {OI_REST, 2}, {75, 8}, {OI_REST, 2}, {68, 32}};
 
+static const oi_note_t TUNG_TUNG_SAHUR_0[] = {{OI_REST, 12}, {61, 12}, {OI_REST, 6}, {61, 12}, {OI_REST, 5}, {60, 12}, {OI_REST, 6}, {60, 12}, {OI_REST, 4}, {60, 12}, {OI_REST, 7}, {60, 12}, {OI_REST, 5}, {59, 12}, {OI_REST, 5}};
+static const oi_note_t TUNG_TUNG_SAHUR_1[] = {{59, 12}, {OI_REST, 5}, {59, 8}, {OI_REST, 3}, {58, 15}, {OI_REST, 3}, {61, 12}};
+
 
 static const oi_song_t BABY_SHARK_CHUNKS[] = {
     SONG("baby shark", BABY_SHARK_0),
@@ -73,6 +76,10 @@ static const oi_song_t CELEBRATE_CHUNKS[] = {
     SONG("celebrate", CELEBRATE_1),
     SONG("celebrate", CELEBRATE_2),
 };
+static const oi_song_t TUNG_TUNG_SAHUR_CHUNKS[] = {
+    SONG("tung tung tung sahur", TUNG_TUNG_SAHUR_0),
+    SONG("tung tung tung sahur", TUNG_TUNG_SAHUR_1),
+};
 
 typedef struct {
     const char *name;
@@ -85,6 +92,7 @@ static const oi_cue_t EXTRA_CUES[] = {
     {"clown horn", CLOWN_HORN_CHUNKS, 2},
     {"barbie", BARBIE_CHUNKS, 3},
     {"celebrate", CELEBRATE_CHUNKS, 3},
+    {"tung tung tung sahur", TUNG_TUNG_SAHUR_CHUNKS, 2},
 };
 #define EXTRA_SONG_COUNT ((int)(sizeof(EXTRA_CUES) / sizeof(EXTRA_CUES[0])))
 

@@ -132,8 +132,9 @@ static int cmd_song(int argc, char **argv) {
     char *end = NULL;
     const long n = argc == 2 ? strtol(argv[1], &end, 10) : -1;
     if (n < 0 || n > ROOMBA_SONG_MAX || *end != '\0') {
-        printf("usage: song <0-8>   (0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark,\n"
-               "                     5 clown horn, 6 barbie, 7 celebrate, 8 like that)\n");
+        printf("usage: song <0-9>   (0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark,\n"
+               "                     5 clown horn, 6 barbie, 7 celebrate, 8 tung tung tung sahur,\n"
+               "                     9 like that)\n");
         return 1;
     }
     roomba_play_song((uint8_t)n);
@@ -234,8 +235,9 @@ void app_main(void) {
     add_command("s",      NULL,      "Stop", cmd_stop);
     add_command("speed",  "<1-500>", "Set speed in mm/s (default 150)", cmd_speed);
     add_command("beep",   NULL,      "Play a beep (tests the TX wire)", cmd_beep);
-    add_command("song",   "<0-8>",   "Play a song: 0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark, "
-                                     "5 clown horn, 6 barbie, 7 celebrate, 8 like that", cmd_song);
+    add_command("song",   "<0-9>",   "Play a song: 0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark, "
+                                     "5 clown horn, 6 barbie, 7 celebrate, 8 tung tung tung sahur, "
+                                     "9 like that", cmd_song);
     add_command("status", NULL,      "Show OI mode, bumpers, wheel drops, encoders, and Wi-Fi", cmd_status);
     add_command("dryrun", "[on|off]",
                 "Wi-Fi commands are shown on the test page but not sent to the Roomba (it can stay charging)",

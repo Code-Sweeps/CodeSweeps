@@ -1,4 +1,4 @@
-// Ids 4 to 7. Same notes as firmware/main/oi.c (MIDI number, duration in 1/64 s).
+// Ids 4 to 8. Same notes as firmware/main/oi.c (MIDI number, duration in 1/64 s).
 // Cues are split into chunks of at most 16 notes so they fit the Roomba song
 // slot. A 0 note is a rest. The smartboard beeps every chunk back-to-back;
 // the Roomba loads the same chunks into the free slot one after another.
@@ -24,6 +24,10 @@ export const SONG_CHUNKS: Record<number, readonly (readonly (readonly [number, n
     [[70, 8], [72, 6], [70, 5], [0, 2], [75, 8], [0, 2], [75, 32], [0, 16], [70, 8], [72, 6], [70, 5], [0, 2], [75, 8], [0, 2], [75, 32]],
     [[70, 8], [72, 6], [70, 5], [0, 2], [75, 8], [0, 2], [75, 32]],
     [[75, 24], [0, 8], [72, 32], [70, 8], [72, 6], [70, 5], [0, 2], [75, 8], [0, 2], [68, 32]],
+  ],
+  8: [
+    [[0, 12], [61, 12], [0, 6], [61, 12], [0, 5], [60, 12], [0, 6], [60, 12], [0, 4], [60, 12], [0, 7], [60, 12], [0, 5], [59, 12], [0, 5]],
+    [[59, 12], [0, 5], [59, 8], [0, 3], [58, 15], [0, 3], [61, 12]],
   ],
 };
 

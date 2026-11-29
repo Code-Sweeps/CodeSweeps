@@ -308,7 +308,8 @@ static int cmd_song(int argc, char **argv) {
     char *end = NULL;
     const long n = argc > 1 ? strtol(argv[1], &end, 10) : -1;
     if (argc < 2 || *end != '\0' || !roomba_play((int)n)) {
-        printf("usage: song <0-%d>   (0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark, 5 clown horn, 6 barbie, 7 celebrate)\n",
+        printf("usage: song <0-%d>   (0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark,\n"
+               "                     5 clown horn, 6 barbie, 7 celebrate, 8 tung tung tung sahur)\n",
                oi_web_song_count() - 1);
         return 1;
     }
@@ -375,7 +376,7 @@ void app_main(void) {
     add_command("s",      NULL,      "Stop", cmd_stop);
     add_command("speed",  "<1-500>", "Set speed in mm/s (default 150)", cmd_speed);
     add_command("beep",   NULL,      "Play two beeps (tests the TX wire)", cmd_beep);
-    add_command("song",   "<0-7>",   "Play a web song. 4 to 7 load into the free Roomba slot", cmd_song);
+    add_command("song",   "<0-8>",   "Play a web song. 4 to 8 load into the free Roomba slot", cmd_song);
     add_command("status", NULL,      "Show OI mode, bumpers, wheel drops, encoders (tests the RX wire)", cmd_status);
     add_command("wifi",   NULL,      "Show the Wi-Fi connection and the robot's address", cmd_wifi);
 

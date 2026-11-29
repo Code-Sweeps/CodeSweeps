@@ -41,12 +41,12 @@ describe("song beeps", () => {
     vi.unstubAllGlobals();
   });
 
-  it("keeps ids 0 to 3 on the Roomba and splits 4 to 7 into short chunks", () => {
+  it("keeps ids 0 to 3 on the Roomba and splits 4 to 8 into short chunks", () => {
     for (const id of [0, 1, 2, 3]) {
       expect(SONG_CHUNKS[id]).toBeUndefined();
       expect(SONG_NOTES[id]).toBeUndefined();
     }
-    for (const id of [4, 5, 6, 7]) {
+    for (const id of [4, 5, 6, 7, 8]) {
       const chunks = SONG_CHUNKS[id];
       expect(chunks.length).toBeGreaterThanOrEqual(1);
       expect(chunks.length).toBeLessThanOrEqual(4);
@@ -109,6 +109,9 @@ describe("song beeps", () => {
     started.length = 0;
     playBrowserSong(7);
     expect(started).toHaveLength(soundingCount(7));
+    started.length = 0;
+    playBrowserSong(8);
+    expect(started).toHaveLength(soundingCount(8));
     started.length = 0;
     playBrowserSong(0);
     expect(started).toEqual([]);

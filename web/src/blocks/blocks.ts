@@ -21,7 +21,7 @@ export const COLOURS = {
   see: "#0FBD8C",
 } as const;
 
-/** Ids 0–3 match the songs stored on the Roomba. Ids 4–7 are short beeps on the smartboard and the Roomba; the same id is sent in the sound packet. */
+/** Ids 0–3 match the songs stored on the Roomba. Ids 4–8 are short beeps on the smartboard and the Roomba; the same id is sent in the sound packet. */
 export const SONGS: [string, string][] = [
   ["happy", "0"],
   ["beep beep", "1"],
@@ -31,6 +31,7 @@ export const SONGS: [string, string][] = [
   ["clown horn", "5"],
   ["barbie", "6"],
   ["celebrate", "7"],
+  ["tung tung tung sahur", "8"],
 ];
 
 export const START_BLOCK = "when_run";

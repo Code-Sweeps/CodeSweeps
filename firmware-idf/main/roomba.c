@@ -23,7 +23,7 @@
 //
 // The web app's play-song block sends {"cmd":"sound","id":N}. Slots 0 to 3 hold
 // its songs, in the order of SONGS in web/src/blocks/blocks.ts: happy, beep
-// beep, victory, oh no. Ids 4 to 8 are the long songs further down, which borrow
+// beep, victory, oh no. Ids 4 to 9 are the long songs further down, which borrow
 // slot 3 while they play.
 //
 // [suggested] The tunes are made up; only their names and order come from the
@@ -58,8 +58,8 @@ static const struct {
 // asked for. The spec lists song numbers 0 to 4 but also says "up to four
 // songs", and on our Roomba a song stored in slot 4 played nothing.
 //
-// Ids 4 to 7 are the web app's extra songs, same notes as web/src/robot/songs.ts.
-// Id 8 is a test tune that the web app doesn't list.
+// Ids 4 to 8 are the web app's extra songs, same notes as web/src/robot/songs.ts.
+// Id 9 is a test tune that the web app doesn't list.
 // A short rest splits two notes of the same pitch so they don't run together.
 #define LONG_SONG_SLOT 3
 
@@ -89,7 +89,13 @@ static const uint8_t CELEBRATE_0[] = {70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75
 static const uint8_t CELEBRATE_1[] = {70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32};
 static const uint8_t CELEBRATE_2[] = {75, 24, 0, 8, 72, 32, 70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 68, 32};
 
-// 8, like that. The intro riff of "Like That" (Future, Metro Boomin, Kendrick
+// 8, tung tung tung sahur. Nine "tung"s and "sa-hur", 3.0 s, from the
+// FX Studio Sounds YouTube Short (vwO4v_bB0RE), first 3 seconds. Same notes
+// as web/src/robot/songs.ts.
+static const uint8_t TUNG_TUNG_SAHUR_0[] = {0, 12, 61, 12, 0, 6, 61, 12, 0, 5, 60, 12, 0, 6, 60, 12, 0, 4, 60, 12, 0, 7, 60, 12, 0, 5, 59, 12, 0, 5};
+static const uint8_t TUNG_TUNG_SAHUR_1[] = {59, 12, 0, 5, 59, 8, 0, 3, 58, 15, 0, 3, 61, 12};
+
+// 9, like that. The intro riff of "Like That" (Future, Metro Boomin, Kendrick
 // Lamar), played twice: E5, C#5, G#4 from a guitar tab of the intro.
 // [assumed] The tab gives no rhythm. This plays even sixteenth notes at about
 // 80 beats a minute (12/64 s each), so each part is one bar, 3 s.
@@ -114,6 +120,7 @@ static const song_part_t BABY_SHARK_PARTS[] = {
 static const song_part_t CLOWN_HORN_PARTS[] = {PART(CLOWN_HORN_0), PART(CLOWN_HORN_1)};
 static const song_part_t BARBIE_PARTS[]     = {PART(BARBIE_0), PART(BARBIE_1), PART(BARBIE_2)};
 static const song_part_t CELEBRATE_PARTS[]  = {PART(CELEBRATE_0), PART(CELEBRATE_1), PART(CELEBRATE_2)};
+static const song_part_t TUNG_TUNG_SAHUR_PARTS[] = {PART(TUNG_TUNG_SAHUR_0), PART(TUNG_TUNG_SAHUR_1)};
 static const song_part_t LIKE_THAT_PARTS[]  = {
     PART(LIKE_THAT_1), PART(LIKE_THAT_2), PART(LIKE_THAT_1), PART(LIKE_THAT_2),
 };
@@ -130,6 +137,7 @@ static const long_song_t LONG_SONGS[] = {
     LONG_SONG(5, CLOWN_HORN_PARTS),
     LONG_SONG(6, BARBIE_PARTS),
     LONG_SONG(7, CELEBRATE_PARTS),
+    LONG_SONG(8, TUNG_TUNG_SAHUR_PARTS),
     LONG_SONG(ROOMBA_SONG_LIKE_THAT, LIKE_THAT_PARTS),
 };
 #define LONG_SONG_COUNT (sizeof(LONG_SONGS) / sizeof(LONG_SONGS[0]))
@@ -138,7 +146,8 @@ static const long_song_t LONG_SONGS[] = {
 #define FITS(notes) _Static_assert(sizeof(notes) <= 32, #notes " has more than 16 notes")
 FITS(BABY_SHARK_LINE); FITS(BABY_SHARK_END); FITS(CLOWN_HORN_0); FITS(CLOWN_HORN_1);
 FITS(BARBIE_0); FITS(BARBIE_1); FITS(BARBIE_2);
-FITS(CELEBRATE_0); FITS(CELEBRATE_1); FITS(CELEBRATE_2); FITS(LIKE_THAT_1); FITS(LIKE_THAT_2);
+FITS(CELEBRATE_0); FITS(CELEBRATE_1); FITS(CELEBRATE_2);
+FITS(TUNG_TUNG_SAHUR_0); FITS(TUNG_TUNG_SAHUR_1); FITS(LIKE_THAT_1); FITS(LIKE_THAT_2);
 
 // [suggested] Extra wait after a part before the next one is sent, in case the
 // Roomba's clock runs slower than ours. The spec doesn't say what Play does

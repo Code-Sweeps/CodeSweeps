@@ -122,13 +122,13 @@ int main(void) {
         }
     }
 
-    // Ids 4 to 7 are the smartboard songs. They share the one free slot,
+    // Ids 4 to 8 are the smartboard songs. They share the one free slot,
     // and a cue longer than 16 notes is sent as successive chunks.
     {
-        static const char *const names[] = {"baby shark", "clown horn", "barbie", "celebrate"};
-        static const int expect_chunks[] = {4, 2, 3, 3};
-        check(oi_web_song_count() == 8, "the web app has eight song ids");
-        for (int i = 0; i < 4; i++) {
+        static const char *const names[] = {"baby shark", "clown horn", "barbie", "celebrate", "tung tung tung sahur"};
+        static const int expect_chunks[] = {4, 2, 3, 3, 2};
+        check(oi_web_song_count() == 9, "the web app has nine song ids");
+        for (int i = 0; i < 5; i++) {
             const int id = 4 + i;
             const int nchunks = oi_cue_chunk_count(id);
             const oi_song_t *first = oi_song_by_id(id);
@@ -156,8 +156,8 @@ int main(void) {
                       "each cue chunk fits in the free slot");
             }
         }
-        check(oi_song_by_id(8) == NULL && oi_song_slot(8) < 0 && oi_cue_chunk_count(8) == 0,
-              "song 8 is refused");
+        check(oi_song_by_id(9) == NULL && oi_song_slot(9) < 0 && oi_cue_chunk_count(9) == 0,
+              "song 9 is refused");
     }
 
     printf("%d checks, %d failed\n", checks, failures);

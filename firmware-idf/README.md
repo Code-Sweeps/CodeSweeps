@@ -75,7 +75,7 @@ The web app doesn't use this address yet: its robot link still points at `firmwa
 
 How the link behaves:
 
-- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, stored on the Roomba; ids 4 to 7: baby shark, clown horn, barbie, celebrate, the same notes as the smartboard, played in parts; id 8 is a firmware-only test tune, see below). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
+- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, stored on the Roomba; ids 4 to 8: baby shark, clown horn, barbie, celebrate, tung tung tung sahur, the same notes as the smartboard, played in parts; id 9 is a firmware-only test tune, see below). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
 - **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
 - **One controller at a time.** A new connection takes over and the old one is dropped.
 - **No `init` needed.** Connecting sends Start + Safe automatically.
@@ -83,7 +83,7 @@ How the link behaves:
 
 ## Long songs
 
-A Roomba song holds at most 16 notes, and a rest counts as one. Songs 4 to 8 are longer, so the firmware sends them a part at a time: it stores up to 16 notes in a song slot, plays them, waits for them to end, then overwrites the slot with the next part. The parts borrow slot 3, and "oh no" is put back the next time song 3 is asked for (a song stored in slot 4 played nothing on the kit Roomba). Asking for another song cuts a long one short. Songs 4 to 7 use the same notes as `web/src/robot/songs.ts` and `firmware/beeps.html`.
+A Roomba song holds at most 16 notes, and a rest counts as one. Songs 4 to 9 are longer, so the firmware sends them a part at a time: it stores up to 16 notes in a song slot, plays them, waits for them to end, then overwrites the slot with the next part. The parts borrow slot 3, and "oh no" is put back the next time song 3 is asked for (a song stored in slot 4 played nothing on the kit Roomba). Asking for another song cuts a long one short. Songs 4 to 8 use the same notes as `web/src/robot/songs.ts` and `firmware/beeps.html`.
 
 | Song | Tune | Length | Where the notes come from |
 |---|---|---|---|
@@ -91,9 +91,10 @@ A Roomba song holds at most 16 notes, and a rest counts as one. Songs 4 to 8 are
 | 5 clown horn | two C#5-E5 honk phrases | 1.95 s | SyentifikFilms / clip recording |
 | 6 barbie | "I'm a Barbie girl" hook, then "Life in plastic…", then "You can brush my hair…" | 8.50 s | the well-known hook, same notes as the smartboard tester |
 | 7 celebrate | "Celebrate good times, come on" hook three times, then an Eb-C belt and an Ab cadence | 5.19 s | official Kool and the Gang recording |
-| 8 like that | the intro riff of "Like That" (Future, Metro Boomin, Kendrick Lamar), twice | 12 s | a guitar tab of the intro; **[assumed]** even sixteenth notes at about 80 beats a minute |
+| 8 tung tung tung sahur | nine "tung"s and "sa-hur" | 3.00 s | first 3 s of the FX Studio Sounds YouTube Short (`vwO4v_bB0RE`) |
+| 9 like that | the intro riff of "Like That" (Future, Metro Boomin, Kendrick Lamar), twice | 12 s | a guitar tab of the intro; **[assumed]** even sixteenth notes at about 80 beats a minute |
 
-- Songs 4 to 7 are the web app's extra play-song choices. Song 8 is a test tune the web app doesn't list.
+- Songs 4 to 8 are the web app's extra play-song choices. Song 9 is a test tune the web app doesn't list.
 - **[suggested]** The 30 ms wait between parts and the 20 ms wait before each part plays aren't tuned on a robot. If a later part doesn't play, raise `LONG_SONG_GAP_MS` in `main/roomba.c`.
 - Baby shark, barbie, celebrate and like that are other people's melodies: decide whether they may stay before they go into the kit.
 
