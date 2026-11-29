@@ -1,6 +1,6 @@
 {
     "folders": [
-        { "name": "firmware-idf", "path": "firmware-idf" },
+        { "name": "firmware", "path": "firmware" },
         { "name": "Roomba", "path": "." }
     ],
     "settings": {}
