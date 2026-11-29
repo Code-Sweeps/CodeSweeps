@@ -23,7 +23,8 @@
 //
 // The web app's play-song block sends {"cmd":"sound","id":N}. Slots 0 to 3 hold
 // its songs, in the order of SONGS in web/src/blocks/blocks.ts: happy, beep
-// beep, victory, oh no. Slot 4 stays free.
+// beep, victory, oh no. Ids 4 to 7 are the web app's smartboard songs, which the
+// browser plays. Slot 4 on the Roomba holds the long song further down.
 //
 // [suggested] The tunes are made up; only their names and order come from the
 // web app. Each song is [note][duration] pairs. Notes are MIDI numbers (72 = C5), and a
@@ -47,11 +48,50 @@ static const struct {
 
 #define BEEP_SONG 1  // "beep beep"
 
+// ---- Long song (slot 4) -----------------------------------------------------
+//
+// A song holds at most 16 notes (OI spec, Song, opcode 140), so a longer tune
+// is sent in parts: store a part in slot 4, play it, wait for it to end, then
+// overwrite slot 4 with the next part. Its id on the wire is
+// ROOMBA_SONG_LIKE_THAT (8), not 4: the web app uses 4 to 7 for smartboard songs.
+//
+// The tune is the intro riff of "Like That" (Future, Metro Boomin, Kendrick
+// Lamar): E5, C#5, G#4 from a guitar tab of the intro. A test tune, not one of
+// the web app's songs.
+// [assumed] The tab gives no rhythm. This plays even sixteenth notes at about
+// 80 beats a minute (12/64 s each), so each part is one bar, 3 s.
+#define LONG_SONG_SLOT 4
+
+static const uint8_t SONG_LIKE_THAT_1[] = {
+    76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,
+    76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 76, 12, 73, 12,
+};
+static const uint8_t SONG_LIKE_THAT_2[] = {
+    76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,
+    76, 12, 73, 12, 68, 12,  76, 12, 76, 12, 76, 12, 76, 12,
+};
+
+static const struct {
+    const uint8_t *notes;
+    uint8_t len;  // bytes: two per note
+} LONG_SONG[] = {
+    {SONG_LIKE_THAT_1, sizeof(SONG_LIKE_THAT_1)},
+    {SONG_LIKE_THAT_2, sizeof(SONG_LIKE_THAT_2)},
+};
+#define LONG_SONG_PARTS (sizeof(LONG_SONG) / sizeof(LONG_SONG[0]))
+
+// [suggested] Extra wait after a part before the next one is sent, in case the
+// Roomba's clock runs slower than ours. The spec doesn't say what Play does
+// while a song is still playing. Not tuned on a robot.
+#define LONG_SONG_GAP_MS 30
+
 // The spec asks for a short pause after a mode change before the next command.
 #define MODE_CHANGE_DELAY_MS 20
 
 static uart_port_t s_port;
 static SemaphoreHandle_t s_uart_lock;
+static TaskHandle_t s_long_song_task;
+static bool s_long_song_on;  // guarded by the UART lock
 
 static void lock(void)   { xSemaphoreTake(s_uart_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_uart_lock); }
@@ -60,6 +100,45 @@ static void unlock(void) { xSemaphoreGive(s_uart_lock); }
 static void send(const uint8_t *bytes, size_t len) {
     uart_write_bytes(s_port, bytes, len);
     uart_wait_tx_done(s_port, pdMS_TO_TICKS(50));
+}
+
+// Store one part of the long song in its slot and play it. Returns how long
+// the part lasts, or 0 if the long song was cancelled by another song.
+static uint32_t play_long_song_part(size_t part) {
+    const uint8_t *notes = LONG_SONG[part].notes;
+    const uint8_t len = LONG_SONG[part].len;
+    const uint8_t header[] = {OP_SONG, LONG_SONG_SLOT, len / 2};
+    const uint8_t play[] = {OP_PLAY, LONG_SONG_SLOT};
+
+    lock();
+    const bool on = s_long_song_on;
+    if (on) {
+        send(header, sizeof(header));
+        send(notes, len);
+        send(play, sizeof(play));
+    }
+    unlock();
+    if (!on) return 0;
+
+    uint32_t ticks = 0;  // 1/64 s
+    for (uint8_t i = 1; i < len; i += 2) ticks += notes[i];
+    return ticks * 1000 / 64;
+}
+
+// Plays the long song's parts one after another. A notification starts it
+// again from the first part.
+static void long_song_task(void *arg) {
+    size_t part = LONG_SONG_PARTS;        // nothing to play
+    TickType_t wait = portMAX_DELAY;
+    for (;;) {
+        if (ulTaskNotifyTake(pdTRUE, wait)) part = 0;
+        wait = portMAX_DELAY;
+        if (part >= LONG_SONG_PARTS) continue;
+
+        const uint32_t ms = play_long_song_part(part);
+        part = ms ? part + 1 : LONG_SONG_PARTS;
+        if (part < LONG_SONG_PARTS) wait = pdMS_TO_TICKS(ms + LONG_SONG_GAP_MS);
+    }
 }
 
 static void send_safe_locked(void) {
@@ -86,7 +165,11 @@ esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
 
     s_port = port;
     s_uart_lock = xSemaphoreCreateMutex();
-    return s_uart_lock ? ESP_OK : ESP_ERR_NO_MEM;
+    if (!s_uart_lock) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(long_song_task, "long_song", 3072, NULL, 5, &s_long_song_task) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }
 
 void roomba_start_safe(void) {
@@ -138,11 +221,14 @@ void roomba_stop(void) {
 }
 
 void roomba_play_song(uint8_t id) {
-    if (id > 4) return;  // the OI has song slots 0..4
+    const bool is_long = id == ROOMBA_SONG_LIKE_THAT;
+    if (id >= SONG_COUNT && !is_long) return;  // 4 to 7 play on the smartboard
     const uint8_t cmd[] = {OP_PLAY, id};
     lock();
-    send(cmd, sizeof(cmd));
+    s_long_song_on = is_long;  // any other song cancels the rest of the long one
+    if (!is_long) send(cmd, sizeof(cmd));
     unlock();
+    if (is_long) xTaskNotifyGive(s_long_song_task);  // the task sends the parts
 }
 
 void roomba_beep(void) {

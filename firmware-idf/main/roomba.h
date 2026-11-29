@@ -49,8 +49,15 @@ void roomba_stop(void);
 // Short beep (song 1, "beep beep"). Checks the TX wire without moving the robot.
 void roomba_beep(void);
 
-// Play song slot 0..4: 0 happy, 1 beep beep, 2 victory, 3 oh no (the web app's
-// SONGS). Slot 4 is empty and plays nothing. Only works in Safe mode.
+// Song ids, as sent in {"cmd":"sound","id":N}:
+//   0 to 3  the web app's songs stored on the Roomba: happy, beep beep, victory, oh no
+//   4 to 7  the web app's smartboard songs: the browser plays them, the Roomba stays quiet
+//   8       a longer test tune, the "Like That" intro riff (6 s)
+#define ROOMBA_SONG_LIKE_THAT 8
+
+// Play a song by id. Ids the Roomba has no song for do nothing. The long tune
+// is sent in two parts by a background task; playing another Roomba song cuts
+// it short. Only works in Safe mode.
 void roomba_play_song(uint8_t id);
 
 // Read bumpers, wheel drops, OI mode and wheel encoders. Returns false if the Roomba did not

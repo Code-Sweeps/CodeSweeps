@@ -49,6 +49,7 @@ Command line equivalent: `idf.py set-target esp32s3 && idf.py build && idf.py -p
 | `s` | stop |
 | `speed 100` | set speed in mm/s (default 150, max 500) |
 | `beep` | test the TX wire without moving |
+| `song 2` | play a song: 0 happy, 1 beep beep, 2 victory, 3 oh no, 8 like that (a longer test tune) |
 | `status` | OI mode, bumpers, wheel drops, encoders (needs the RX wire), and Wi-Fi |
 | `wifi <name> <password>` | save a Wi-Fi network and join it (see below) |
 | `wifi` / `wifi forget` | show the connection / forget the saved network |
@@ -74,11 +75,19 @@ The web app doesn't use this address yet: its robot link still points at `firmwa
 
 How the link behaves:
 
-- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, the same order as the web app's play-song block). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
+- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, the same order as the web app's play-song block; ids 4 to 7 are the web app's smartboard songs, which the browser plays and the Roomba ignores; id 8 is a firmware-only test tune, see below). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
 - **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
 - **One controller at a time.** A new connection takes over and the old one is dropped.
 - **No `init` needed.** Connecting sends Start + Safe automatically.
 - The password is stored unencrypted in the ESP32's flash, so use a hotspot or router just for the kit.
+
+## The long test song
+
+A Roomba song holds at most 16 notes. Song 8 shows how to play a longer tune: the firmware stores 16 notes in slot 4, plays them, waits for them to end, then overwrites the slot with the next 16. It plays the intro riff of "Like That" (Future, Metro Boomin, Kendrick Lamar), two bars, about 6 s. Start it with `song 8` at the console, the **Like That** button on the test page, or `{"cmd":"sound","id":8}`. Playing another Roomba song cuts it short. Its id is 8 because the web app uses 4 to 7 for songs that play on the smartboard.
+
+- **[assumed]** The rhythm is even sixteenth notes at about 80 beats a minute. The notes come from a guitar tab of the intro that gives no rhythm.
+- **[suggested]** The 30 ms wait between the two parts isn't tuned on a robot. If the second bar doesn't play, raise `LONG_SONG_GAP_MS` in `main/roomba.c`.
+- It's a test tune for the firmware, not one of the web app's songs, and it's a copyrighted melody: decide whether it may stay before it goes into the kit.
 
 ## Checking the web app without driving
 
