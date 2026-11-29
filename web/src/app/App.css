@@ -994,6 +994,25 @@ body {
   box-shadow: var(--sticker);
   padding: 10px;
 }
+/* The map draws its own grid, one square per step, lined up with the start
+   (TrackView). The tiled background is only for the camera box. */
+svg.track {
+  background-image: none;
+}
+.floor-grid line {
+  stroke: rgba(31, 34, 64, 0.1);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke; /* a crisp 1 px line at any zoom */
+}
+
+/* Free play: tap or drag on the map to move the star. */
+.track-placing {
+  cursor: pointer;
+  touch-action: none; /* dragging the star must not scroll the page */
+}
+.free-star:focus-visible {
+  outline: 4px solid #4c8dff;
+}
 .track {
   width: 100%;
   aspect-ratio: 1;

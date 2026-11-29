@@ -1,3 +1,4 @@
+import { useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { Pose } from "../robot/fakeRobot";
 import type { Pt } from "./pathTracker";
 
@@ -17,6 +18,16 @@ interface Props {
   rewinding?: boolean;
   /** 🔔 spots: where the robot must stop and play a song. */
   stops?: { at: Pt; label: string; done: boolean }[];
+  /** A star to drive to when there is no path (free play). Levels put theirs at the path's end. */
+  star?: Pt | null;
+  /**
+   * Free play: tap or drag on the map (or use the arrow keys on the star) to
+   * move the star. Called with the spot snapped to whole steps. Leave it out
+   * to make the star stay put, e.g. while a program runs.
+   */
+  onStarMove?: (p: Pt) => void;
+  /** Free play: the area the map always shows, so it doesn't jump while the star moves. */
+  area?: { minX: number; maxX: number; minY: number; maxY: number };
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -35,8 +46,19 @@ export default function TrackView({
   showRobot = true,
   rewinding = false,
   stops = [],
+  star = null,
+  onStarMove,
+  area,
 }: Props) {
-  const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
+  const svgRef = useRef<SVGSVGElement>(null);
+  const dragging = useRef(false);
+  const corners = area
+    ? [
+        { x: area.minX, y: area.minY },
+        { x: area.maxX, y: area.maxY },
+      ]
+    : [];
+  const all = [...(path ?? []), ...(star ? [star] : []), ...corners, ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
   let minX = Math.min(...all.map(sx)) - pad;
   let maxX = Math.max(...all.map(sx)) + pad;
@@ -52,6 +74,22 @@ export default function TrackView({
   maxY = cy + size / 2;
 
   const toPts = (pts: Pt[]) => pts.map((p) => `${sx(p)},${sy(p)}`).join(" ");
+
+  // The floor grid: one square per step, with lines through the start (0, 0),
+  // drawn in mm like everything else so it scales with the map and the step
+  // dots, the start and the star sit on its crossings at any zoom.
+  // The map is square, but its box may not be (e.g. wider with the camera
+  // hidden): the browser centres the square and shows what's around it, so
+  // the grid reaches well past the square to fill boxes up to 3:1 either way.
+  const reach = size; // extra on each side
+  const g0x = minX - reach;
+  const g1x = maxX + reach;
+  const g0y = minY - reach;
+  const g1y = maxY + reach;
+  const gridX: number[] = [];
+  const gridY: number[] = [];
+  for (let g = Math.ceil(g0x / stepMm) * stepMm; g <= g1x; g += stepMm) gridX.push(g);
+  for (let g = Math.ceil(g0y / stepMm) * stepMm; g <= g1y; g += stepMm) gridY.push(g);
   const dots = path ? stepDots(path, stepMm) : [];
   const end = path?.[path.length - 1];
   const h = (pose.heading * Math.PI) / 180;
@@ -69,13 +107,79 @@ export default function TrackView({
   );
   const ink = offTrack ? "#e07272" : rewinding ? "#4c8dff" : "#334155";
 
+  // ---- moving the star (free play)
+  const snap = (v: number) => Math.round(v / stepMm) * stepMm;
+  /** Where on the floor a pointer is, snapped to whole steps. */
+  const floorAt = (e: PointerEvent<SVGSVGElement>): Pt | null => {
+    const svg = svgRef.current;
+    const m = svg?.getScreenCTM();
+    if (!svg || !m) return null;
+    const pt = new DOMPoint(e.clientX, e.clientY).matrixTransform(m.inverse());
+    // screen (x right, y down) -> robot frame (x forward, y left)
+    return { x: snap(-pt.y), y: snap(-pt.x) };
+  };
+  const moveTo = (e: PointerEvent<SVGSVGElement>) => {
+    const p = floorAt(e);
+    if (p && onStarMove) onStarMove(p);
+  };
+  const onPointerDown = (e: PointerEvent<SVGSVGElement>) => {
+    if (!onStarMove) return;
+    dragging.current = true;
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+    moveTo(e);
+  };
+  const onPointerMove = (e: PointerEvent<SVGSVGElement>) => {
+    if (dragging.current) moveTo(e);
+  };
+  const onPointerUp = () => {
+    dragging.current = false;
+  };
+  const onStarKey = (e: KeyboardEvent<SVGGElement>) => {
+    if (!star || !onStarMove) return;
+    // On screen, forward is up and left is left.
+    const step: Record<string, Pt> = {
+      ArrowUp: { x: stepMm, y: 0 },
+      ArrowDown: { x: -stepMm, y: 0 },
+      ArrowLeft: { x: 0, y: stepMm },
+      ArrowRight: { x: 0, y: -stepMm },
+    };
+    const d = step[e.key];
+    if (!d) return;
+    e.preventDefault();
+    e.stopPropagation(); // arrow keys move the star, not the page
+    onStarMove({ x: star.x + d.x, y: star.y + d.y });
+  };
+  // A faint dot on every step, so kids can see where the star can go.
+  const stepGrid: Pt[] = [];
+  if (onStarMove && area) {
+    for (let x = snap(area.minX); x <= area.maxX; x += stepMm) {
+      for (let y = snap(area.minY); y <= area.maxY; y += stepMm) stepGrid.push({ x, y });
+    }
+  }
+
   return (
     <svg
-      className="track"
+      ref={svgRef}
+      className={onStarMove ? "track track-placing" : "track"}
       viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
       role="img"
-      aria-label="Map of the level path and the robot"
+      aria-label={path ? "Map of the level path and the robot" : "Map of the robot and the star"}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onPointerCancel={onPointerUp}
     >
+      <g className="floor-grid" aria-hidden>
+        {gridX.map((g) => (
+          <line key={`x${g}`} x1={g} y1={g0y} x2={g} y2={g1y} />
+        ))}
+        {gridY.map((g) => (
+          <line key={`y${g}`} x1={g0x} y1={g} x2={g1x} y2={g} />
+        ))}
+      </g>
+      {stepGrid.map((d, i) => (
+        <circle key={i} cx={sx(d)} cy={sy(d)} r={12} fill="#c9d3e6" />
+      ))}
       {path && (
         <>
           {/* the allowed band around the path */}
@@ -141,6 +245,21 @@ export default function TrackView({
         </>
       )}
 
+      {/* free play's star: no path, just somewhere to drive to */}
+      {!path && star && (
+        <g
+          className="free-star"
+          tabIndex={onStarMove ? 0 : undefined}
+          role={onStarMove ? "button" : undefined}
+          aria-label={onStarMove ? `Star: ${starWords(star, stepMm)}. Use the arrow keys to move it.` : undefined}
+          onKeyDown={onStarKey}
+        >
+          <text x={sx(star)} y={sy(star) + 70} fontSize={200} textAnchor="middle">
+            ⭐
+          </text>
+        </g>
+      )}
+
       {/* start marker */}
       <circle
         cx={0}
@@ -204,6 +323,15 @@ export default function TrackView({
       )}
     </svg>
   );
+}
+
+/** "3 steps ahead, 2 steps left", for screen readers. */
+function starWords(p: Pt, stepMm: number): string {
+  const f = Math.round(p.x / stepMm);
+  const l = Math.round(p.y / stepMm);
+  const part = (n: number, pos: string, neg: string) =>
+    n === 0 ? null : `${Math.abs(n)} step${Math.abs(n) === 1 ? "" : "s"} ${n > 0 ? pos : neg}`;
+  return [part(f, "ahead", "back"), part(l, "left", "right")].filter(Boolean).join(", ") || "on the start";
 }
 
 /** A dot every step along the path, so kids can count steps. */
