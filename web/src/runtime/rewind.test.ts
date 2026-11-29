@@ -50,7 +50,10 @@ function expectHome() {
   expect(Math.abs(p.heading)).toBeLessThan(3); // degrees
 }
 
-describe("rewind", () => {
+// These drive the pretend robot (5x real speed) and take up to ~5 s each on
+// their own; with every test file running at once on a busy laptop they take
+// longer, so the limit leaves room (#66).
+describe("rewind", { timeout: 30_000 }, () => {
   it("retraces a path with turns back to the start, facing the same way", async () => {
     const { runner, until } = setup();
     const done = until("finished");
