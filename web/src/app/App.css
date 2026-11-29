@@ -778,12 +778,20 @@ body {
 }
 
 /* ---- play page ---- */
+/* The play page fits the screen: the page itself never scrolls, only the
+   panels inside it (the side panel, the Train panel, the code editor). */
+.app.app-fit {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
 .play {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: calc(100vh - 70px);
+  overflow: hidden;
 }
 .toolbar {
   display: flex;
@@ -937,6 +945,7 @@ body {
 .editor-wrap {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   position: relative;
 }
@@ -957,40 +966,19 @@ body {
 }
 .panel {
   width: clamp(460px, 46vw, 900px);
+  min-height: 0;
   padding: 20px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: transparent;
   border-left: var(--line);
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
-.panel-goal {
-  background: var(--sky);
-  border: var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--sticker);
-  padding: 16px 18px;
-}
-.instructions {
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.4;
-  margin: 0;
-}
-.bonus-goal {
-  display: inline-block;
-  margin: 12px 0 0;
-  font-weight: 700;
-  font-size: 16px;
-  background: var(--butter-key);
-  border: 2px solid var(--ink);
-  padding: 3px 12px;
-  border-radius: 999px;
-}
 .block-limit {
-  display: inline-block;
-  margin: 12px 10px 0 0;
+  align-self: flex-start;
+  margin: 0;
   font-weight: 800;
   font-size: 16px;
   background: var(--peach-key, #ffb38a);
@@ -1056,9 +1044,97 @@ svg.track {
   aspect-ratio: 4 / 3;
   max-height: 62vh;
 }
-.view-switch.panel-switch {
+/* The row above the views: the info and star buttons, then the map / both / camera switch. */
+.panel-bar {
   grid-column: 1 / -1;
-  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-bar .panel-switch {
+  margin-left: auto;
+}
+.info-btn {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  cursor: pointer;
+}
+.info-btn-star {
+  background: var(--butter-key);
+}
+/* Hints: shows up after the first failed try, with a little pop so kids notice it. */
+.info-btn-hint {
+  background: var(--lilac-key);
+  animation: hint-pop 0.5s ease-out;
+}
+@keyframes hint-pop {
+  0% {
+    transform: scale(0.4);
+  }
+  70% {
+    transform: scale(1.15);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+.info-btn svg {
+  width: 28px;
+  height: 28px;
+}
+.info-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.info-btn:focus-visible {
+  outline: 4px solid #4c8dff;
+  outline-offset: 2px;
+}
+/* What to do, opened from the info button. */
+.info-dialog {
+  width: min(560px, calc(100vw - 32px));
+  padding: 0;
+  border: var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sticker-lg);
+  max-height: calc(100dvh - 48px);
+  overflow-y: auto;
+}
+/* The hints and the answer use the dialog's full width. */
+.info-dialog-body > .level-help {
+  align-self: stretch;
+}
+.info-dialog::backdrop {
+  background: rgba(31, 34, 64, 0.45);
+}
+.info-dialog-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 24px;
+}
+.info-dialog h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+.info-goal {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 .view-switch.panel-switch button {
   font-size: 16px;
@@ -1199,21 +1275,102 @@ svg.track {
   color: var(--muted);
 }
 .debug {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-size: 15px;
 }
-.debug summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 700;
+.replay-toggle {
+  margin-top: 8px;
+}
+.replay-toggle svg,
+.replay-chevron {
+  width: 22px;
+  height: 22px;
+  flex: none;
+}
+.replay-chevron {
+  transition: transform 0.12s;
+}
+.replay-chevron.is-open {
+  transform: rotate(180deg);
+}
+.replay-panel {
+  align-self: stretch;
 }
 .pose {
   margin: 8px 0;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.sync-back {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 8px;
+}
 .log {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 13px;
-  padding-left: 22px;
+  list-style: none;
+  margin: 10px 0 14px;
+  padding: 0 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 10px;
+}
+.log li {
+  margin: 0;
+}
+.log button.is-on,
+.log button.is-on:hover {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--ink);
+  filter: none;
+}
+.log button.tone-forward {
+  background: var(--mint-key);
+}
+.log button.tone-back,
+.log button.tone-bump {
+  background: var(--peach-key);
+}
+.log button.tone-left {
+  background: var(--sky-key);
+}
+.log button.tone-right {
+  background: var(--lilac-key);
+}
+.log button.tone-stop {
+  background: var(--butter-key);
+}
+.log button.tone-sound {
+  background: var(--rose-key);
+}
+.log button.tone-other {
+  background: var(--paper);
+}
+.sync-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 242, 204, 0.55);
+}
+.sync-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  text-align: center;
+  background: var(--butter);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--sticker);
+}
+.sync-card p {
+  margin: 0;
+  font-weight: 800;
+  color: var(--butter-deep);
 }
 .code {
   font-size: 12px;
@@ -1428,7 +1585,7 @@ svg.track {
 .btn > svg.after {
   margin: 0 0 0 0.35em;
 }
-.bonus-goal .icon,
+.block-limit .icon,
 .result .icon,
 .level-badges .icon,
 .level-status .icon {

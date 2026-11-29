@@ -23,7 +23,8 @@
 //
 // The web app's play-song block sends {"cmd":"sound","id":N}. Slots 0 to 3 hold
 // its songs, in the order of SONGS in web/src/blocks/blocks.ts: happy, beep
-// beep, victory, oh no. Slot 4 stays free.
+// beep, victory, oh no. Ids 4 to 8 are the long songs further down, which borrow
+// slot 3 while they play.
 //
 // [suggested] The tunes are made up; only their names and order come from the
 // web app. Each song is [note][duration] pairs. Notes are MIDI numbers (72 = C5), and a
@@ -47,11 +48,121 @@ static const struct {
 
 #define BEEP_SONG 1  // "beep beep"
 
+// ---- Long songs --------------------------------------------------------------
+//
+// A song holds at most 16 notes (OI spec, Song, opcode 140), and a rest counts
+// as a note. A longer tune is sent in parts: store a part in a slot, play it,
+// wait for it to end, then overwrite the slot with the next part.
+//
+// The parts borrow slot 3 ("oh no"), which is put back the next time song 3 is
+// asked for. The spec lists song numbers 0 to 4 but also says "up to four
+// songs", and on our Roomba a song stored in slot 4 played nothing.
+//
+// Ids 4 to 7 are the web app's extra songs, in the order of SONGS in
+// web/src/blocks/blocks.ts. Id 8 is a test tune that the web app doesn't list.
+// A short rest splits two notes of the same pitch so they don't run together.
+#define LONG_SONG_SLOT 3
+
+// 4, baby shark. Three "baby shark, doo doo doo doo doo doo" lines, then
+// "baby shark!". D5, E5 and G5, ending on F#5.
+// [assumed] Rhythm from memory and the length of the web app's clip: 120 beats
+// a minute, with the "doo"s getting faster.
+static const uint8_t BABY_SHARK_LINE[] = {
+    74, 16, 76, 16,  79, 28, 0, 4,  79, 13, 0, 3, 79, 13, 0, 3,
+    79, 6, 0, 2, 79, 6, 0, 2, 79, 6, 0, 2, 79, 6,
+};
+static const uint8_t BABY_SHARK_END[] = {79, 13, 0, 3, 79, 16, 78, 64};
+
+// 5, clown horn. Two honks.
+// [suggested] Made up to match the two honks in the web app's clip.
+static const uint8_t CLOWN_HORN[] = {76, 5, 73, 46, 0, 26, 76, 5, 73, 46};
+
+// 6, barbie. The "I'm a Barbie girl, in the Barbie world" hook of "Barbie
+// Girl" (Aqua), played twice.
+// [assumed] Notes and rhythm from memory, not checked against a score. The web
+// app's clip is the spoken start of the song, which has no tune to copy.
+static const uint8_t BARBIE_HOOK[] = {
+    80, 15, 76, 15, 80, 15, 85, 15, 81, 30, 0, 30,
+    78, 15, 75, 15, 78, 15, 83, 15, 80, 30, 0, 26,
+};
+
+// 7, celebrate. A fanfare.
+// [suggested] Made up. The web app's clip is a cheering sound, not a tune.
+static const uint8_t CELEBRATE[] = {
+    79, 10, 0, 6, 79, 10, 0, 6, 76, 12, 84, 30, 0, 10,
+    79, 10, 0, 6, 79, 10, 0, 6, 76, 12, 84, 30,
+    88, 8, 91, 8, 96, 40,
+};
+
+// 8, like that. The intro riff of "Like That" (Future, Metro Boomin, Kendrick
+// Lamar), played twice: E5, C#5, G#4 from a guitar tab of the intro.
+// [assumed] The tab gives no rhythm. This plays even sixteenth notes at about
+// 80 beats a minute (12/64 s each), so each part is one bar, 3 s.
+static const uint8_t LIKE_THAT_1[] = {
+    76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,
+    76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 76, 12, 73, 12,
+};
+static const uint8_t LIKE_THAT_2[] = {
+    76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,  76, 12, 73, 12, 68, 12,
+    76, 12, 73, 12, 68, 12,  76, 12, 76, 12, 76, 12, 76, 12,
+};
+
+typedef struct {
+    const uint8_t *notes;
+    uint8_t len;  // bytes: two per note
+} song_part_t;
+#define PART(notes) {notes, sizeof(notes)}
+
+static const song_part_t BABY_SHARK_PARTS[] = {
+    PART(BABY_SHARK_LINE), PART(BABY_SHARK_LINE), PART(BABY_SHARK_LINE), PART(BABY_SHARK_END),
+};
+static const song_part_t CLOWN_HORN_PARTS[] = {PART(CLOWN_HORN)};
+static const song_part_t BARBIE_PARTS[]     = {PART(BARBIE_HOOK), PART(BARBIE_HOOK)};
+static const song_part_t CELEBRATE_PARTS[]  = {PART(CELEBRATE)};
+static const song_part_t LIKE_THAT_PARTS[]  = {
+    PART(LIKE_THAT_1), PART(LIKE_THAT_2), PART(LIKE_THAT_1), PART(LIKE_THAT_2),
+};
+
+typedef struct {
+    uint8_t id;  // as sent in {"cmd":"sound","id":N}
+    const song_part_t *parts;
+    uint8_t count;
+} long_song_t;
+#define LONG_SONG(id, parts) {id, parts, sizeof(parts) / sizeof(parts[0])}
+
+static const long_song_t LONG_SONGS[] = {
+    LONG_SONG(4, BABY_SHARK_PARTS),
+    LONG_SONG(5, CLOWN_HORN_PARTS),
+    LONG_SONG(6, BARBIE_PARTS),
+    LONG_SONG(7, CELEBRATE_PARTS),
+    LONG_SONG(ROOMBA_SONG_LIKE_THAT, LIKE_THAT_PARTS),
+};
+#define LONG_SONG_COUNT (sizeof(LONG_SONGS) / sizeof(LONG_SONGS[0]))
+
+// Every part must fit one OI song.
+#define FITS(notes) _Static_assert(sizeof(notes) <= 32, #notes " has more than 16 notes")
+FITS(BABY_SHARK_LINE); FITS(BABY_SHARK_END); FITS(CLOWN_HORN); FITS(BARBIE_HOOK);
+FITS(CELEBRATE); FITS(LIKE_THAT_1); FITS(LIKE_THAT_2);
+
+// [suggested] Extra wait after a part before the next one is sent, in case the
+// Roomba's clock runs slower than ours. The spec doesn't say what Play does
+// while a song is still playing. Not tuned on a robot.
+#define LONG_SONG_GAP_MS 30
+
+// [suggested] Pause between storing a song and playing it straight away, to
+// give the Roomba time to take the notes in. Not tuned on a robot.
+#define SONG_STORE_DELAY_MS 20
+
 // The spec asks for a short pause after a mode change before the next command.
 #define MODE_CHANGE_DELAY_MS 20
 
 static uart_port_t s_port;
 static SemaphoreHandle_t s_uart_lock;
+static TaskHandle_t s_long_song_task;
+// Guarded by the UART lock.
+static const long_song_t *s_long_song;  // the long song being played, or NULL
+static uint32_t s_song_run;             // goes up with every song asked for
+static bool s_slot_borrowed;            // LONG_SONG_SLOT holds part of a long song
 
 static void lock(void)   { xSemaphoreTake(s_uart_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_uart_lock); }
@@ -60,6 +171,59 @@ static void unlock(void) { xSemaphoreGive(s_uart_lock); }
 static void send(const uint8_t *bytes, size_t len) {
     uart_write_bytes(s_port, bytes, len);
     uart_wait_tx_done(s_port, pdMS_TO_TICKS(50));
+}
+
+// Store a song: [140][slot][note count][note][duration]... Caller must hold the lock.
+static void store_song_locked(uint8_t slot, const uint8_t *notes, uint8_t len) {
+    const uint8_t header[] = {OP_SONG, slot, len / 2};
+    send(header, sizeof(header));
+    send(notes, len);
+}
+
+// Store one part of the long song in its slot and play it. `run` remembers
+// which request the first part belonged to, so a later part is dropped if
+// another song was asked for in between. Returns how long the part lasts, or 0
+// if nothing was played.
+static uint32_t play_long_song_part(size_t part, uint32_t *run) {
+    const uint8_t play[] = {OP_PLAY, LONG_SONG_SLOT};
+    uint32_t ticks = 0;  // 1/64 s
+
+    lock();
+    if (part == 0) *run = s_song_run;
+    const long_song_t *song = s_long_song;
+    if (song && *run == s_song_run && part < song->count) {
+        const uint8_t *notes = song->parts[part].notes;
+        const uint8_t len = song->parts[part].len;
+        store_song_locked(LONG_SONG_SLOT, notes, len);
+        s_slot_borrowed = true;
+        vTaskDelay(pdMS_TO_TICKS(SONG_STORE_DELAY_MS));
+        send(play, sizeof(play));
+        for (uint8_t i = 1; i < len; i += 2) ticks += notes[i];
+    }
+    unlock();
+    return ticks * 1000 / 64;
+}
+
+// Plays a long song's parts one after another. A notification starts the song
+// that was asked for from its first part.
+static void long_song_task(void *arg) {
+    const size_t idle = SIZE_MAX;
+    size_t part = idle;
+    uint32_t run = 0;
+    TickType_t wait = portMAX_DELAY;
+    for (;;) {
+        if (ulTaskNotifyTake(pdTRUE, wait)) part = 0;
+        wait = portMAX_DELAY;
+        if (part == idle) continue;
+
+        const uint32_t ms = play_long_song_part(part, &run);
+        if (ms) {
+            part++;
+            wait = pdMS_TO_TICKS(ms + LONG_SONG_GAP_MS);
+        } else {
+            part = idle;  // past the last part, or another song took over
+        }
+    }
 }
 
 static void send_safe_locked(void) {
@@ -86,7 +250,11 @@ esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
 
     s_port = port;
     s_uart_lock = xSemaphoreCreateMutex();
-    return s_uart_lock ? ESP_OK : ESP_ERR_NO_MEM;
+    if (!s_uart_lock) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(long_song_task, "long_song", 3072, NULL, 5, &s_long_song_task) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
 }
 
 void roomba_start_safe(void) {
@@ -96,12 +264,13 @@ void roomba_start_safe(void) {
     vTaskDelay(pdMS_TO_TICKS(MODE_CHANGE_DELAY_MS));
     send_safe_locked();
 
-    // Store the web app's songs: [140][slot][note count][note][duration]...
+    // Store the web app's songs.
     for (uint8_t i = 0; i < SONG_COUNT; i++) {
-        const uint8_t header[] = {OP_SONG, i, SONGS[i].len / 2};
-        send(header, sizeof(header));
-        send(SONGS[i].notes, SONGS[i].len);
+        store_song_locked(i, SONGS[i].notes, SONGS[i].len);
     }
+    s_long_song = NULL;
+    s_song_run++;
+    s_slot_borrowed = false;
     unlock();
 }
 
@@ -138,11 +307,26 @@ void roomba_stop(void) {
 }
 
 void roomba_play_song(uint8_t id) {
-    if (id > 4) return;  // the OI has song slots 0..4
+    const long_song_t *song = NULL;
+    for (size_t i = 0; i < LONG_SONG_COUNT; i++) {
+        if (LONG_SONGS[i].id == id) song = &LONG_SONGS[i];
+    }
+    if (id >= SONG_COUNT && !song) return;  // no such song
+
     const uint8_t cmd[] = {OP_PLAY, id};
     lock();
-    send(cmd, sizeof(cmd));
+    s_long_song = song;  // a new song cancels the rest of a long one
+    s_song_run++;
+    if (!song) {
+        if (id == LONG_SONG_SLOT && s_slot_borrowed) {  // put this slot's own song back
+            store_song_locked(id, SONGS[id].notes, SONGS[id].len);
+            s_slot_borrowed = false;
+            vTaskDelay(pdMS_TO_TICKS(SONG_STORE_DELAY_MS));
+        }
+        send(cmd, sizeof(cmd));
+    }
     unlock();
+    if (song) xTaskNotifyGive(s_long_song_task);  // the task sends the parts
 }
 
 void roomba_beep(void) {
