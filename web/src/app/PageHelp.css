@@ -1,0 +1,232 @@
+.page-help-btn {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 60;
+  width: 48px;
+  height: 48px;
+  border-radius: 999px;
+  border: var(--line);
+  background: var(--paper);
+  box-shadow: var(--sticker);
+  font-family: var(--display);
+  font-size: 1.6rem;
+  line-height: 1;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.page-help-btn.on {
+  background: var(--butter-key);
+}
+
+.page-help {
+  position: fixed;
+  inset: 0;
+  z-index: 55;
+  pointer-events: none;
+}
+
+.page-help-dim {
+  position: fixed;
+  inset: 0;
+  background: rgba(31, 34, 64, 0.5);
+  pointer-events: none;
+}
+
+.page-help-spot {
+  position: fixed;
+  border-radius: 12px;
+  box-shadow:
+    0 0 0 9999px rgba(31, 34, 64, 0.5),
+    0 0 0 3px var(--butter-key);
+  pointer-events: none;
+}
+
+.page-help-card {
+  position: fixed;
+  z-index: 56;
+  pointer-events: auto;
+  left: 50%;
+  bottom: 88px;
+  transform: translateX(-50%);
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100vh - 120px);
+  overflow-y: auto;
+  padding: 16px 18px;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--sticker-lg);
+}
+
+.page-help-card-demo {
+  width: min(480px, calc(100vw - 32px));
+  left: 50%;
+  bottom: 50%;
+  transform: translate(-50%, 50%);
+  max-height: calc(100vh - 48px);
+}
+
+.page-help-progress {
+  margin: 0 0 4px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.page-help-card h2 {
+  margin: 0 0 8px;
+  font-family: var(--display);
+  font-size: 1.35rem;
+}
+
+.page-help-card > p {
+  margin: 0 0 14px;
+}
+
+.page-help-actions {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.page-help-nav {
+  display: flex;
+  gap: 8px;
+}
+
+/* —— blocks → robot preview —— */
+.tut-preview {
+  display: grid;
+  grid-template-columns: minmax(140px, 1fr) 1.2fr;
+  gap: 14px;
+  margin-bottom: 4px;
+  align-items: start;
+}
+
+@media (max-width: 520px) {
+  .tut-preview {
+    grid-template-columns: 1fr;
+  }
+}
+
+.tut-floor {
+  position: relative;
+  aspect-ratio: 5 / 4;
+  background: #d6e4ff;
+  border: var(--line);
+  border-radius: var(--radius-sm);
+  overflow: hidden;
+}
+
+.tut-grid {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  gap: 3px;
+  padding: 6px;
+  box-sizing: border-box;
+}
+
+.tut-tile {
+  background: rgba(255, 255, 255, 0.85);
+  border-radius: 4px;
+}
+
+.tut-tile.is-visited {
+  background: var(--butter-key);
+}
+
+.tut-robot {
+  position: absolute;
+  width: 22%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%) rotate(var(--spin, 0deg));
+  transition:
+    left 0.25s ease,
+    top 0.25s ease,
+    transform 0.25s ease;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.tut-robot-body {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #4a5568;
+  border: 3px solid var(--ink);
+  box-shadow: 0 2px 0 rgba(31, 34, 64, 0.25);
+}
+
+.tut-robot-nose {
+  position: absolute;
+  top: 10%;
+  left: 50%;
+  width: 34%;
+  height: 22%;
+  transform: translateX(-50%);
+  background: #fff;
+  border-radius: 2px 2px 4px 4px;
+  clip-path: polygon(50% 0, 100% 100%, 0 100%);
+}
+
+.tut-blocks-label {
+  margin: 0 0 8px;
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.tut-keys {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.tut-program {
+  list-style: none;
+  margin: 0 0 8px;
+  padding: 0;
+  max-height: 140px;
+  overflow-y: auto;
+  border: var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--paper);
+}
+
+.tut-block {
+  padding: 6px 10px;
+  border-bottom: 1px solid rgba(31, 34, 64, 0.08);
+  font-size: 0.9rem;
+  font-weight: 600;
+}
+
+.tut-block:last-child {
+  border-bottom: none;
+}
+
+.tut-start {
+  background: var(--lilac);
+  color: var(--muted);
+}
+
+.tut-forward {
+  background: #e8f5e9;
+}
+
+.tut-left,
+.tut-right {
+  background: #e3f2fd;
+}
+
+.tut-edit {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
