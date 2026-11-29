@@ -14,7 +14,7 @@ import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
 import { createEsp32Robot, type ConnectionStatus, type Esp32Robot } from "../robot/esp32Robot";
 import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry, withCommandTracking, type TrackedRobot } from "../levels/odometry";
-import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
+import { GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import { PathTracker, type Pt } from "../levels/pathTracker";
 import { CheckpointTracker, moveResult } from "../levels/checkpoints";
 import { endRunOnStatus, RunRecorder } from "../levels/runRecorder";
@@ -40,7 +40,7 @@ import Confetti from "./Confetti";
 type Result =
   | { kind: "success"; bonus: boolean; blocks: number; bonusBlocks?: number }
   | { kind: "off" }
-  | { kind: "missed" }
+  | { kind: "missed"; past: boolean }
   | null;
 
 const ORIGIN: Pose = { x: 0, y: 0, heading: 0 };
@@ -176,7 +176,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }, []);
 
   const [odometry] = useState(() => new Odometry());
-  const [tracker] = useState(() => (level ? new PathTracker(pathMm(level), toleranceMm(level)) : null));
+  const [tracker] = useState(() => (level ? new PathTracker(pathMm(level), toleranceMm(level), GOAL_RADIUS_MM) : null));
   const runningRef = useRef(false);
   const rewindingRef = useRef(false);
 
@@ -225,7 +225,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       setWins((w) => w + 1);
       onProgress(recordProgress(level.id, bonus));
     } else {
-      setResult({ kind: "missed" });
+      setResult({ kind: "missed", past: tracker.miss(odometry.pose) === "past" });
     }
   }
 
@@ -543,6 +543,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 trail={trail}
                 offTrack={offTrack}
                 rewinding={status === "rewinding" && backingUp}
+                goalRadiusMm={GOAL_RADIUS_MM}
               />
             )}
             <CameraView />
@@ -678,10 +679,18 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
       </div>
     );
   }
+  if (result.past) {
+    return (
+      <div className="result result-fail">
+        <strong>Whoa! The robot drove past the star.</strong>
+        <span>The middle of the robot has to stop on the star. Try fewer steps.</span>
+      </div>
+    );
+  }
   return (
     <div className="result result-fail">
-      <strong>So close! The robot didn't reach the star.</strong>
-      <span>Check how many steps each part of the path needs.</span>
+      <strong>So close! The robot stopped before the star.</strong>
+      <span>The middle of the robot has to stop on the star. Count the dots again.</span>
     </div>
   );
 }

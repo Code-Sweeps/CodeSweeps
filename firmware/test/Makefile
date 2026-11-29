@@ -3,7 +3,7 @@
 
 CFLAGS ?= -std=c11 -Wall -Wextra -Werror -g -fsanitize=address,undefined
 BUILD  := build
-TESTS  := test_protocol test_watchdog test_stream test_oi
+TESTS  := test_protocol test_watchdog test_stream test_oi test_link
 
 .PHONY: test clean
 test: $(addprefix $(BUILD)/,$(TESTS))

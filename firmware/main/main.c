@@ -25,6 +25,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "link.h"
 #include "nvs_flash.h"
 #include "protocol.h"
 #include "roomba.h"
@@ -55,8 +56,7 @@ static SemaphoreHandle_t s_move_lock;
 static bool s_moving;            // a timed console move is running
 static int64_t s_stop_at_us;
 static int64_t s_settled_at_us;  // when bump-stop starts watching this move
-static bool s_link_driving;      // the tab has the wheels turning
-static int s_link_left, s_link_right;
+static link_t s_link;            // what the tab last asked the wheels to do
 static watchdog_t s_watchdog;    // fed by every valid command from the tab
 static int s_invalid_count;
 
@@ -93,7 +93,7 @@ static void start_move(int left, int right, uint32_t duration_ms) {
     roomba_safe();
     roomba_drive_direct(left, right);
     s_moving = true;
-    s_link_driving = false;  // the console has the wheels now
+    link_halt(&s_link);  // the console has the wheels now
     const int64_t now_us = esp_timer_get_time();
     s_stop_at_us = now_us + (int64_t)duration_ms * 1000;
     s_settled_at_us = now_us + MOVE_SETTLE_MS * 1000;
@@ -103,10 +103,10 @@ static void start_move(int left, int right, uint32_t duration_ms) {
 // Stop the current move, if any. Returns true if something was moving.
 static bool stop_move(void) {
     xSemaphoreTake(s_move_lock, portMAX_DELAY);
-    const bool was_moving = s_moving || s_link_driving;
+    const bool was_moving = s_moving || s_link.driving;
     roomba_stop();
     s_moving = false;
-    s_link_driving = false;
+    link_halt(&s_link);
     xSemaphoreGive(s_move_lock);
     return was_moving;
 }
@@ -117,6 +117,9 @@ static void link_on_connect(void) {
     // Start + Safe, so nobody has to type `init` before a lesson. This also
     // (re)starts the sensor stream that telemetry_task forwards.
     roomba_start_safe();
+    xSemaphoreTake(s_move_lock, portMAX_DELAY);
+    link_init(&s_link);  // this tab's first drive is a new move
+    xSemaphoreGive(s_move_lock);
 }
 
 static void link_on_text(const char *text, size_t len) {
@@ -135,18 +138,16 @@ static void link_on_text(const char *text, size_t len) {
         case CMD_DRIVE:
             // The tab repeats the same drive every 200 ms as a heartbeat. Only
             // re-enter Safe when the speeds change: after a cliff or wheel drop
-            // the robot then stays stopped until the program asks for a new move.
-            if (!s_link_driving || c.left != s_link_left || c.right != s_link_right) roomba_safe();
+            // the robot then stays stopped until the program asks for a new
+            // move, even if the watchdog stopped the wheels in between.
+            if (link_drive(&s_link, c.left, c.right)) roomba_safe();
             roomba_drive_direct(c.left, c.right);
             s_moving = false;  // ends any console move
-            s_link_driving = c.left != 0 || c.right != 0;
-            s_link_left = c.left;
-            s_link_right = c.right;
             break;
         case CMD_STOP:
             roomba_stop();
             s_moving = false;
-            s_link_driving = false;
+            link_stop(&s_link);
             break;
         case CMD_SOUND:
             // Songs 0 to 3 exist. The parser lets 0..255 through until the
@@ -176,10 +177,10 @@ static void motion_task(void *arg) {
         xSemaphoreTake(s_move_lock, portMAX_DELAY);
         // Fires once per silence. Only acts if the tab has the wheels turning,
         // so it never cuts short a console move.
-        const bool silent = watchdog_check(&s_watchdog, now_ms()) && s_link_driving;
+        const bool silent = watchdog_check(&s_watchdog, now_ms()) && s_link.driving;
         if (silent) {
             roomba_stop();
-            s_link_driving = false;
+            link_halt(&s_link);
         }
         xSemaphoreGive(s_move_lock);
         if (silent) printf("watchdog stop (no command from the tab for %d ms)\n", WATCHDOG_TIMEOUT_MS);
@@ -337,6 +338,7 @@ static void add_command(const char *name, const char *hint, const char *help,
 void app_main(void) {
     s_move_lock = xSemaphoreCreateMutex();
     watchdog_init(&s_watchdog, WATCHDOG_TIMEOUT_MS);
+    link_init(&s_link);
     ESP_ERROR_CHECK(roomba_init(ROOMBA_UART, ROOMBA_TX_PIN, ROOMBA_RX_PIN));
     xTaskCreate(motion_task, "motion", 3072, NULL, 5, NULL);
     xTaskCreate(telemetry_task, "telemetry", 3072, NULL, 4, NULL);

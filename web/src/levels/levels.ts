@@ -183,6 +183,12 @@ export function rangeOf(id: RangeId | undefined): LevelRange | undefined {
 
 export const DEFAULT_TOLERANCE_CM = 15;
 
+/**
+ * The robot's centre must stop this close to the star, mm. Under half a step
+ * (DEFAULT_CONFIG.stepMm = 100), so only the right number of steps wins.
+ */
+export const GOAL_RADIUS_MM = 40;
+
 /** Level path in mm, in the same frame as the robot's odometry pose. */
 export function pathMm(level: Level, stepMm = DEFAULT_CONFIG.stepMm): Pt[] {
   return level.path.map(([f, l]) => ({ x: f * stepMm, y: l * stepMm }));
