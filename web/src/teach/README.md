@@ -8,7 +8,7 @@ Owned by **WS3 Teach panel** (`stream:teach`). In the diagram: the Teach panel; 
 | WS3-1 Teach panel UI               | #12   | `TeachPanel.tsx`, `TeachPanel.css`, `validate.ts`  |
 | WS3-2 New variable becomes a block | #13   | `linkBlocks.ts`                                    |
 
-How a student teaches an object, starting from 👁 Train in Free play (the app says "train"):
+How a student teaches an object, starting from Train in Free play (the app says "train"):
 
 1. First use: point the robot's camera at the empty room and tap Ready. This is the nothing class.
    It can be skipped when the robot's phone is not connected yet.

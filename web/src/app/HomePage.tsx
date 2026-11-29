@@ -1,4 +1,5 @@
 import { LEVELS, RANGES } from "../levels/levels";
+import { Bell, BlockLimit, Check, Play, Star } from "./icons";
 import type { LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { href } from "./routes";
@@ -24,7 +25,8 @@ export default function HomePage({ customLevels, progress }: Props) {
           </p>
           <div className="hero-actions">
             <a className="btn btn-primary btn-big" href={href({ page: "play", levelId: firstUnfinished.id })}>
-              {done === 0 ? "▶ Start level 1" : `▶ Keep going: level ${firstUnfinished.id}`}
+              <Play aria-hidden />
+              {done === 0 ? "Start level 1" : `Keep going: level ${firstUnfinished.id}`}
             </a>
             <a className="btn btn-quiet btn-big" href={href({ page: "free" })}>
               Free play
@@ -117,14 +119,26 @@ function LevelCard({ level, status, label }: { level: Level; status?: "done" | "
         {level.concept && <span className="level-concept">{level.concept}</span>}
         {(level.soundStops?.length || level.maxBlocks !== undefined) && (
           <span className="level-badges">
-            {level.soundStops?.length ? <span title="Play a song on the bell">🔔</span> : null}
-            {level.maxBlocks !== undefined && <span title="Block limit">🧱 {level.maxBlocks}</span>}
+            {level.soundStops?.length ? (
+              <span title="Play a song on the bell">
+                <Bell className="icon" aria-label="Bell" />
+              </span>
+            ) : null}
+            {level.maxBlocks !== undefined && (
+              <span title="Block limit">
+                <BlockLimit className="icon" aria-label="Block limit" /> {level.maxBlocks}
+              </span>
+            )}
           </span>
         )}
       </span>
       <MiniPath level={level} />
       <span className="level-status" aria-label={status === "bonus" ? "Finished with bonus star" : status ? "Finished" : "Not started"}>
-        {status === "bonus" ? "⭐" : status ? "✓" : ""}
+        {status === "bonus" ? (
+          <Star className="icon" aria-label="Bonus star" />
+        ) : status ? (
+          <Check className="icon" aria-label="Done" />
+        ) : null}
       </span>
     </a>
   );

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { KeyLeft, KeyRight, KeyUp, Play, type AppIcon } from "./icons";
 import Confetti from "./Confetti";
 import { href } from "./routes";
 
@@ -20,7 +21,8 @@ const STEP: [number, number][] = [
 type Cmd = "forward" | "left" | "right";
 type Robot = { col: number; row: number; dir: number; spin: number };
 
-const LABEL: Record<Cmd, string> = { forward: "⬆ move forward", left: "↶ turn left", right: "↷ turn right" };
+const LABEL: Record<Cmd, string> = { forward: "move forward", left: "turn left", right: "turn right" };
+const KEY_ICON: Record<Cmd, AppIcon> = { forward: KeyUp, left: KeyLeft, right: KeyRight };
 
 export default function HeroPlayground() {
   const [robot, setRobot] = useState<Robot>({ ...START, spin: 0 });
@@ -99,13 +101,13 @@ export default function HeroPlayground() {
         {!reached && <p className="playground-tip">Tap the keys, or use your arrow keys.</p>}
         <div className="keys" role="group" aria-label="Robot controls">
           <button className="key key-left" onClick={() => press("left")} aria-label="Turn left" disabled={reached}>
-            ↶
+            <KeyLeft aria-hidden />
           </button>
           <button className="key key-forward" onClick={() => press("forward")} aria-label="Move forward" disabled={reached}>
-            ⬆
+            <KeyUp aria-hidden />
           </button>
           <button className="key key-right" onClick={() => press("right")} aria-label="Turn right" disabled={reached}>
-            ↷
+            <KeyRight aria-hidden />
           </button>
         </div>
         <ol
@@ -116,12 +118,17 @@ export default function HeroPlayground() {
             if (el) el.scrollTop = el.scrollHeight;
           }}
         >
-          <li className="mini-block mini-start">▶ when Run is pressed</li>
-          {program.map((c, i) => (
-            <li key={i} className={`mini-block mini-${c}`}>
-              {LABEL[c]}
-            </li>
-          ))}
+          <li className="mini-block mini-start">
+            <Play className="icon" aria-hidden /> when Run is pressed
+          </li>
+          {program.map((c, i) => {
+            const KeyIcon = KEY_ICON[c];
+            return (
+              <li key={i} className={`mini-block mini-${c}`}>
+                <KeyIcon className="icon" aria-hidden /> {LABEL[c]}
+              </li>
+            );
+          })}
         </ol>
         {reached ? (
           <div className="row">

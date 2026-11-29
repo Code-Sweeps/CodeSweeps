@@ -1,4 +1,4 @@
-// Which levels this browser has finished (✓) or finished with the bonus (⭐).
+// Which levels this browser has finished, or finished with the bonus star.
 // Kept in localStorage so the homepage remembers progress between visits.
 // No names or student data: just level ids.
 

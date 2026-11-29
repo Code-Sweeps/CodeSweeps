@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Play } from "../app/icons";
 import { deleteCustomLevel, fromShareCode, nextCustomId, saveCustomLevel, toShareCode } from "./customLevels";
 import { checkPath } from "./pathBuilder";
 import { rangeOf } from "./levels";
@@ -91,7 +92,7 @@ export default function TeacherCorner({ levels, onChange }: Props) {
                   </div>
                   <div className="row">
                     <a className="btn btn-small" href={`#/play/${lvl.id}`}>
-                      ▶ Play
+                      <Play aria-hidden /> Play
                     </a>
                     <a className="btn btn-small" href={`#/teacher/edit/${lvl.id}`}>
                       Edit

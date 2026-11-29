@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, MapView, Party, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -89,10 +90,10 @@ const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { re
 // (across levels); nothing is saved.
 type PanelView = "map" | "both" | "camera";
 let panelChoice: PanelView = "map";
-const PANEL_VIEWS: [PanelView, string][] = [
-  ["map", "🗺 Map"],
-  ["both", "Both"],
-  ["camera", "📷 Camera"],
+const PANEL_VIEWS: [PanelView, string, AppIcon][] = [
+  ["map", "Map", MapView],
+  ["both", "Both", BothViews],
+  ["camera", "Camera", Camera],
 ];
 
 interface Props {
@@ -166,7 +167,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }, []);
 
   const [odometry] = useState(() => new Odometry());
-  // The judge checks the path (its tracker), the 🔔 spots and the star.
+  // The judge checks the path (its tracker), the bell spots and the star.
   const [judge] = useState(() => (level ? new LevelJudge(level) : null));
   const tracker = judge?.tracker ?? null;
   const [stops, setStops] = useState<StopState[]>(() => judge?.stops ?? []);
@@ -314,7 +315,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     });
   }, [s, robot, odometry, runner, tracker, checkpoints]);
 
-  // Listen for songs: a song played while the robot sits on a 🔔 rings it.
+  // Listen for songs: a song played while the robot sits on a bell rings it.
   useEffect(() => {
     if (!judge) return;
     return robot.onSound((id) => {
@@ -486,7 +487,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       <div className="toolbar">
         <div className="toolbar-start">
           <a className="back" href={href({ page: "home" })}>
-            ← All levels
+            <ArrowLeft aria-hidden /> All levels
           </a>
           <div className="toolbar-title">
             {level ? (
@@ -507,7 +508,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         )}
         <div className="toolbar-run">
           <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
-            ↺ Back to start
+            <BackToStart aria-hidden /> Back to start
           </button>
           <RunControls
             target={target}
@@ -537,7 +538,15 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             disabled={!fontLoaded}
             title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
           >
-            {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
+            {mode === "blocks" ? (
+              <>
+                <Code aria-hidden /> Advanced mode
+              </>
+            ) : (
+              <>
+                <Blocks aria-hidden /> Back to blocks
+              </>
+            )}
           </button>
         </div>
 
@@ -550,21 +559,21 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                   ? "Build anything you like, then press Run!"
                   : "Build anything you like, then press Run! To use the Seeing blocks, train the robot to see an object first."}
             </p>
-            {!level && <p className="bonus-goal">⭐ Tap the map to move the star, then drive the robot to it</p>}
+            {!level && <p className="bonus-goal"><Star className="icon" aria-hidden /> Tap the map to move the star, then drive the robot to it</p>}
             {level?.maxBlocks !== undefined && (
               <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
-                🧱 Use {level.maxBlocks} blocks or fewer
+                <BlockLimit className="icon" aria-hidden /> Use {level.maxBlocks} blocks or fewer
                 {mode === "blocks" && <span className="block-count"> (you have {blocksUsed})</span>}
               </p>
             )}
             {level?.bonusBlocks !== undefined && (
-              <p className="bonus-goal">⭐ Bonus: use {level.bonusBlocks} blocks or fewer</p>
+              <p className="bonus-goal"><Star className="icon" aria-hidden /> Bonus: use {level.bonusBlocks} blocks or fewer</p>
             )}
           </div>
 
           <div className={`panel-views panel-${panelView}`}>
             <div className="view-switch panel-switch" role="radiogroup" aria-label="Show the map, the camera, or both">
-              {PANEL_VIEWS.map(([v, label]) => (
+              {PANEL_VIEWS.map(([v, label, ViewIcon]) => (
                 <button
                   key={v}
                   role="radio"
@@ -572,7 +581,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                   className={panelView === v ? "on" : ""}
                   onClick={() => choosePanelView(v)}
                 >
-                  {label}
+                  <ViewIcon aria-hidden /> {label}
                 </button>
               ))}
             </div>
@@ -624,7 +633,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {result && result.kind !== "success" && result.kind !== "star" && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
-                ↺ Try again
+                <BackToStart aria-hidden /> Try again
               </button>
             </div>
           )}
@@ -632,14 +641,14 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {(result?.kind === "success" || result?.kind === "star") && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
-                ↺ Do it again
+                <BackToStart aria-hidden /> Do it again
               </button>
             </div>
           )}
           {result?.kind === "success" &&
             (nextLevel ? (
               <a className="btn btn-run btn-next" href={href({ page: "play", levelId: nextLevel.id })}>
-                Next level →
+                Next level <ArrowRight aria-hidden className="after" />
               </a>
             ) : (
               <a className="btn btn-run btn-next" href={href({ page: "home" })}>
@@ -710,7 +719,9 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
   if (result.kind === "star") {
     return (
       <div className="result result-success">
-        <strong>You reached the star! 🎉</strong>
+        <strong>
+          <Party className="icon" aria-hidden /> You reached the star!
+        </strong>
         <span>Can you get there a different way?</span>
       </div>
     );
@@ -718,9 +729,13 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
   if (result.kind === "success") {
     return (
       <div className="result result-success">
-        <strong>You did it! 🎉</strong>
+        <strong>
+          <Party className="icon" aria-hidden /> You did it!
+        </strong>
         {result.bonus ? (
-          <span>⭐ Bonus star: only {result.blocks} blocks!</span>
+          <span>
+            <Star className="icon" aria-hidden /> Bonus star: only {result.blocks} blocks!
+          </span>
         ) : result.bonusBlocks !== undefined ? (
           <span>
             Can you do it with {result.bonusBlocks} blocks or fewer? You used {result.blocks}.
@@ -751,8 +766,10 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
   if (result.kind === "silent") {
     return (
       <div className="result result-fail">
-        <strong>The 🔔 didn't ring!</strong>
-        <span>Stop right on the 🔔, then play “{songName(result.song)}”.</span>
+        <strong>
+          <Bell className="icon" aria-hidden /> The bell didn't ring!
+        </strong>
+        <span>Stop right on the bell, then play “{songName(result.song)}”.</span>
       </div>
     );
   }
@@ -761,7 +778,7 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
       <div className="result result-fail">
         <strong>Wrong tune!</strong>
         <span>
-          You played “{songName(result.played)}”, but this 🔔 needs “{songName(result.song)}”.
+          You played “{songName(result.played)}”, but this bell needs “{songName(result.song)}”.
         </span>
       </div>
     );

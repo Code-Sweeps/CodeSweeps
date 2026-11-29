@@ -1,4 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { ArrowLeft, ArrowRight } from "../app/icons";
 import { CameraView, latestFrame, webcam } from "../frames";
 import {
   captureNothing,
@@ -119,7 +120,7 @@ export default function TeachPanel({ onBack }: Props) {
         </div>
         {onBack && (
           <button className="btn btn-primary" onClick={onBack}>
-            ← Back to coding
+            <ArrowLeft aria-hidden /> Back to coding
           </button>
         )}
       </header>
@@ -252,7 +253,7 @@ export default function TeachPanel({ onBack }: Props) {
             </button>
             {labels.length > 0 && onBack && (
               <button className="btn btn-small teach-code" onClick={onBack} disabled={capturing}>
-                Code with it →
+                Code with it <ArrowRight aria-hidden className="after" />
               </button>
             )}
           </div>

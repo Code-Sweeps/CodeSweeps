@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { KeyDown, KeyLeft, KeyRight, KeyUp, KeyUpLeft, KeyUpRight, Music, Repeat, Timer, Undo, type AppIcon } from "../app/icons";
 import TrackView from "./TrackView";
 import { DEFAULT_TOLERANCE_CM, RANGES, pathMm } from "./levels";
 import { nextCustomId, saveCustomLevel } from "./customLevels";
@@ -21,15 +22,15 @@ import "./levels.css";
 // The level maker: teachers build a path from the same moves kids use, pick
 // which blocks are allowed, and save it as a class level.
 
-const BLOCK_CHOICES: { type: string; label: string }[] = [
-  { type: "move_forward", label: "⬆ Move forward" },
-  { type: "move_backward", label: "⬇ Move back" },
-  { type: "turn_left", label: "⬅ Turn left 90°" },
-  { type: "turn_right", label: "➡ Turn right 90°" },
-  { type: "turn", label: "↖ ↗ ⬇ All turns (45°, 90°, turn around)" },
-  { type: "repeat_times", label: "↻ Repeat" },
-  { type: "wait_seconds", label: "⏱ Wait" },
-  { type: "play_song", label: "♪ Play song" },
+const BLOCK_CHOICES: { type: string; label: string; icon: AppIcon }[] = [
+  { type: "move_forward", label: "Move forward", icon: KeyUp },
+  { type: "move_backward", label: "Move back", icon: KeyDown },
+  { type: "turn_left", label: "Turn left 90°", icon: KeyLeft },
+  { type: "turn_right", label: "Turn right 90°", icon: KeyRight },
+  { type: "turn", label: "All turns (45°, 90°, turn around)", icon: KeyUpRight },
+  { type: "repeat_times", label: "Repeat", icon: Repeat },
+  { type: "wait_seconds", label: "Wait", icon: Timer },
+  { type: "play_song", label: "Play song", icon: Music },
 ];
 
 interface Props {
@@ -155,7 +156,7 @@ export default function LevelMaker({
                 className="btn btn-move"
                 onClick={() => push({ kind: "forward", steps: stepsToAdd })}
               >
-                ⬆ Forward {stepsToAdd}
+                <KeyUp aria-hidden /> Forward {stepsToAdd}
               </button>
               <div className="stepper" aria-label="Steps to add">
                 <button
@@ -177,16 +178,16 @@ export default function LevelMaker({
             </div>
             <div className="turn-group" role="group" aria-label="Turn">
               <button className="btn btn-move" onClick={() => push(left(90))}>
-                ↶ Left 90°
+                <KeyLeft aria-hidden /> Left 90°
               </button>
               <button className="btn btn-move btn-move-small" onClick={() => push(left(45))}>
-                ↶ 45°
+                <KeyUpLeft aria-hidden /> Left 45°
               </button>
               <button className="btn btn-move btn-move-small" onClick={() => push(right(45))}>
-                45° ↷
+                <KeyUpRight aria-hidden /> Right 45°
               </button>
               <button className="btn btn-move" onClick={() => push(right(90))}>
-                Right 90° ↷
+                <KeyRight aria-hidden /> Right 90°
               </button>
             </div>
             <button
@@ -194,7 +195,7 @@ export default function LevelMaker({
               onClick={() => setMoves((m) => m.slice(0, -1))}
               disabled={moves.length === 0}
             >
-              ↩ Undo
+              <Undo aria-hidden /> Undo
             </button>
             <button
               className="btn btn-small"
@@ -319,7 +320,7 @@ export default function LevelMaker({
                       disabled={isRequired}
                       onChange={() => toggleBlock(b.type)}
                     />
-                    {b.label}
+                    <b.icon className="icon" aria-hidden /> {b.label}
                   </label>
                 );
               })}

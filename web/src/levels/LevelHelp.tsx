@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Hint, Lock, LockOpen } from "../app/icons";
 import type * as Blockly from "blockly";
 import AnswerBlocks from "./AnswerBlocks";
 import { ANSWER_AFTER_FAILS, answerFor, hintsFor } from "./help";
@@ -36,10 +37,12 @@ export default function LevelHelp({ level, fails, mode, theme }: Props) {
       <div className="row">
         {read < unlocked ? (
           <button className="btn btn-small" onClick={() => setRead(read + 1)}>
-            💡 {read === 0 ? "Show a hint" : "Show another hint"}
+            <Hint aria-hidden /> {read === 0 ? "Show a hint" : "Show another hint"}
           </button>
         ) : (
-          read < hints.length && <span className="help-note">💡 Another hint after your next try</span>
+          read < hints.length && <span className="help-note">
+              <Hint className="icon" aria-hidden /> Another hint after your next try
+            </span>
         )}
         {answer && !showAnswer && (
           <button
@@ -48,7 +51,8 @@ export default function LevelHelp({ level, fails, mode, theme }: Props) {
             onClick={() => setShowAnswer(true)}
             title={left > 0 ? `Try ${left} more ${left === 1 ? "time" : "times"} to unlock the answer` : undefined}
           >
-            {left > 0 ? `🔒 Answer unlocks in ${left} ${left === 1 ? "try" : "tries"}` : "🔓 Show the answer"}
+            {left > 0 ? <Lock aria-hidden /> : <LockOpen aria-hidden />}
+            {left > 0 ? `Answer unlocks in ${left} ${left === 1 ? "try" : "tries"}` : "Show the answer"}
           </button>
         )}
       </div>

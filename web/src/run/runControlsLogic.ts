@@ -40,7 +40,8 @@ export function isStopKey(e: Pick<KeyboardEvent, "key" | "target">): boolean {
 }
 
 export interface RunLabel {
-  icon: string;
+  /** Which icon the button shows (RunControls draws it). */
+  icon: "play" | "busy" | "back" | "done";
   text: string;
   /** Picks the button's look: ready to run, busy, driving back, or just finished. */
   tone: "go" | "busy" | "back" | "done";
@@ -51,8 +52,8 @@ export interface RunLabel {
  * separate status label): running, driving back, done, or ready.
  */
 export function runLabel(status: RunStatus, target: Target): RunLabel {
-  if (status === "running") return { icon: "⏳", text: "Running…", tone: "busy" };
-  if (status === "rewinding") return { icon: "↺", text: "Going back…", tone: "back" };
-  if (status === "finished") return { icon: "✓", text: "Done! Run again", tone: "done" };
-  return { icon: "▶", text: target === "real" ? "Run on robot" : "Run", tone: "go" };
+  if (status === "running") return { icon: "busy", text: "Running…", tone: "busy" };
+  if (status === "rewinding") return { icon: "back", text: "Going back…", tone: "back" };
+  if (status === "finished") return { icon: "done", text: "Done! Run again", tone: "done" };
+  return { icon: "play", text: target === "real" ? "Run on robot" : "Run", tone: "go" };
 }

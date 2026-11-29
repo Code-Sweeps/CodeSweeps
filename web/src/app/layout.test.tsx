@@ -11,13 +11,13 @@ describe("ViewSwitch", () => {
   it("shows Code and Train, with the current one chosen", () => {
     const html = renderToStaticMarkup(<ViewSwitch view="code" onChange={() => {}} />);
     expect(html).toMatch(/role="radiogroup"/);
-    expect(html).toMatch(/aria-checked="true" class="on">🧩 Code/);
-    expect(html).toMatch(/aria-checked="false" class="">👁 Train/);
+    expect(html).toMatch(/aria-checked="true" class="on"><svg[^>]*>.*?<\/svg> Code/);
+    expect(html).toMatch(/aria-checked="false" class=""><svg[^>]*>.*?<\/svg> Train/);
   });
 
   it("marks Train when it is chosen", () => {
     const html = renderToStaticMarkup(<ViewSwitch view="teach" onChange={() => {}} />);
-    expect(html).toMatch(/aria-checked="true" class="on">👁 Train/);
+    expect(html).toMatch(/aria-checked="true" class="on"><svg[^>]*>.*?<\/svg> Train/);
   });
 });
 

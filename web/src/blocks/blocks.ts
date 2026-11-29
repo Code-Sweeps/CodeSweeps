@@ -1,4 +1,5 @@
 import * as Blockly from "blockly";
+import { ICON_SIZE, icon, iconImage } from "./blockIcons";
 import { javascriptGenerator } from "blockly/javascript";
 import { listLabels } from "../vision";
 
@@ -78,8 +79,9 @@ class ObjectDropdown extends Blockly.FieldDropdown {
   }
 }
 
-// U+FE0E asks for the plain text arrow, not a coloured emoji, so the turn
-// arrows look like the move blocks' arrows.
+// The move and turn blocks keep their solid arrow characters (the other
+// blocks have icons). U+FE0E asks for the plain text arrow, not a coloured
+// emoji.
 const T = "\uFE0E";
 
 /**
@@ -114,14 +116,15 @@ export function defineBlocks(): void {
   Blockly.common.defineBlocksWithJsonArray([
     {
       type: START_BLOCK,
-      message0: "▶ when Run is pressed",
+      message0: "%1 when Run is pressed",
+      args0: [icon("start")],
       nextStatement: null,
       colour: COLOURS.events,
       tooltip: "Your program starts here.",
     },
     {
       type: "move_forward",
-      message0: "⬆ move forward %1 steps",
+      message0: `⬆${T} move forward %1 steps`,
       args0: [{ type: "field_number", name: "STEPS", value: 3, min: 1, max: 10, precision: 1 }],
       previousStatement: null,
       nextStatement: null,
@@ -130,7 +133,7 @@ export function defineBlocks(): void {
     },
     {
       type: "move_backward",
-      message0: "⬇ move back %1 steps",
+      message0: `⬇${T} move back %1 steps`,
       args0: [{ type: "field_number", name: "STEPS", value: 3, min: 1, max: 10, precision: 1 }],
       previousStatement: null,
       nextStatement: null,
@@ -152,8 +155,8 @@ export function defineBlocks(): void {
     })),
     {
       type: "play_song",
-      message0: "♪ play %1",
-      args0: [{ type: "field_dropdown", name: "SONG", options: SONGS }],
+      message0: "%1 play %2",
+      args0: [icon("song"), { type: "field_dropdown", name: "SONG", options: SONGS }],
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.sound,
@@ -161,8 +164,8 @@ export function defineBlocks(): void {
     },
     {
       type: "repeat_times",
-      message0: "↻ repeat %1 times",
-      args0: [{ type: "field_number", name: "TIMES", value: 4, min: 1, max: 10, precision: 1 }],
+      message0: "%1 repeat %2 times",
+      args0: [icon("repeat"), { type: "field_number", name: "TIMES", value: 4, min: 1, max: 10, precision: 1 }],
       message1: "%1",
       args1: [{ type: "input_statement", name: "DO" }],
       previousStatement: null,
@@ -172,8 +175,8 @@ export function defineBlocks(): void {
     },
     {
       type: "wait_seconds",
-      message0: "⏱ wait %1 seconds",
-      args0: [{ type: "field_number", name: "SECONDS", value: 1, min: 0.5, max: 10, precision: 0.5 }],
+      message0: "%1 wait %2 seconds",
+      args0: [icon("wait"), { type: "field_number", name: "SECONDS", value: 1, min: 0.5, max: 10, precision: 0.5 }],
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.control,
@@ -181,12 +184,18 @@ export function defineBlocks(): void {
     },
   ]);
 
+  const seeIcon = () => {
+    const { src, alt } = iconImage("see");
+    return new Blockly.FieldImage(src, ICON_SIZE, ICON_SIZE, alt);
+  };
+
   // The Seeing blocks. Their dropdowns are filled when opened, so they are
   // defined in code instead of JSON.
   Blockly.Blocks[WHEN_I_SEE] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField("👁 when I see")
+        .appendField(seeIcon())
+        .appendField("when I see")
         .appendField<string>(new ObjectDropdown(), "OBJECT");
       this.setNextStatement(true);
       this.setColour(COLOURS.see);
@@ -196,7 +205,8 @@ export function defineBlocks(): void {
   Blockly.Blocks[IF_I_SEE] = {
     init(this: Blockly.Block) {
       this.appendDummyInput()
-        .appendField("👁 if I see")
+        .appendField(seeIcon())
+        .appendField("if I see")
         .appendField<string>(new ObjectDropdown(), "OBJECT");
       this.appendStatementInput("DO");
       this.appendDummyInput().appendField("else");
