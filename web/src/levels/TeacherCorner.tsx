@@ -70,7 +70,7 @@ export default function TeacherCorner({ levels, onChange }: Props) {
         </p>
       )}
 
-      <section className="card">
+      <section className="card tint-peach">
         <h2>Your class levels</h2>
         {levels.length === 0 ? (
           <p className="empty">
@@ -113,7 +113,7 @@ export default function TeacherCorner({ levels, onChange }: Props) {
         )}
       </section>
 
-      <section className="card">
+      <section className="card tint-sky">
         <h2>Add a level from another teacher</h2>
         <p className="muted">Paste a share code from Teacher corner on another computer.</p>
         <textarea
@@ -128,7 +128,7 @@ export default function TeacherCorner({ levels, onChange }: Props) {
         </button>
       </section>
 
-      <section className="card tips">
+      <section className="card tint-butter tips">
         <h2>Tips</h2>
         <ul>
           <li>Class levels are saved in this browser only. Use share codes to move them to the smartboard computer.</li>

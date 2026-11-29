@@ -153,17 +153,20 @@ function MiniPath({ level }: { level: Level }) {
 function HeroPicture() {
   return (
     <svg className="hero-pic" viewBox="0 0 320 240" role="img" aria-label="A robot following a dotted path to a star">
-      <rect x="0" y="0" width="320" height="240" rx="20" fill="#eef4ff" />
-      <path d="M60 190 H150 V80 H250" fill="none" stroke="#93b4f5" strokeWidth="16" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M60 190 H150 V80 H250" fill="none" stroke="#2563eb" strokeWidth="4" strokeDasharray="10 10" strokeLinecap="round" strokeLinejoin="round" />
-      <text x="250" y="94" fontSize="40" textAnchor="middle">
+      <rect x="0" y="0" width="320" height="240" rx="28" fill="#dcebff" />
+      <circle cx="270" cy="200" r="46" fill="#ebe1ff" />
+      <circle cx="40" cy="40" r="30" fill="#fff3c4" />
+      <path d="M60 190 H150 V80 H250" fill="none" stroke="#ffffff" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M60 190 H150 V80 H250" fill="none" stroke="#8fb4ff" strokeWidth="5" strokeDasharray="2 14" strokeLinecap="round" strokeLinejoin="round" />
+      <text x="252" y="96" fontSize="44" textAnchor="middle">
         ⭐
       </text>
+      <circle cx="60" cy="190" r="10" fill="#9be3b4" />
       <g transform="translate(150 140)">
-        <circle r="34" fill="#334155" />
-        <circle r="26" fill="#475569" />
-        <circle r="7" fill="#22c55e" />
-        <path d="M0 -34 V-20" stroke="#e2e8f0" strokeWidth="5" strokeLinecap="round" />
+        <circle r="36" fill="#5f6377" />
+        <circle r="28" fill="#7b8098" />
+        <circle r="8" fill="#9be3b4" />
+        <path d="M0 -36 V-22" stroke="#fffaf2" strokeWidth="6" strokeLinecap="round" />
       </g>
     </svg>
   );

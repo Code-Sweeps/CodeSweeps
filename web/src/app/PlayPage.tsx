@@ -14,6 +14,7 @@ import { PathTracker, type Pt } from "../levels/pathTracker";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { href } from "./routes";
+import { kidsTheme } from "./blocklyTheme";
 
 // One level (or free play): blocks on the left, the track, camera and results
 // on the right. The robot is swapped for the real one here later; it only needs
@@ -34,6 +35,22 @@ type Result =
   | null;
 
 const ORIGIN: Pose = { x: 0, y: 0, heading: 0 };
+
+// Bigger blocks and the kids' theme. Defined once so the workspace isn't rebuilt.
+const WORKSPACE_OPTIONS: Blockly.BlocklyOptions = {
+  theme: kidsTheme,
+  zoom: { controls: true, wheel: true, startScale: 1.1, maxScale: 2, minScale: 0.6 },
+  grid: { spacing: 36, length: 3, colour: "#ece4d8", snap: true },
+};
+
+// Blockly measures block text when it draws, so wait for the rounded font first.
+const fontsReady: Promise<unknown> =
+  typeof document !== "undefined" && document.fonts
+    ? Promise.race([
+        document.fonts.load('800 15pt "Nunito Variable"'),
+        new Promise((r) => setTimeout(r, 1500)),
+      ])
+    : Promise.resolve();
 
 // One robot for the whole visit, shared by every level, so switching levels
 // doesn't start extra timers (and the real robot keeps one connection).
@@ -66,6 +83,15 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [offTrack, setOffTrack] = useState(false);
   const [result, setResult] = useState<Result>(null);
   const [showHint, setShowHint] = useState(false);
+  const [fontLoaded, setFontLoaded] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    fontsReady.then(() => alive && setFontLoaded(true));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   const [odometry] = useState(() => new Odometry());
   const [tracker] = useState(() => (level ? new PathTracker(pathMm(level), toleranceMm(level)) : null));
@@ -195,13 +221,15 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </div>
 
       <main className="main">
-        <BlocklyWorkspace onReady={onReady} />
+        {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
 
         <aside className="panel">
-          <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
-          {level?.bonusBlocks !== undefined && (
-            <p className="bonus-goal">⭐ Bonus: use {level.bonusBlocks} blocks or fewer</p>
-          )}
+          <div className="panel-goal">
+            <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
+            {level?.bonusBlocks !== undefined && (
+              <p className="bonus-goal">⭐ Bonus: use {level.bonusBlocks} blocks or fewer</p>
+            )}
+          </div>
 
           <div className="panel-views">
             <TrackView

@@ -8,6 +8,7 @@ import { loadCustomLevels } from "../levels/customLevels";
 import { loadProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { go, href, parseRoute, type Route } from "./routes";
+import "@fontsource-variable/nunito"; // bundled so it works offline in class
 import "./App.css";
 
 // The app shell: a slim top bar and one page at a time, picked from the URL hash.
