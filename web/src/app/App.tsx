@@ -7,6 +7,7 @@ import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } fro
 import { createFakeRobot, type Pose } from "../robot/fakeRobot";
 import { createEsp32Robot, type ConnectionStatus } from "../robot/esp32Robot";
 import RunControls, { type Target } from "../run/RunControls";
+import RobotSees from "../run/RobotSees";
 import { DEFAULT_WORLD } from "../robot/simWorld";
 import SimulatorView from "../sim/SimulatorView";
 import TrackView from "../levels/TrackView";
@@ -356,6 +357,8 @@ export default function App() {
             <>
               <h2 className="level-title">Free play</h2>
               <p className="instructions">Build anything you like!</p>
+              {/* Camera slot: the vision module (WS2-3) plugs in here as the source. */}
+              <RobotSees source={null} />
             </>
           )}
 
