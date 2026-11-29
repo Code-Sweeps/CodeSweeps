@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Hint, Info, MapView, Party, Repeat, Star, type AppIcon } from "./icons";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Hint, Info, MapView, Question, Party, Repeat, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -41,6 +41,7 @@ import TeachSlot from "./TeachSlot";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 import InfoButton from "./InfoButton";
+import { toggleTutorial } from "./pageHelpSteps";
 
 // One level (or free play): blocks on the left, the track, camera and results
 // on the right. Programs run on the simulator unless the teacher picked the
@@ -647,7 +648,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           )}
 
           <div className={`panel-views panel-${panelView}`} data-help="play-arena">
-            {/* What to do (info), hints after a failed try, and the bonus or free play's star open as dialogs. */}
+            {/* What to do (info), the tour (?), hints after a failed try, and the bonus or free play's star. */}
             <div className="panel-bar" data-help="play-goal">
               <InfoButton
                 icon={Info}
@@ -666,6 +667,16 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                   see backwards.
                 </p>
               </InfoButton>
+              {/* The Free play tutorial (PageHelp); it takes kids to Free play. */}
+              <button
+                type="button"
+                className="info-btn"
+                aria-label="How to play: a short tour"
+                title="How to play"
+                onClick={toggleTutorial}
+              >
+                <Question aria-hidden />
+              </button>
               {!level && (
                 <InfoButton icon={Star} label="The star" tone="star" title="Drive to the star">
                   <p className="info-goal">Tap the map to move the star, then drive the robot to it.</p>
