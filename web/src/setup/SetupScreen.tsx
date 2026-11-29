@@ -3,7 +3,7 @@ import CameraView from "../frames/CameraView";
 import { STATUS_LABEL, type ConnectionStatus } from "../robot/esp32Robot";
 import { getSession, loadUrl, normaliseUrl, saveUrl, setTarget, useTarget } from "../app/robotSession";
 import type { Target } from "../run/runControlsLogic";
-import "../run/RunControls.css"; // the connection light
+import "../run/ConnectionPill.css"; // the connection light
 import "./SetupScreen.css";
 
 // Teacher setup (#41), at the top of Teacher corner: which robot programs run

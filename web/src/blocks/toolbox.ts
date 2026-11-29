@@ -69,10 +69,10 @@ export const toolbox: Toolbox = {
  */
 export function toolboxWith(taught: string[]): Toolbox {
   const chips: ToolboxBlock[] = taught.map((name) => ({ kind: "block", type: WHEN_I_SEE, fields: { OBJECT: name } }));
-  const hint: ToolboxItem[] = taught.length === 0 ? [{ kind: "label", text: "Teach the robot an object first" }] : [];
+  const hint: ToolboxItem[] = taught.length === 0 ? [{ kind: "label", text: "Train the robot to see an object first" }] : [];
   const teach: ToolboxButton = {
     kind: "button",
-    text: taught.length === 0 ? "Teach the robot" : "Teach another object",
+    text: taught.length === 0 ? "Train the robot" : "Train another object",
     callbackKey: TEACH_BUTTON,
   };
   return {

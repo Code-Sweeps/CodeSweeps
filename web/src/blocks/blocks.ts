@@ -33,7 +33,7 @@ export const WHEN_I_SEE = "when_i_see";
 export const IF_I_SEE = "if_i_see";
 
 /** Shown in a Seeing dropdown before anything is taught. Its value is "". */
-const NOTHING_TAUGHT = "(teach something first)";
+const NOTHING_TAUGHT = "(train something first)";
 
 // Where the Seeing dropdowns get their names: the objects taught on the Teach
 // page. Tests replace it.

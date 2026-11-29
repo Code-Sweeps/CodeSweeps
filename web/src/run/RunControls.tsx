@@ -1,18 +1,18 @@
 import { useEffect } from "react";
 import type { RunStatus } from "../runtime/runtime";
 import { isStopKey, runLabel, runState, type Target } from "./runControlsLogic";
-import { STATUS_LABEL, type ConnectionStatus } from "../robot/esp32Robot";
+import type { ConnectionStatus } from "../robot/esp32Robot";
 import "./RunControls.css";
 
-// The Run controls for the top bar: a big green Run, a big red STOP that is
-// never disabled, and which robot the program runs on. The Run button shows the
-// run's state itself (running, going back, done), so there's no status label;
-// a hidden live region still announces it to screen readers.
+// The Run controls for the play page's toolbar: a big green Run and a big red
+// STOP that is never disabled. The Run button shows the run's state itself
+// (a spinner while running, going back, done), so there's no status label;
+// a hidden live region still announces it to screen readers. Whether the robot
+// is connected is shown in the site's top bar (ConnectionPill).
 //
 // - The simulator is the default, and Run works there whenever no program is running.
-// - Only the teacher picks the real robot (Teacher corner, #41); kids see which
-//   one is on but can't switch it here. Run is disabled while the real robot
-//   isn't connected.
+// - Only the teacher picks the real robot (Teacher corner, #41). Run is
+//   disabled while the real robot is the target and isn't connected.
 // - STOP stops whichever robot is running. Escape and space also press it.
 
 export type { Target };
@@ -58,24 +58,14 @@ export default function RunControls({ target, status, link, blocked = false, onR
         {STATUS_TEXT[status]}
       </span>
 
-      {/* Which robot: set by the teacher, shown here, not switchable by kids. */}
-      {target === "real" ? (
-        <span className={`link link-${link}`} title="Your teacher chose the real robot">
-          <span className="dot" aria-hidden /> 🤖 {STATUS_LABEL[link]}
-        </span>
-      ) : (
-        <span className="robot-badge" title="Your teacher chose the simulator">
-          🖥 Simulator
-        </span>
-      )}
-
       <button
         className={`btn btn-run run-btn run-btn-go run-${label.tone}`}
         onClick={onRun}
         disabled={!canRun}
         aria-description={reason || undefined}
       >
-        <span aria-hidden>{label.icon}</span> {label.text}
+        {label.tone === "busy" ? <span className="spinner" aria-hidden /> : <span aria-hidden>{label.icon}</span>}{" "}
+        {label.text}
       </button>
       <button className="btn btn-stop run-btn run-btn-stop" onClick={onStop}>
         <span aria-hidden>■</span> STOP

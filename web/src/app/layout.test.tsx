@@ -8,25 +8,25 @@ import TeachSlot from "./TeachSlot";
 // hand; see the PR.
 
 describe("ViewSwitch", () => {
-  it("shows Code and Teach, with the current one chosen", () => {
+  it("shows Code and Train, with the current one chosen", () => {
     const html = renderToStaticMarkup(<ViewSwitch view="code" onChange={() => {}} />);
     expect(html).toMatch(/role="radiogroup"/);
     expect(html).toMatch(/aria-checked="true" class="on">🧩 Code/);
-    expect(html).toMatch(/aria-checked="false" class="">👁 Teach/);
+    expect(html).toMatch(/aria-checked="false" class="">👁 Train/);
   });
 
-  it("marks Teach when it is chosen", () => {
+  it("marks Train when it is chosen", () => {
     const html = renderToStaticMarkup(<ViewSwitch view="teach" onChange={() => {}} />);
-    expect(html).toMatch(/aria-checked="true" class="on">👁 Teach/);
+    expect(html).toMatch(/aria-checked="true" class="on">👁 Train/);
   });
 });
 
 describe("TeachSlot", () => {
-  it("holds the Teach panel: a camera, and what Teach mode is for", () => {
+  it("holds the Train panel: a camera, and what Train mode is for", () => {
     const html = renderToStaticMarkup(<TeachSlot onBack={() => {}} />);
-    expect(html).toMatch(/aria-label="Teach the robot"/);
+    expect(html).toMatch(/aria-label="Train the robot"/);
     expect(html).toMatch(/aria-label="Live phone camera"/);
-    expect(html).toMatch(/Teach the robot an object/);
+    expect(html).toMatch(/Train the robot to see an object/);
     expect(html).toMatch(/Back to coding/);
   });
 });

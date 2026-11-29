@@ -9,6 +9,9 @@ import { loadCustomLevels } from "../levels/customLevels";
 import { loadProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { go, href, parseRoute, type Route } from "./routes";
+import { getSession } from "./robotSession";
+import ConnectionPill from "../run/ConnectionPill";
+import type { ConnectionStatus } from "../robot/esp32Robot";
 import "@fontsource-variable/lexend"; // fonts are bundled so they work offline in class
 import "@fontsource/lilita-one";
 import "./App.css";
@@ -19,6 +22,10 @@ export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
   const [customLevels, setCustomLevels] = useState<Level[]>(() => loadCustomLevels());
   const [progress, setProgress] = useState<LevelProgress>(() => loadProgress());
+  // The real robot's connection, for the top bar.
+  const { real } = getSession();
+  const [link, setLink] = useState<ConnectionStatus>(() => real.getStatus());
+  useEffect(() => real.onStatus(setLink), [real]);
 
   useEffect(() => {
     const onHash = () => {
@@ -87,6 +94,7 @@ export default function App() {
           </span>
           Roomba Coder
         </a>
+        <ConnectionPill link={link} />
         <nav className="sitenav" aria-label="Main">
           <a className={active === "home" || active === "play" ? "active" : ""} href={href({ page: "home" })}>
             Levels

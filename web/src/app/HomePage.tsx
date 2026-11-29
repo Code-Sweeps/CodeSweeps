@@ -17,7 +17,7 @@ export default function HomePage({ customLevels, progress }: Props) {
     <main className="page">
       <section className="hero">
         <div className="hero-text">
-          <h1>Teach the robot where to go.</h1>
+          <h1>Train the robot where to go.</h1>
           <p className="lede">
             Snap blocks together, press Run, and a real robot drives your path across the classroom floor. Try it here
             first: drive to the star.

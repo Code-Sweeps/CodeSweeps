@@ -167,12 +167,12 @@ describe("Seeing toolbox", () => {
     expect(blocks(toolboxWith([])).map((b) => b.type)).toEqual([WHEN_I_SEE, IF_I_SEE]);
   });
 
-  it("tells the kid to teach the robot an object while nothing is taught", () => {
-    expect(labels(toolboxWith([]))).toEqual(["Teach the robot an object first"]);
+  it("tells the kid to train the robot on an object while nothing is trained", () => {
+    expect(labels(toolboxWith([]))).toEqual(["Train the robot to see an object first"]);
     expect(labels(toolboxWith(["apple"]))).toEqual([]);
   });
 
-  it("always offers a way to the Teach page", () => {
+  it("always offers a way to the Train page", () => {
     expect(buttons(toolboxWith([]))).toEqual([TEACH_BUTTON]);
     expect(buttons(toolboxWith(["apple"]))).toEqual([TEACH_BUTTON]);
   });

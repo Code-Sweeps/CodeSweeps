@@ -103,6 +103,13 @@ body {
   gap: 10px;
   margin-left: auto;
 }
+/* The robot's connection pill sits on the right, just before Levels. */
+.sitebar > .link {
+  margin-left: auto;
+}
+.sitebar > .link + .sitenav {
+  margin-left: 0;
+}
 .sitenav a {
   color: var(--ink);
   text-decoration: none;
@@ -926,6 +933,19 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* The block editor or the code, with Advanced mode floating in its top-right corner. */
+.editor-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  position: relative;
+}
+.editor-mode {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
+}
 /* Holds the block editor; hidden (but kept) while advanced mode shows code. */
 .editor-slot {
   flex: 1;
@@ -1244,10 +1264,22 @@ svg.track {
 /* ---- Blockly, matched to the floor ---- */
 .blocklyToolbox {
   border-right: var(--line);
-  padding-top: 10px;
+  padding: 4px 0;
+}
+/* Each category is a full-width row, with a little space above and below so they are easier to tap. */
+.blocklyToolboxCategoryContainer {
+  margin: 6px 0;
 }
 .blocklyToolboxCategory {
-  padding: 6px 4px;
+  display: flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px 0 10px;
+  background: var(--paper);
+  cursor: pointer;
+}
+.blocklyToolboxCategory:hover {
+  filter: brightness(0.96);
 }
 .blocklyToolboxCategoryLabel,
 .blocklyTreeLabel {
