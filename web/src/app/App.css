@@ -780,9 +780,9 @@ body {
 }
 .toolbar {
   display: flex;
-  flex-wrap: wrap; /* wrap onto a second row rather than squash the level title */
+  flex-wrap: wrap; /* on smaller screens the run controls drop to a second row */
   align-items: center;
-  gap: 12px 14px;
+  gap: 10px 14px;
   padding: 12px 22px 16px;
   background: var(--butter-key);
   border-bottom: var(--line);
@@ -808,6 +808,24 @@ body {
   transform: translateY(3px);
   box-shadow: none;
 }
+/* Toolbar groups (WS9-1): where you are, Code / Teach and advanced mode,
+   then the run controls. Each group stays on one line. */
+.toolbar-start {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 340px;
+  min-width: 0;
+}
+.toolbar-modes,
+.toolbar-run {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.toolbar-run {
+  margin-left: auto;
+}
 .toolbar-title {
   display: flex;
   align-items: center;
@@ -819,6 +837,43 @@ body {
   font-weight: 800;
   font-size: 26px;
   letter-spacing: -0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.toolbar-level {
+  white-space: nowrap;
+}
+
+/* Code / Teach toggle */
+.view-switch {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border: var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+}
+.view-switch button {
+  font: inherit;
+  font-weight: 800;
+  font-size: 18px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: none;
+  border-radius: 11px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+}
+.view-switch button.on {
+  background: var(--lilac-key);
+  color: var(--ink);
+}
+.view-switch button:focus-visible {
+  outline: 4px solid #4c8dff;
+  outline-offset: 2px;
 }
 .toolbar-level {
   font-weight: 700;
@@ -854,6 +909,54 @@ body {
   flex: 1;
   display: flex;
   min-height: 0;
+}
+/* Hidden in Teach mode, but kept, so the block editor keeps the kid's program. */
+.main[hidden] {
+  display: none;
+}
+
+/* Teach mode: big camera on the left, the Teach panel (#12) on the right. */
+.teach-slot {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
+  gap: 24px;
+  padding: 24px;
+  overflow-y: auto;
+}
+.teach-camera {
+  /* square camera, but never taller than the screen below the toolbar */
+  width: min(100%, calc(100vh - 330px));
+  justify-self: center;
+  background: var(--paper);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--sticker);
+  padding: 12px;
+  align-self: start;
+}
+.teach-side {
+  background: var(--lilac);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--sticker);
+  padding: 20px 24px;
+  align-self: start;
+}
+.teach-side h2 {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 32px;
+  margin: 0 0 10px;
+}
+.teach-side p {
+  font-size: 20px;
+  margin: 0 0 12px;
+}
+.teach-soon {
+  font-weight: 800;
+  color: var(--lilac-deep);
 }
 .blockly-area {
   flex: 1;

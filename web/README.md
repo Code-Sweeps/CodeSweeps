@@ -16,7 +16,7 @@ npm run build    # typecheck + production build
 
 To test the real-robot path without hardware, start the network stub ESP32
 (`cd shared && npm install && npm run fake-esp32`, see `shared/README.md`),
-switch the app to **Real robot**, and connect to `localhost`. Opening
+in **Teacher corner** choose **Real robot** and connect to `localhost`. Opening
 `http://localhost:5173/?robot=<esp32-ip>` fills in the address; the app still
 starts on the simulator until you choose the real robot.
 
@@ -51,7 +51,9 @@ Empty folders have a README saying which issues fill them.
 | `src/robot/types.ts` | The `Robot` interface. The fake robot, simulator and real ESP32 connection all implement it. |
 | `src/robot/fakeRobot.ts` | Pretend Roomba: turns `drive` into encoder counts and a pose. Use it until the real robot works. |
 | `src/robot/esp32Robot.ts` | The real Roomba via the ESP32 WebSocket (`createEsp32Robot(url)`): contract messages, auto-reconnect, connection status (`connected` / `silent` / `reconnecting`), stop on page close. |
-| `src/run/RunControls.tsx` | Run, STOP (also Escape and space), simulator / real robot switch and the connection light, for the top bar. |
+| `src/run/RunControls.tsx` | Run, STOP (also Escape and space), and which robot is on (badge or connection light), for the top bar. |
+| `src/setup/SetupScreen.tsx` | Teacher setup in Teacher corner: simulator / real robot, robot address and Beep, camera test, reset. |
+| `src/app/robotSession.ts` | The robots for the visit and the teacher's simulator / real robot choice, shared by the play pages and setup. |
 | `src/robot/simWorld.ts` | Simulator arena for the fake robot: walls, boxes, collisions and front-bumper sensing. |
 | `src/levels/odometry.ts` | Works out the robot's position from its wheel encoders; same for both robots. |
 | `src/robot/encoders.ts` | Roomba encoder maths (mm per count, turn counts, 16-bit wraparound). |
@@ -62,12 +64,12 @@ Empty folders have a README saying which issues fill them.
 | `src/runtime/runtime.ts` | Runs generated code in JS-Interpreter: encoder-based moves, 200 ms drive heartbeat, highlighting, STOP, "robot not answering" timeout. |
 | `src/blocks/BlocklyWorkspace.tsx` | Mounts Blockly (zelos renderer, local media so it works offline). |
 | `src/app/App.tsx` | The app shell: picks the page from the URL hash (home, play, free play, teacher corner, level maker). |
-| `src/app/PlayPage.tsx` | One level or free play: owns the simulator and real robot, the runners, the robot address form and the panels. |
+| `src/app/PlayPage.tsx` | One level or free play: the runners, the track or arena, camera and results. Runs on the robot the teacher chose. |
 
 ### Plugging in the simulator or the real robot
 
-Both robots implement `Robot` and are created once in `src/app/PlayPage.tsx`
-(`getSession()`); the toolbar switch picks which one the program runs on.
+Both robots implement `Robot` and are created once
+(`src/app/robotSession.ts`); the teacher picks which one programs run on in Teacher corner.
 Nothing in the blocks or runtime needs to change.
 
 ### Adding a block

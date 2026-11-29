@@ -1,6 +1,6 @@
 import Interpreter from "js-interpreter";
 import type { Robot, Telemetry } from "../robot/types";
-import { encoderDelta, mmToCounts, turnCounts } from "../robot/encoders";
+import { encoderDelta, MM_PER_COUNT, mmToCounts, turnCounts } from "../robot/encoders";
 
 // Runs the code generated from the blocks, one statement at a time, inside
 // JS-Interpreter so STOP can halt it anywhere (even mid-loop).
@@ -70,8 +70,8 @@ export interface Segment {
 }
 
 interface MoveOptions {
-  /** Called once when the move ends for any reason, with the counts travelled. */
-  onEnd?: (travelled: number) => void;
+  /** Called once when the move ends for any reason, with the counts travelled and why. */
+  onEnd?: (travelled: number, reason: MoveEndReason) => void;
   /** A bump stops the whole run with this message instead of ending the move. */
   abortOnBumpMessage?: string;
   /** Wheel speeds for the last APPROACH_COUNTS of the move. */
@@ -80,10 +80,36 @@ interface MoveOptions {
 
 export type RunStatus = "idle" | "running" | "rewinding" | "finished" | "stopped" | "error";
 
+export type MoveKind = "forward" | "backward" | "turn_left" | "turn_right";
+
+/** Why a move ended. */
+export type MoveEndReason =
+  /** The encoders showed the full distance. */
+  | "done"
+  /** A bumper was pressed. */
+  | "bump"
+  /** STOP, a new Run, or the program was halted. */
+  | "stop"
+  /** Telemetry stopped arriving. */
+  | "lost";
+
+/** One finished move or turn of a program (not of a rewind), measured by the wheel encoders. */
+export interface MoveReport {
+  kind: MoveKind;
+  /** The block that started the move, if known. */
+  block: string | null;
+  /** Average wheel travel wanted and measured, mm. */
+  wantMm: number;
+  gotMm: number;
+  reason: MoveEndReason;
+}
+
 export interface RuntimeEvents {
   /** Block id to light up, or null to clear. */
   onHighlight?: (blockId: string | null) => void;
   onStatus?: (status: RunStatus, message?: string) => void;
+  /** Each move or turn of a program as it ends, for run records (#59). */
+  onMove?: (move: MoveReport) => void;
 }
 
 export class ProgramRunner {
@@ -104,6 +130,8 @@ export class ProgramRunner {
   private heading = 0;
   /** Every move since the robot was last at the start, oldest first. */
   private history: Segment[] = [];
+  /** The block highlighted last, so moves know which block started them. */
+  private currentBlock: string | null = null;
 
   constructor(robot: Robot, events: RuntimeEvents = {}, config: Partial<RuntimeConfig> = {}) {
     this.robot = robot;
@@ -124,6 +152,7 @@ export class ProgramRunner {
     }
     const id = ++this.runId;
     this.heading = 0; // every run starts from the start, facing forward
+    this.currentBlock = null;
     try {
       this.interpreter = new Interpreter(code, (interp, global) => this.installApi(interp, global, id));
     } catch (e) {
@@ -247,7 +276,9 @@ export class ProgramRunner {
       global,
       "highlightBlock",
       interp.createNativeFunction((blockId: string) => {
-        if (id === this.runId) this.events.onHighlight?.(String(blockId));
+        if (id !== this.runId) return;
+        this.currentBlock = String(blockId);
+        this.events.onHighlight?.(this.currentBlock);
       }),
     );
 
@@ -261,9 +292,13 @@ export class ProgramRunner {
         const counts = mmToCounts(Math.abs(steps) * stepMm * cfg.distanceScale);
         const speed = dir * cfg.driveSpeed;
         const slow = speed * APPROACH_SCALE;
+        const report = this.reporter(dir > 0 ? "forward" : "backward", counts);
         this.move(id, speed, speed, counts, done, {
           approach: { left: slow, right: slow },
-          onEnd: (c) => this.record(speed, speed, c),
+          onEnd: (c, reason) => {
+            this.record(speed, speed, c);
+            report(c, reason);
+          },
         });
       }),
     );
@@ -280,9 +315,13 @@ export class ProgramRunner {
         const counts = turnCounts(deg * cfg.turnScale);
         const l = d * cfg.turnSpeed;
         const slow = l * APPROACH_SCALE;
+        const report = this.reporter(d > 0 ? "turn_right" : "turn_left", counts);
         this.move(id, l, -l, counts, done, {
           approach: { left: slow, right: -slow },
-          onEnd: (c) => this.record(l, -l, c),
+          onEnd: (c, reason) => {
+            this.record(l, -l, c);
+            report(c, reason);
+          },
         });
       }),
     );
@@ -322,6 +361,19 @@ export class ProgramRunner {
    * Drive at (left, right) mm/s until the average wheel travel reaches
    * `targetCounts` encoder counts, then stop and call `done`.
    */
+  /** Builds the onMove report for a program move, remembering which block started it. */
+  private reporter(kind: MoveKind, targetCounts: number): (travelled: number, reason: MoveEndReason) => void {
+    const block = this.currentBlock;
+    return (travelled, reason) =>
+      this.events.onMove?.({
+        kind,
+        block,
+        wantMm: targetCounts * MM_PER_COUNT,
+        gotMm: travelled * MM_PER_COUNT,
+        reason,
+      });
+  }
+
   private move(
     id: number,
     left: number,
@@ -337,6 +389,8 @@ export class ProgramRunner {
     let lastStep = 0; // counts travelled between the last two packets
     let lastTelemetry = Date.now();
     let ended = false;
+    /** Why the move ended; halt() (STOP, a new Run) leaves it at "stop". */
+    let reason: MoveEndReason = "stop";
     let speeds = { left, right };
     let heartbeat: ReturnType<typeof setInterval> | null = null;
 
@@ -350,11 +404,12 @@ export class ProgramRunner {
       clearInterval(watchdog);
       unsubscribe();
       this.cleanups.delete(cleanup);
-      opts.onEnd?.(travelled);
+      opts.onEnd?.(travelled, reason);
     };
 
-    const finish = () => {
+    const finish = (why: MoveEndReason) => {
       if (ended) return;
+      reason = why;
       cleanup();
       this.robot.stop();
       if (id === this.runId) done();
@@ -376,14 +431,16 @@ export class ProgramRunner {
       if (travelled > before) lastStep = travelled - before;
       const bumped = t.bumpLeft || t.bumpRight;
       if (bumped && opts.abortOnBumpMessage) {
+        reason = "bump";
         cleanup();
         this.fail(id, opts.abortOnBumpMessage);
         return;
       }
       // Stop now if waiting for the next packet would overshoot by more than
       // stopping here falls short (the next packet is about lastStep further).
-      if (travelled + lastStep / 2 >= targetCounts || (cfg.stopOnBump && bumped)) {
-        finish();
+      const arrived = travelled + lastStep / 2 >= targetCounts;
+      if (arrived || (cfg.stopOnBump && bumped)) {
+        finish(arrived ? "done" : "bump");
         return;
       }
       if (opts.approach && speeds !== opts.approach && targetCounts - travelled <= APPROACH_COUNTS) {
@@ -394,6 +451,7 @@ export class ProgramRunner {
 
     const watchdog = setInterval(() => {
       if (Date.now() - lastTelemetry > cfg.telemetryTimeoutMs) {
+        reason = "lost";
         cleanup();
         this.fail(id, "The robot isn't answering. Ask your teacher to check it!");
       }
