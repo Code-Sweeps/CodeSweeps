@@ -10,7 +10,7 @@ const RESERVED = new Set(["nothing"]);
  * Tidy a name as it is typed: "Water Bottle" becomes `water_bottle`. A space
  * at the end stays as an underscore so the next word can follow.
  */
-export function normalizeName(raw: string): string {
+export function normaliseName(raw: string): string {
   return raw
     .toLowerCase()
     .replace(/[\s-]+/g, "_")
