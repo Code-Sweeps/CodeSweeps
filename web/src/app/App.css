@@ -1208,12 +1208,77 @@ svg.track {
 }
 .pose {
   margin: 8px 0;
+  text-align: center;
   font-variant-numeric: tabular-nums;
 }
+.sync-back {
+  display: flex;
+  width: fit-content;
+  margin: 0 auto 8px;
+}
 .log {
-  font-family: ui-monospace, Menlo, Consolas, monospace;
-  font-size: 13px;
-  padding-left: 22px;
+  list-style: none;
+  margin: 10px 0 14px;
+  padding: 0 0 6px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 14px 10px;
+}
+.log li {
+  margin: 0;
+}
+.log button.is-on,
+.log button.is-on:hover {
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--ink);
+  filter: none;
+}
+.log button.tone-forward {
+  background: var(--mint-key);
+}
+.log button.tone-back,
+.log button.tone-bump {
+  background: var(--peach-key);
+}
+.log button.tone-left {
+  background: var(--sky-key);
+}
+.log button.tone-right {
+  background: var(--lilac-key);
+}
+.log button.tone-stop {
+  background: var(--butter-key);
+}
+.log button.tone-sound {
+  background: var(--rose-key);
+}
+.log button.tone-other {
+  background: var(--paper);
+}
+.sync-lock {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  display: grid;
+  place-items: center;
+  background: rgba(255, 242, 204, 0.55);
+}
+.sync-card {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 16px 20px;
+  text-align: center;
+  background: var(--butter);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--sticker);
+}
+.sync-card p {
+  margin: 0;
+  font-weight: 800;
+  color: var(--butter-deep);
 }
 .code {
   font-size: 12px;
