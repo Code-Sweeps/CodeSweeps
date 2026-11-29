@@ -13,6 +13,19 @@ export const RANGES: LevelRange[] = [
   { id: "master", name: "Master", grades: "Grades 3–5", focus: "Longer paths with as few blocks as possible" },
 ];
 
+// Every level offers a few blocks it doesn't need, so kids pick the right ones.
+const MOVES = ["move_forward", "move_backward", "turn_left", "turn_right"];
+const STARTER_BLOCKS = [...MOVES, "play_song"];
+const EXPLORER_BLOCKS = [...MOVES, "play_song", "repeat_times", "wait_seconds"];
+const MASTER_BLOCKS = EXPLORER_BLOCKS;
+
+// Song ids from SONGS in blocks/blocks.ts.
+const HAPPY = 0;
+const BEEP_BEEP = 1;
+const VICTORY = 2;
+
+// New ideas come in one at a time: sound (level 3), a repeat you must use
+// (level 5), sound and repeat together (level 6), then mixes in Master.
 export const LEVELS: Level[] = [
   // ---- Starter (Grades K–2) ----
   {
@@ -21,20 +34,21 @@ export const LEVELS: Level[] = [
     range: "starter",
     concept: "Moving forward",
     instructions: "Drive the robot forward to the star. Count the dots!",
-    blocks: ["move_forward"],
+    blocks: MOVES,
     path: [
       [0, 0],
       [6, 0],
     ],
     bonusBlocks: 2,
+    hint: "Count the dots to the star. Do you need to turn?",
   },
   {
     id: 2,
     title: "Turn the corner",
     range: "starter",
-    concept: "Turning right",
+    concept: "Turning",
     instructions: "Drive forward, turn, and keep going to the star.",
-    blocks: ["move_forward", "turn_left", "turn_right"],
+    blocks: STARTER_BLOCKS,
     path: [
       [0, 0],
       [5, 0],
@@ -45,19 +59,19 @@ export const LEVELS: Level[] = [
   },
   {
     id: 3,
-    title: "Round the bend",
+    title: "Ring the bell",
     range: "starter",
-    concept: "Turning left",
-    instructions: "This time the path bends the other way. Can you follow it?",
-    blocks: ["move_forward", "turn_left", "turn_right"],
+    concept: "Sounds",
+    instructions: "Drive to the star, then play “beep beep” to ring the 🔔!",
+    blocks: STARTER_BLOCKS,
     path: [
       [0, 0],
-      [3, 0],
-      [3, 4],
-      [6, 4],
+      [4, 0],
+      [4, 3],
     ],
-    bonusBlocks: 6,
-    hint: "Left first, then right. Count the dots on each part.",
+    soundStops: [{ at: [4, 3], song: BEEP_BEEP }],
+    bonusBlocks: 5,
+    hint: "Move, turn, move. Then put a play block at the very end.",
   },
 
   // ---- Explorer (Grades 2–3) ----
@@ -67,7 +81,7 @@ export const LEVELS: Level[] = [
     range: "explorer",
     concept: "Patterns",
     instructions: "Climb the zigzag stairs. Can you spot the part that repeats?",
-    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    blocks: EXPLORER_BLOCKS,
     path: [
       [0, 0],
       [3, 0],
@@ -84,8 +98,8 @@ export const LEVELS: Level[] = [
     title: "Square dance",
     range: "explorer",
     concept: "Repeat",
-    instructions: "Drive all the way around the square and back to the start.",
-    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    instructions: "Drive around the square and back to the start. You only get 5 blocks, so you'll need a repeat!",
+    blocks: EXPLORER_BLOCKS,
     path: [
       [0, 0],
       [5, 0],
@@ -93,16 +107,17 @@ export const LEVELS: Level[] = [
       [0, -5],
       [0, 0],
     ],
+    maxBlocks: 5,
     bonusBlocks: 4,
-    hint: "A square has 4 sides that are all the same. Try the repeat block!",
+    hint: "A square has 4 sides that are all the same. What do you do on each side?",
   },
   {
     id: 6,
-    title: "Climbing wall",
+    title: "Bell tower",
     range: "explorer",
-    concept: "Repeat a pattern",
-    instructions: "Climb the wall to the left all the way to the top.",
-    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    concept: "Repeat and sound",
+    instructions: "Climb the wall to the top, then play “happy” on the 🔔.",
+    blocks: EXPLORER_BLOCKS,
     path: [
       [0, 0],
       [2, 0],
@@ -112,34 +127,38 @@ export const LEVELS: Level[] = [
       [6, 4],
       [6, 6],
     ],
-    bonusBlocks: 6,
-    hint: "forward, left, forward, right... How many times does it happen?",
+    soundStops: [{ at: [6, 6], song: HAPPY }],
+    bonusBlocks: 7,
+    hint: "forward, left, forward, right... How many times? The song goes after the repeat.",
   },
 
   // ---- Master (Grades 3–5) ----
   {
     id: 7,
-    title: "Snail shell",
+    title: "Mail route",
     range: "master",
-    concept: "Sequencing",
-    instructions: "Follow the spiral into the snail's shell, then celebrate with a song!",
-    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times", "play_song", "wait_seconds"],
+    concept: "Sounds along the way",
+    instructions: "Deliver the mail! Play “beep beep” at the first 🔔 and “happy” at the second, then drive to the star.",
+    blocks: MASTER_BLOCKS,
     path: [
       [0, 0],
-      [6, 0],
-      [6, 5],
-      [2, 5],
-      [2, 2],
+      [4, 0],
+      [4, -4],
+      [8, -4],
     ],
-    bonusBlocks: 9,
+    soundStops: [
+      { at: [4, 0], song: BEEP_BEEP },
+      { at: [4, -4], song: HAPPY },
+    ],
+    hint: "Stop on each 🔔 before you turn, and play its song there.",
   },
   {
     id: 8,
     title: "Around the block",
     range: "master",
     concept: "Repeating a bigger pattern",
-    instructions: "Drive all the way around the long rectangle and back to the start.",
-    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    instructions: "Drive around the long rectangle and back to the start, in 7 blocks or fewer.",
+    blocks: MASTER_BLOCKS,
     path: [
       [0, 0],
       [8, 0],
@@ -147,6 +166,7 @@ export const LEVELS: Level[] = [
       [0, -4],
       [0, 0],
     ],
+    maxBlocks: 7,
     bonusBlocks: 6,
     hint: "A rectangle has two long sides and two short sides. Which part happens twice?",
   },
@@ -155,8 +175,9 @@ export const LEVELS: Level[] = [
     title: "Castle wall",
     range: "master",
     concept: "Long patterns",
-    instructions: "Drive along the top of the castle wall, up and down each tower.",
-    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    instructions:
+      "Drive along the castle wall, up and down each tower, then play “victory” at the star. You get 12 blocks.",
+    blocks: MASTER_BLOCKS,
     path: [
       [0, 0],
       [2, 0],
@@ -172,8 +193,10 @@ export const LEVELS: Level[] = [
       [12, 2],
       [12, 0],
     ],
-    bonusBlocks: 10,
-    hint: "Find the moves for one tower. Then repeat them.",
+    soundStops: [{ at: [12, 0], song: VICTORY }],
+    maxBlocks: 12,
+    bonusBlocks: 11,
+    hint: "Find the moves for one tower and repeat them. The song goes after the repeat.",
   },
 ];
 
