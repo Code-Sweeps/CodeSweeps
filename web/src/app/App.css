@@ -908,6 +908,13 @@ body {
   object-fit: contain;
   background: #2c3050;
 }
+.vision-readout {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+}
+
 .camera-empty {
   position: absolute;
   inset: 0;

@@ -53,8 +53,19 @@ export function startFramesClient(url = "ws://127.0.0.1:8080/frames") {
 
   const connect = () => {
     const ws = new WebSocket(url);
+    // Keep only the newest envelope when the tab falls behind (cuts live-view lag).
+    let pending: string | null = null;
+    let raf = 0;
     ws.onmessage = (ev) => {
-      if (typeof ev.data === "string") void handleEnvelope(ev.data);
+      if (typeof ev.data !== "string") return;
+      pending = ev.data;
+      if (raf) return;
+      raf = requestAnimationFrame(() => {
+        raf = 0;
+        const raw = pending;
+        pending = null;
+        if (raw) void handleEnvelope(raw);
+      });
     };
     ws.onclose = () => {
       setTimeout(connect, 1000);

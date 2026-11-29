@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# MobileNet weights (fetch with npm run fetch-model)
+public/models/mobilenet_v2_1.0_224/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

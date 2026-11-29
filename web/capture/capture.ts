@@ -1,6 +1,6 @@
 import { centreCropRect, shouldSkipFrame } from "./crop";
 
-const FRAME_MS = 125;
+const FRAME_MS = 100; // ~10 fps; drop older frames on the laptop if we fall behind
 const OUT = 224;
 const BACKOFF_MS = [500, 1000, 2000, 4000];
 
@@ -63,7 +63,8 @@ async function tick() {
       const { sx, sy, s } = centreCropRect(video.videoWidth, video.videoHeight);
       ctx.drawImage(video, sx, sy, s, s, 0, 0, OUT, OUT);
       const blob = await new Promise<Blob | null>((resolve) =>
-        canvas.toBlob(resolve, "image/jpeg", 0.7),
+        // Lower quality = smaller WS payloads = less live-view lag on Wi-Fi.
+        canvas.toBlob(resolve, "image/jpeg", 0.5),
       );
       if (blob && ws.readyState === WebSocket.OPEN && !shouldSkipFrame(ws.bufferedAmount)) {
         const jpeg = await blobToBase64(blob);

@@ -13,7 +13,8 @@ export default function CameraView() {
     startFramesClient();
     const unsub = onFrame((bitmap) => {
       lastRef.current = Date.now();
-      setStale(false);
+      // Avoid a React re-render on every frame — only clear the empty state once.
+      setStale((s) => (s ? false : s));
       const canvas = canvasRef.current;
       if (!canvas) return;
       if (canvas.width !== bitmap.width) canvas.width = bitmap.width;
@@ -25,7 +26,7 @@ export default function CameraView() {
     const tick = setInterval(() => {
       const age = Date.now() - lastRef.current;
       const has = latestFrame() !== null && age < STALE_MS;
-      setStale(!has);
+      setStale((s) => (s === !has ? s : !has));
     }, 250);
 
     return () => {

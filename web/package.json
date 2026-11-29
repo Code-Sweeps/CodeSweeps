@@ -8,11 +8,14 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "fetch-model": "node scripts/fetch-model.mjs"
   },
   "dependencies": {
     "@fontsource-variable/lexend": "^5.3.0",
     "@fontsource/lilita-one": "^5.3.0",
+    "@tensorflow-models/mobilenet": "^2.1.1",
+    "@tensorflow/tfjs": "^4.22.0",
     "blockly": "^13.5.0",
     "js-interpreter": "^6.0.2",
     "react": "^19.3.1",
@@ -23,6 +26,7 @@
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.0",
+    "happy-dom": "^21.0.4",
     "oxlint": "^1.94.0",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",

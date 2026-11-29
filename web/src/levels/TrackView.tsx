@@ -13,6 +13,8 @@ interface Props {
   offTrack: boolean;
   /** Hide the robot, e.g. in the level maker's preview. */
   showRobot?: boolean;
+  /** Level goal marker; ⭐ until vision maps a classroom object. */
+  goalIcon?: string;
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -29,6 +31,7 @@ export default function TrackView({
   trail,
   offTrack,
   showRobot = true,
+  goalIcon = "⭐",
 }: Props) {
   const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
@@ -90,7 +93,7 @@ export default function TrackView({
               fontSize={200}
               textAnchor="middle"
             >
-              ⭐
+              {goalIcon}
             </text>
           )}
         </>
