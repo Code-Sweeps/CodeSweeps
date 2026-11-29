@@ -48,7 +48,13 @@ function serveStatic(req, res, allowRemote) {
     }
   }
 
-  let urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  let urlPath;
+  try {
+    urlPath = decodeURIComponent((req.url || "/").split("?")[0]);
+  } catch {
+    res.writeHead(400).end("bad request"); // e.g. "/%ZZ"; throwing here would stop the relay
+    return;
+  }
   if (urlPath.endsWith("/")) urlPath += "index.html";
   if (urlPath === "/") urlPath = "/index.html";
 
@@ -107,12 +113,18 @@ httpServer.on("upgrade", (req, socket, head) => {
   socket.destroy();
 });
 
+// A socket with no "error" listener throws on a broken frame and stops the
+// relay. ws closes the socket after the error, so logging it is enough.
+const logSocketError = (who) => (err) => console.warn(`${who} socket: ${err.message}`);
+
 framesWss.on("connection", (ws) => {
   tabs.add(ws);
+  ws.on("error", logSocketError("tab"));
   ws.on("close", () => tabs.delete(ws));
 });
 
 phoneWss.on("connection", (ws) => {
+  ws.on("error", logSocketError("phone"));
   ws.on("message", (data, isBinary) => {
     if (isBinary) return;
     let msg;
@@ -130,6 +142,17 @@ phoneWss.on("connection", (ws) => {
     }
   });
 });
+
+for (const [server, port] of [[httpsServer, httpsPort], [httpServer, httpPort]]) {
+  server.on("error", (err) => {
+    if (err.code === "EADDRINUSE") {
+      console.error(`Port ${port} is already in use. Is another relay running?`);
+    } else {
+      console.error(`relay: ${err.message}`);
+    }
+    process.exit(1);
+  });
+}
 
 httpsServer.listen(httpsPort, "0.0.0.0", () => {
   httpServer.listen(httpPort, "127.0.0.1", () => {
