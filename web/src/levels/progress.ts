@@ -26,11 +26,3 @@ export function recordProgress(id: number, bonus: boolean): LevelProgress {
   }
   return p;
 }
-
-export function clearProgress(): void {
-  try {
-    localStorage.removeItem(KEY);
-  } catch {
-    // ignore
-  }
-}
