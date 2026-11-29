@@ -74,6 +74,14 @@ export default function TrackView({
   maxY = cy + size / 2;
 
   const toPts = (pts: Pt[]) => pts.map((p) => `${sx(p)},${sy(p)}`).join(" ");
+
+  // The floor grid: one square per step, with lines through the start (0, 0),
+  // drawn in mm like everything else so it scales with the map and the step
+  // dots, the start and the star sit on its crossings at any zoom.
+  const gridX: number[] = [];
+  const gridY: number[] = [];
+  for (let g = Math.ceil(minX / stepMm) * stepMm; g <= maxX; g += stepMm) gridX.push(g);
+  for (let g = Math.ceil(minY / stepMm) * stepMm; g <= maxY; g += stepMm) gridY.push(g);
   const dots = path ? stepDots(path, stepMm) : [];
   const end = path?.[path.length - 1];
   const h = (pose.heading * Math.PI) / 180;
@@ -153,6 +161,14 @@ export default function TrackView({
       onPointerUp={onPointerUp}
       onPointerCancel={onPointerUp}
     >
+      <g className="floor-grid" aria-hidden>
+        {gridX.map((g) => (
+          <line key={`x${g}`} x1={g} y1={minY} x2={g} y2={maxY} />
+        ))}
+        {gridY.map((g) => (
+          <line key={`y${g}`} x1={minX} y1={g} x2={maxX} y2={g} />
+        ))}
+      </g>
       {stepGrid.map((d, i) => (
         <circle key={i} cx={sx(d)} cy={sy(d)} r={12} fill="#c9d3e6" />
       ))}

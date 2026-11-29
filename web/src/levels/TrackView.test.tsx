@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ComponentProps } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import TrackView from "./TrackView";
 import { FREE_PLAY_AREA, FREE_PLAY_STAR, placeStar } from "./levels";
@@ -65,3 +66,28 @@ describe("placing free play's star", () => {
   });
 });
 
+
+describe("floor grid", () => {
+  const lines = (html: string) => {
+    const grid = /<g class="floor-grid"[^>]*>(.*?)<\/g>/.exec(html)![1];
+    const v = [...grid.matchAll(/<line x1="(-?[\d.]+)" y1="[^"]*" x2="\1"/g)].map((m) => Number(m[1]));
+    const h = [...grid.matchAll(/<line x1="[^"]*" y1="(-?[\d.]+)" x2="[^"]*" y2="\1"/g)].map((m) => Number(m[1]));
+    return { v, h };
+  };
+
+  const cases: [string, Pick<ComponentProps<typeof TrackView>, "path" | "star" | "area">][] = [
+    ["free play", { path: null, star: FREE_PLAY_STAR, area: FREE_PLAY_AREA }],
+    ["a level", { path: [{ x: 0, y: 0 }, { x: 500, y: 0 }, { x: 500, y: 300 }] }],
+  ];
+  for (const [name, props] of cases) {
+    it(`has lines through the start, one step apart (${name})`, () => {
+      const { v, h } = lines(renderToStaticMarkup(<TrackView {...base} {...props} />));
+      expect(v).toContain(0);
+      expect(h).toContain(0);
+      for (const set of [v, h]) {
+        expect(set.length).toBeGreaterThan(5);
+        for (let i = 1; i < set.length; i++) expect(set[i] - set[i - 1]).toBe(base.stepMm);
+      }
+    });
+  }
+});
