@@ -23,7 +23,7 @@ const isDisabled = (html: string, text: string) => /<button[^>]*disabled/.test(b
 
 const targets: Target[] = ["sim", "real"];
 const statuses: RunStatus[] = ["idle", "running", "rewinding", "finished", "stopped", "error"];
-const links: ConnectionStatus[] = ["off", "connecting", "connected", "silent", "reconnecting"];
+const links: ConnectionStatus[] = ["off", "connecting", "connected", "silent", "reconnecting", "replaced"];
 
 describe("runState", () => {
   it("lets kids run in the simulator whenever nothing is running, whatever the robot is doing", () => {

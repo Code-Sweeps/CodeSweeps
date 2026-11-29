@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import SetupScreen from "./SetupScreen";
-import { getTarget, normaliseUrl, setTarget } from "../app/robotSession";
+import { DEFAULT_ESP32_URL, getTarget, loadUrl, normaliseUrl, setTarget } from "../app/robotSession";
 
 // No DOM library in this project, so this checks the server-rendered markup
 // and the shared target; clicking through it is checked in the browser.
@@ -19,11 +19,25 @@ describe("robot target", () => {
   });
 });
 
-describe("normaliseUrl", () => {
-  it("accepts an IP, an IP with port, or a full ws:// URL", () => {
-    expect(normaliseUrl("192.168.4.1")).toBe("ws://192.168.4.1:81");
-    expect(normaliseUrl(" 192.168.4.1:82 ")).toBe("ws://192.168.4.1:82");
-    expect(normaliseUrl("ws://localhost:81")).toBe("ws://localhost:81");
+describe("robot address", () => {
+  it("defaults to roomba.local, where firmware-idf serves its link", () => {
+    expect(DEFAULT_ESP32_URL).toBe("ws://roomba.local/ws");
+    expect(loadUrl()).toBe(DEFAULT_ESP32_URL);
+  });
+
+  it("adds ws:// and /ws, and no port", () => {
+    expect(normaliseUrl("roomba.local")).toBe("ws://roomba.local/ws");
+    expect(normaliseUrl(" 192.168.1.5 ")).toBe("ws://192.168.1.5/ws");
+    expect(normaliseUrl("roomba.local/ws")).toBe("ws://roomba.local/ws");
+    expect(normaliseUrl("")).toBe(DEFAULT_ESP32_URL);
+  });
+
+  it("keeps a full URL, a port and a path", () => {
+    // This one used to come out as ws://roomba.local/ws:81.
+    expect(normaliseUrl("ws://roomba.local/ws")).toBe("ws://roomba.local/ws");
+    expect(normaliseUrl("ws://192.168.1.5:80/ws")).toBe("ws://192.168.1.5/ws");
+    expect(normaliseUrl("localhost:81")).toBe("ws://localhost:81/ws"); // the fake ESP32
+    expect(normaliseUrl("ws://10.0.0.2:8181/robot")).toBe("ws://10.0.0.2:8181/robot");
   });
 });
 

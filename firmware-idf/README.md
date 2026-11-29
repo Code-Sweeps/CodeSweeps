@@ -61,7 +61,7 @@ Every move is timed and stops on its own. With the RX wire connected, a bumper h
 
 The ESP32 joins a Wi-Fi network and serves its robot link at `ws://roomba.local/ws`, with a test page at http://roomba.local/ to drive it. The USB console keeps working alongside it.
 
-The web app doesn't use this address yet: its robot link still points at `firmware/` (`ws://<ip>:81`). Pointing it here is a separate PR. Until then, drive from the test page.
+The web app connects to this address by itself when it opens: the light in its top bar turns green once the robot is found. Programs still run in the simulator until the teacher picks **Real robot** in Teacher corner. If `roomba.local` isn't found, type the IP address the ESP32 printed into Teacher corner's **Robot address** box.
 
 1. **Pick a network.** The laptop and the ESP32 must be on the same one, and it must be **2.4 GHz** (the ESP32-S3 can't see 5 GHz). Use a phone hotspot or a travel router: school Wi-Fi usually blocks devices from talking to each other, and the ESP32 can't do login pages. On an iPhone hotspot, turn on **Maximize Compatibility**.
 2. **Save it once** at the `roomba>` prompt. The board remembers it across resets and reflashes:
@@ -78,16 +78,16 @@ How the link behaves:
 - **Without the RX wire** (or while the Roomba is asleep) no real readings arrive. After 500 ms the ESP32 sends estimated wheel counts instead, worked out from the speeds the web app asked for, with `"estimated":true` and the bumpers always false. The commands still go to the Roomba, so the web app's moves finish and the robot drives, but distances and turns are only as good as speed × time, and bumper blocks never fire. The console says `sending estimated wheel counts` once when this starts. In Safe mode the Roomba still stops at cliffs and wheel drops on its own.
 - **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
 - **After a cliff or wheel drop it stays stopped.** The Roomba drops to Passive and the wheels stop. The web app keeps repeating the same drive, but a repeat never puts the Roomba back in Safe mode, so it can't drive on from a stair edge. Only a different move (or a `stop` and then a move) does. The rule is in `main/link.c`.
-- **One controller at a time.** A new connection takes over and the old one is dropped.
+- **One controller at a time.** A new connection takes over and the old one is dropped. The old web app tab shows "Robot in use in another tab" and stops retrying, so two tabs don't keep taking the robot from each other. Press **Connect** in Teacher corner to take it back.
 - **No `init` needed.** Connecting sends Start + Safe automatically.
 - The password is stored unencrypted in the ESP32's flash, so use a hotspot or router just for the kit.
 
 ## Checking the web app without driving
 
-The test page's **Web app monitor** shows every command the ESP32 receives, as it arrives, so you can check that each block sends the right thing. Until the web app points at this firmware (see above), it shows the test page's own drive pad and song buttons.
+The test page's **Web app monitor** shows every command the ESP32 receives, as it arrives, so you can check that each block sends the right thing.
 
 1. Open **http://roomba.local/**. Tick **Dry run** if the Roomba should stay put, for example on its charger.
-2. In the web app, pick **Real robot**, connect to `roomba.local`, and press **Run**.
+2. In the web app, wait for the top bar to say Connected, pick **Real robot** in Teacher corner, and press **Run**.
 3. Each move shows up as one line, for example `↑ forward 150 mm/s · 0.7 s ≈ 100 mm (1.0 steps) · sent 4× · every ~200 ms · then stop`. Open **What each block should send** on the page to compare. A red line means something's off: a gap over 500 ms (the watchdog stopped the wheels), a song number the Roomba doesn't have, or a message the ESP32 couldn't read.
 
 How it works:
