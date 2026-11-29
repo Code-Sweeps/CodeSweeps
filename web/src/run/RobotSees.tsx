@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Camera } from "lucide-react";
+import { Camera } from "../app/icons";
 import { seesText, type PredictionSource, type VisionResult } from "./robotSeesText";
 import "./RobotSees.css";
 

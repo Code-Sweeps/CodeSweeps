@@ -1,19 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  ArrowLeft,
-  ArrowRight,
-  Bell,
-  Blocks,
-  Camera,
-  Code,
-  Columns2,
-  Map as MapIcon,
-  PartyPopper,
-  Puzzle,
-  RotateCcw,
-  Star,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, MapView, Party, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -104,9 +90,9 @@ const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { re
 // (across levels); nothing is saved.
 type PanelView = "map" | "both" | "camera";
 let panelChoice: PanelView = "map";
-const PANEL_VIEWS: [PanelView, string, LucideIcon][] = [
-  ["map", "Map", MapIcon],
-  ["both", "Both", Columns2],
+const PANEL_VIEWS: [PanelView, string, AppIcon][] = [
+  ["map", "Map", MapView],
+  ["both", "Both", BothViews],
   ["camera", "Camera", Camera],
 ];
 
@@ -522,7 +508,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         )}
         <div className="toolbar-run">
           <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
-            <RotateCcw aria-hidden /> Back to start
+            <BackToStart aria-hidden /> Back to start
           </button>
           <RunControls
             target={target}
@@ -558,7 +544,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </>
             ) : (
               <>
-                <Puzzle aria-hidden /> Back to blocks
+                <Blocks aria-hidden /> Back to blocks
               </>
             )}
           </button>
@@ -573,15 +559,15 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                   ? "Build anything you like, then press Run!"
                   : "Build anything you like, then press Run! To use the Seeing blocks, train the robot to see an object first."}
             </p>
-            {!level && <p className="bonus-goal"><Star className="icon star-icon" aria-hidden /> Tap the map to move the star, then drive the robot to it</p>}
+            {!level && <p className="bonus-goal"><Star className="icon" aria-hidden /> Tap the map to move the star, then drive the robot to it</p>}
             {level?.maxBlocks !== undefined && (
               <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
-                <Blocks className="icon" aria-hidden /> Use {level.maxBlocks} blocks or fewer
+                <BlockLimit className="icon" aria-hidden /> Use {level.maxBlocks} blocks or fewer
                 {mode === "blocks" && <span className="block-count"> (you have {blocksUsed})</span>}
               </p>
             )}
             {level?.bonusBlocks !== undefined && (
-              <p className="bonus-goal"><Star className="icon star-icon" aria-hidden /> Bonus: use {level.bonusBlocks} blocks or fewer</p>
+              <p className="bonus-goal"><Star className="icon" aria-hidden /> Bonus: use {level.bonusBlocks} blocks or fewer</p>
             )}
           </div>
 
@@ -647,7 +633,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {result && result.kind !== "success" && result.kind !== "star" && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
-                <RotateCcw aria-hidden /> Try again
+                <BackToStart aria-hidden /> Try again
               </button>
             </div>
           )}
@@ -655,7 +641,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {(result?.kind === "success" || result?.kind === "star") && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
-                <RotateCcw aria-hidden /> Do it again
+                <BackToStart aria-hidden /> Do it again
               </button>
             </div>
           )}
@@ -734,7 +720,7 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
     return (
       <div className="result result-success">
         <strong>
-          <PartyPopper className="icon" aria-hidden /> You reached the star!
+          <Party className="icon" aria-hidden /> You reached the star!
         </strong>
         <span>Can you get there a different way?</span>
       </div>
@@ -744,11 +730,11 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
     return (
       <div className="result result-success">
         <strong>
-          <PartyPopper className="icon" aria-hidden /> You did it!
+          <Party className="icon" aria-hidden /> You did it!
         </strong>
         {result.bonus ? (
           <span>
-            <Star className="icon star-icon" aria-hidden /> Bonus star: only {result.blocks} blocks!
+            <Star className="icon" aria-hidden /> Bonus star: only {result.blocks} blocks!
           </span>
         ) : result.bonusBlocks !== undefined ? (
           <span>

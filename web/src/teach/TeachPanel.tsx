@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "../app/icons";
 import { CameraView, latestFrame, webcam } from "../frames";
 import {
   captureNothing,

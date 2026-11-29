@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Bot, Monitor, Music, RotateCcw } from "lucide-react";
+import { BackToStart, Monitor, Music, Robot } from "../app/icons";
 import CameraView from "../frames/CameraView";
 import { STATUS_LABEL, type ConnectionStatus } from "../robot/esp32Robot";
 import { getSession, loadUrl, normaliseUrl, saveUrl, setTarget, useTarget } from "../app/robotSession";
@@ -55,7 +55,7 @@ export default function SetupScreen() {
               <Monitor aria-hidden /> Simulator only
             </button>
             <button role="radio" aria-checked={target === "real"} className={target === "real" ? "on" : ""} onClick={() => choose("real")}>
-              <Bot aria-hidden /> Real robot
+              <Robot aria-hidden /> Real robot
             </button>
           </div>
           <p className="setup-hint">Kids see which one is on, but only you can change it. Every visit starts on the simulator.</p>
@@ -111,7 +111,7 @@ export default function SetupScreen() {
         <div className="setup-card">
           <h3>New lesson</h3>
           <button className="btn btn-small" type="button" onClick={reset}>
-            <RotateCcw aria-hidden /> Reset classroom session
+            <BackToStart aria-hidden /> Reset classroom session
           </button>
           <p className="setup-hint">Back to the simulator and disconnects the robot. Asks first.</p>
         </div>

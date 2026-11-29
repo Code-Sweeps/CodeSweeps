@@ -1,5 +1,5 @@
 import { LEVELS, RANGES } from "../levels/levels";
-import { Bell, Blocks, Check, Play, Star } from "lucide-react";
+import { Bell, BlockLimit, Check, Play, Star } from "./icons";
 import type { LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { href } from "./routes";
@@ -25,7 +25,7 @@ export default function HomePage({ customLevels, progress }: Props) {
           </p>
           <div className="hero-actions">
             <a className="btn btn-primary btn-big" href={href({ page: "play", levelId: firstUnfinished.id })}>
-              <Play aria-hidden fill="currentColor" />
+              <Play aria-hidden />
               {done === 0 ? "Start level 1" : `Keep going: level ${firstUnfinished.id}`}
             </a>
             <a className="btn btn-quiet btn-big" href={href({ page: "free" })}>
@@ -126,7 +126,7 @@ function LevelCard({ level, status, label }: { level: Level; status?: "done" | "
             ) : null}
             {level.maxBlocks !== undefined && (
               <span title="Block limit">
-                <Blocks className="icon" aria-label="Block limit" /> {level.maxBlocks}
+                <BlockLimit className="icon" aria-label="Block limit" /> {level.maxBlocks}
               </span>
             )}
           </span>
@@ -135,7 +135,7 @@ function LevelCard({ level, status, label }: { level: Level; status?: "done" | "
       <MiniPath level={level} />
       <span className="level-status" aria-label={status === "bonus" ? "Finished with bonus star" : status ? "Finished" : "Not started"}>
         {status === "bonus" ? (
-          <Star className="icon star-icon" aria-label="Bonus star" />
+          <Star className="icon" aria-label="Bonus star" />
         ) : status ? (
           <Check className="icon" aria-label="Done" />
         ) : null}

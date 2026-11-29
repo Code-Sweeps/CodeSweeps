@@ -1,5 +1,6 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { Bell, Check, Star, type LucideIcon } from "lucide-react";
+import { Bell, BellIcon, Check, CheckCircleIcon, Star, StarIcon, type AppIcon } from "../app/icons";
+import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import type { Pose } from "../robot/fakeRobot";
 import type { Pt } from "./pathTracker";
 
@@ -219,7 +220,13 @@ export default function TrackView({
                   stroke="#1f2240"
                   strokeWidth={10}
                 />
-                <MapIcon icon={st.done ? Check : Bell} x={bx} y={by} size={onEnd ? 100 : 130} />
+                <MapIcon
+                  icon={st.done ? Check : Bell}
+                  shadow={st.done ? CheckCircleIcon : BellIcon}
+                  x={bx}
+                  y={by}
+                  size={onEnd ? 110 : 140}
+                />
                 <text
                   x={bx}
                   y={by + (onEnd ? 150 : 185)}
@@ -345,25 +352,36 @@ function stepDots(path: Pt[], stepMm: number): Pt[] {
   return out;
 }
 
-/** A Lucide icon centred on (x, y) on the map, drawn in ink. */
-function MapIcon({ icon: Icon, x, y, size }: { icon: LucideIcon; x: number; y: number; size: number }) {
-  return <Icon x={x - size / 2} y={y - size / 2} width={size} height={size} color="#1f2240" strokeWidth={2.4} aria-hidden />;
+/**
+ * An icon centred on (x, y) on the map, like a sticker: the coloured duotone
+ * icon on top of a solid ink copy nudged down and right.
+ */
+function MapIcon({
+  icon: Icon,
+  shadow: Shadow,
+  x,
+  y,
+  size,
+  className,
+}: {
+  icon: AppIcon;
+  shadow: PhosphorIcon;
+  x: number;
+  y: number;
+  size: number;
+  className?: string;
+}) {
+  const at = { x: x - size / 2, y: y - size / 2, width: size, height: size };
+  const nudge = size * 0.05;
+  return (
+    <g aria-hidden>
+      <Shadow weight="fill" color="#1f2240" {...at} x={at.x + nudge} y={at.y + nudge} />
+      <Icon color="#1f2240" className={`map-icon ${className ?? ""}`.trim()} {...at} />
+    </g>
+  );
 }
 
-/** The goal star: gold with an ink outline. */
+/** The goal star: gold, with an ink outline and a sticker shadow. */
 function MapStar({ x, y }: { x: number; y: number }) {
-  const size = 200;
-  return (
-    <Star
-      className="map-star"
-      x={x - size / 2}
-      y={y - size / 2}
-      width={size}
-      height={size}
-      fill="#ffcf4a"
-      color="#1f2240"
-      strokeWidth={1.6}
-      aria-hidden
-    />
-  );
+  return <MapIcon icon={Star} shadow={StarIcon} x={x} y={y} size={210} className="map-star" />;
 }

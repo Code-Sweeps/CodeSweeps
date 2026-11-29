@@ -1375,34 +1375,59 @@ svg.track {
   border: 0;
 }
 
-/* ---- icons (Lucide line icons, in place of emoji) ---- */
+/* ---- icons: Phosphor duotone (see app/icons.tsx) ----
+   The outline is the text colour (ink); the second layer, which Phosphor
+   draws at 20% opacity, is filled solid with the icon's pastel instead, so
+   icons look like the app's stickers rather than flat lines. */
+.duo [opacity="0.2"] {
+  fill: var(--duo-fill, #ffffff);
+  opacity: 1;
+}
+/* Thicker outlines than Phosphor's regular weight, so small icons read as
+   bold stickers too. (Phosphor's shapes are filled paths; a stroke in the same
+   colour fattens them evenly.) */
+.duo path:not([opacity]) {
+  stroke: currentColor;
+  stroke-width: 14;
+  stroke-linejoin: round;
+}
+/* The big map icons have a sticker shadow for weight, so keep their outline as drawn. */
+.map-icon path:not([opacity]) {
+  stroke: none;
+}
+.duo-gold { --duo-fill: #ffcf4a; }
+.duo-butter { --duo-fill: #ffe08a; }
+.duo-mint { --duo-fill: #7fe3b8; }
+.duo-sky { --duo-fill: #9ccbff; }
+.duo-pink { --duo-fill: #ffa8d2; }
+.duo-lilac { --duo-fill: #cbbcff; }
+.duo-orange { --duo-fill: #ffb866; }
+.duo-peach { --duo-fill: #ffc4a3; }
+.duo-white { --duo-fill: #ffffff; }
+
 .icon,
 .btn > svg,
+.back > svg,
 .chip > svg,
 .view-switch svg {
-  width: 1.1em;
-  height: 1.1em;
+  width: 1.25em;
+  height: 1.25em;
   flex: none;
-  vertical-align: -0.18em;
-  stroke-width: 2.5;
+  vertical-align: -0.25em;
 }
-.btn > svg {
+.btn > svg,
+.back > svg {
   margin-right: 0.35em;
 }
 .key svg {
-  width: 44px;
-  height: 44px;
+  width: 52px;
+  height: 52px;
 }
-/* The goal star: filled gold with an ink outline, like the stickers. */
-.star-icon {
-  fill: #ffcf4a;
-  stroke: var(--ink);
-  stroke-width: 1.6;
-}
-.floor-star .star-icon {
-  width: 44px;
-  height: 44px;
+.floor-star .floor-star-icon {
+  width: 48px;
+  height: 48px;
   display: block;
+  filter: drop-shadow(2px 3px 0 var(--ink));
 }
 .mini-block {
   display: inline-flex;

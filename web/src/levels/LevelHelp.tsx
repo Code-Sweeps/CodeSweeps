@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Lightbulb, Lock, LockOpen } from "lucide-react";
+import { Hint, Lock, LockOpen } from "../app/icons";
 import type * as Blockly from "blockly";
 import AnswerBlocks from "./AnswerBlocks";
 import { ANSWER_AFTER_FAILS, answerFor, hintsFor } from "./help";
@@ -37,11 +37,11 @@ export default function LevelHelp({ level, fails, mode, theme }: Props) {
       <div className="row">
         {read < unlocked ? (
           <button className="btn btn-small" onClick={() => setRead(read + 1)}>
-            <Lightbulb aria-hidden /> {read === 0 ? "Show a hint" : "Show another hint"}
+            <Hint aria-hidden /> {read === 0 ? "Show a hint" : "Show another hint"}
           </button>
         ) : (
           read < hints.length && <span className="help-note">
-              <Lightbulb className="icon" aria-hidden /> Another hint after your next try
+              <Hint className="icon" aria-hidden /> Another hint after your next try
             </span>
         )}
         {answer && !showAnswer && (
