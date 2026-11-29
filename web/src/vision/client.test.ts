@@ -24,13 +24,23 @@ function setup(opts: { loadModels?: () => Promise<VisionModels> } = {}) {
     },
   };
   let connects = 0;
-  const world = { frame: null as Frame | null, now: 0, timerRunning: false };
+  // `frame` is what both cameras show, unless a test gives one its own view.
+  const world = {
+    frame: null as Frame | null,
+    webcam: undefined as Frame | null | undefined,
+    robot: undefined as Frame | null | undefined,
+    now: 0,
+    timerRunning: false,
+  };
   const client = new VisionClient({
     connect: () => {
       connects++;
       return port;
     },
-    latestFrame: () => world.frame,
+    latestFrame: (camera) => {
+      const own = world[camera];
+      return own === undefined ? world.frame : own;
+    },
     copyFrame: async (f) => f,
     now: () => world.now,
     timer: () => {
@@ -158,6 +168,62 @@ describe("VisionClient frame loop", () => {
     await t.client.tick();
     await settle();
     expect(views[0]!.sightings).toEqual([{ variable: "apple", confidence: 1, box: LEFT }]);
+  });
+});
+
+describe("VisionClient with two cameras", () => {
+  it("teaches from the screen's camera, not the robot's", async () => {
+    const t = setup();
+    t.world.webcam = holdingApple();
+    t.world.robot = onTheFloor({ box: LEFT, vector: APPLE });
+    t.client.startCapture("apple");
+    await t.client.tick();
+    await settle();
+    expect(t.client.listLabels()).toEqual([{ name: "apple", count: 1 }]);
+    expect(t.closed).toEqual([t.world.webcam]);
+  });
+
+  it("recognises from the robot's camera, not the screen's", async () => {
+    const t = setup();
+    await teachApple(t);
+    const seen: unknown[] = [];
+    t.client.onPrediction((p) => seen.push(p.variable));
+    // The student is still holding the apple up to the screen; the robot faces an empty floor.
+    t.world.webcam = holdingApple();
+    t.world.robot = frame({});
+    await t.client.tick();
+    await settle();
+    t.world.robot = onTheFloor({ box: LEFT, vector: APPLE });
+    await t.client.tick();
+    await settle();
+    expect(seen).toEqual([null, "apple"]);
+  });
+
+  it("keeps a teach view and a run view going at once, each on its own camera", async () => {
+    const t = setup();
+    await teachApple(t);
+    const held: unknown[] = [];
+    const sighted: unknown[] = [];
+    t.client.onView("teach", (v) => held.push(v.held?.source ?? null));
+    t.client.onView("run", (v) => sighted.push(v.sightings.map((s) => s.variable)));
+    t.world.webcam = holdingApple();
+    t.world.robot = onTheFloor({ box: LEFT, vector: APPLE });
+    await t.client.tick();
+    await settle();
+    expect(held).toEqual(["detector"]);
+    expect(sighted).toEqual([["apple"]]);
+  });
+
+  it("waits for the robot's camera without holding up teaching", async () => {
+    const t = setup();
+    const views: unknown[] = [];
+    t.client.onView("teach", (v) => views.push(v.held?.source ?? null));
+    t.client.onPrediction(() => {});
+    t.world.webcam = holdingApple();
+    t.world.robot = null; // the phone is not connected yet
+    await t.client.tick();
+    await settle();
+    expect(views).toEqual(["detector"]);
   });
 });
 

@@ -20,6 +20,25 @@
   margin: 0 auto;
 }
 
+/* Says which camera is showing: orange for the screen (Teach), blue for the robot (Run). */
+.teach-source {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 4px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.teach-source-screen {
+  background: var(--peach);
+  color: var(--peach-deep);
+}
+.teach-source-robot {
+  background: var(--sky);
+  color: var(--sky-deep);
+}
+
 .teach-guide {
   margin: 14px 4px 2px;
   min-height: 2.6em;

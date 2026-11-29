@@ -5,6 +5,10 @@ import type { CaptureResult, FrameResult, LabelInfo, VisionResult } from "./type
 // The page's side of the vision module: it sends the newest camera frame to
 // the worker while someone is listening, and hands the answers to the Teach
 // panel, the run view and the runtime.
+//
+// There are two cameras. Students teach at the screen, so teaching looks at
+// the laptop or smartboard webcam. The robot recognises with its own eyes: the
+// phone mounted on the Roomba.
 
 /** While the capture button is held, save one picture this often. */
 export const CAPTURE_EVERY_MS = 200;
@@ -15,6 +19,8 @@ export const TICK_MS = 60;
 
 export type VisionStatus = "idle" | "loading" | "ready" | "error";
 export type ViewMode = "teach" | "run";
+/** "webcam" is the screen's own camera, for teaching. "robot" is the phone on the Roomba, for running. */
+export type Camera = "webcam" | "robot";
 
 /** The worker, or anything that answers requests the same way. */
 export type Port = {
@@ -25,8 +31,8 @@ export type Port = {
 export type ClientDeps = {
   /** Start the worker. Called once, on first use. */
   connect: () => Port;
-  /** The newest camera frame, owned by the frames client. */
-  latestFrame: () => Frame | null;
+  /** The newest frame from a camera, owned by that camera's frame source. */
+  latestFrame: (camera: Camera) => Frame | null;
   /** Copy a frame so it can be handed to the worker. */
   copyFrame: (frame: Frame) => Promise<Frame>;
   now?: () => number;
@@ -59,7 +65,7 @@ export class VisionClient {
   /** The variable being captured, while the button is down (or a tap is waiting for its frame). */
   private capture: { name: string; lastAt: number; attempted: boolean; releasedAt: number | null } | null = null;
   private busy = false;
-  private lastFrame: Frame | null = null;
+  private readonly lastFrame: Record<Camera, Frame | null> = { webcam: null, robot: null };
   private stopTimer: (() => void) | null = null;
 
   constructor(deps: ClientDeps) {
@@ -198,7 +204,7 @@ export class VisionClient {
     }
   }
 
-  /** Send the newest frame to the worker, unless it is still busy with the last one. */
+  /** Send each camera's newest frame to the worker, unless it is still busy with the last one. */
   async tick(): Promise<void> {
     if (this.busy) return;
     const { teach, recognise } = this.wants();
@@ -206,15 +212,26 @@ export class VisionClient {
       this.syncTimer();
       return;
     }
-    const frame = this.deps.latestFrame();
-    if (!frame || frame === this.lastFrame) return;
-
     this.busy = true;
-    this.lastFrame = frame;
+    try {
+      if (teach) await this.look("webcam");
+      if (recognise) await this.look("robot");
+    } finally {
+      this.busy = false;
+      this.syncTimer();
+    }
+  }
+
+  /** Analyse one camera's newest frame, if it has a new one: the webcam for teaching, the robot's for running. */
+  private async look(camera: Camera): Promise<void> {
+    const frame = this.deps.latestFrame(camera);
+    if (!frame || frame === this.lastFrame[camera]) return;
+    this.lastFrame[camera] = frame;
+    const teach = camera === "webcam";
     try {
       const copy = await this.deps.copyFrame(frame);
       const now = this.deps.now();
-      const capture = this.capture;
+      const capture = teach ? this.capture : null;
       const due = capture !== null && now - capture.lastAt >= CAPTURE_EVERY_MS;
       if (capture && due) {
         capture.lastAt = now;
@@ -222,22 +239,20 @@ export class VisionClient {
         if (capture.releasedAt !== null) this.capture = null;
       }
       const res = await this.request(
-        { type: "frame", frame: copy, teach, recognise, capture: due ? capture!.name : null, now },
+        { type: "frame", frame: copy, teach, recognise: !teach, capture: due ? capture!.name : null, now },
         [copy],
       );
       const result = res.result!;
-      if (teach) for (const cb of this.viewListeners.teach) cb(result);
-      if (recognise) {
+      if (teach) {
+        for (const cb of this.viewListeners.teach) cb(result);
+        if (result.capture) for (const cb of this.captureListeners) cb(result.capture);
+      } else {
         for (const cb of this.viewListeners.run) cb(result);
         for (const cb of this.predictionListeners) cb(result.prediction);
       }
-      if (result.capture) for (const cb of this.captureListeners) cb(result.capture);
     } catch {
       // The frame was closed under us, or the worker failed. `status` has the
       // reason if it was the worker; the next tick tries the next frame.
-    } finally {
-      this.busy = false;
-      this.syncTimer();
     }
   }
 

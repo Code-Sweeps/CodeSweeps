@@ -1,35 +1,33 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { latestFrame, onFrame, startFramesClient } from "./client";
+import { mirrorOverlay, type Overlay } from "./overlay";
+import { webcam, type WebcamState } from "./webcam";
 
 const STALE_MS = 2000;
 /** Draw at this many canvas pixels per frame pixel, so boxes and labels stay sharp on a smartboard. */
 const SHARPNESS = 3;
 
-/** A box to draw over the camera, in frame coordinates (0 to 1). */
-export type OverlayBox = {
-  x: number;
-  y: number;
-  w: number;
-  h: number;
-  label?: string;
-  /** Orange for Teach, blue for Run: the colours of the architecture diagram. */
-  tone: "teach" | "run";
-};
-
-export type Overlay = {
-  boxes: OverlayBox[];
-  /** Small dots, such as hand landmarks. */
-  points: Array<{ x: number; y: number }>;
-};
-
 const TONES = { teach: "#C2410C", run: "#1D4ED8" };
 
 type Props = {
+  /** "robot" is the phone on the Roomba (the default); "webcam" is this screen's own camera. */
+  source?: "robot" | "webcam";
   overlay?: Overlay;
 };
 
-/** Live phone camera preview, with whatever the vision module wants drawn on top. */
-export default function CameraView({ overlay }: Props) {
+const WEBCAM_NOTE: Record<WebcamState, string> = {
+  off: "Starting the camera…",
+  starting: "Starting the camera…",
+  on: "Starting the camera…",
+  blocked: "Allow the camera in the browser, then reload",
+};
+
+/**
+ * A live camera preview, with whatever the vision module wants drawn on top.
+ * The screen's own camera is shown mirrored, and is only on while this is on screen.
+ * To switch cameras, give each one its own `key` so the view starts fresh.
+ */
+export default function CameraView({ source = "robot", overlay }: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   // The paint loop below reads the newest overlay without restarting.
   const overlayRef = useRef(overlay);
@@ -37,10 +35,16 @@ export default function CameraView({ overlay }: Props) {
     overlayRef.current = overlay;
   }, [overlay]);
   const [stale, setStale] = useState(true);
+  const webcamState = useSyncExternalStore(webcam.onState, webcam.state);
   const lastRef = useRef(0);
 
   useEffect(() => {
-    startFramesClient();
+    const mirrored = source === "webcam";
+    const newest = mirrored ? webcam.latest : latestFrame;
+    const subscribe = mirrored ? webcam.onFrame : onFrame;
+    let leave = () => {};
+    if (mirrored) leave = webcam.use();
+    else startFramesClient();
 
     const paint = (bitmap: ImageBitmap) => {
       const canvas = canvasRef.current;
@@ -51,11 +55,20 @@ export default function CameraView({ overlay }: Props) {
       if (canvas.height !== h) canvas.height = h;
       const ctx = canvas.getContext("2d");
       if (!ctx) return;
-      ctx.drawImage(bitmap, 0, 0, w, h);
-      if (overlayRef.current) drawOverlay(ctx, overlayRef.current, w, h);
+      if (mirrored) {
+        ctx.save();
+        ctx.translate(w, 0);
+        ctx.scale(-1, 1);
+        ctx.drawImage(bitmap, 0, 0, w, h);
+        ctx.restore();
+      } else {
+        ctx.drawImage(bitmap, 0, 0, w, h);
+      }
+      const over = overlayRef.current;
+      if (over) drawOverlay(ctx, mirrored ? mirrorOverlay(over) : over, w, h);
     };
 
-    const unsub = onFrame((bitmap) => {
+    const unsub = subscribe((bitmap) => {
       lastRef.current = Date.now();
       setStale((s) => (s ? false : s));
       paint(bitmap);
@@ -64,7 +77,7 @@ export default function CameraView({ overlay }: Props) {
     // Repaint between frames too, so boxes keep up when the camera is slow.
     const tick = setInterval(() => {
       const age = Date.now() - lastRef.current;
-      const frame = latestFrame();
+      const frame = newest();
       const has = frame !== null && age < STALE_MS;
       setStale((s) => (s === !has ? s : !has));
       if (frame && has) paint(frame);
@@ -72,14 +85,19 @@ export default function CameraView({ overlay }: Props) {
 
     return () => {
       unsub();
+      leave();
       clearInterval(tick);
     };
-  }, []);
+  }, [source]);
 
   return (
     <div className="camera">
-      <canvas ref={canvasRef} className="track" aria-label="Live phone camera" />
-      {stale && <p className="camera-empty">No camera yet</p>}
+      <canvas
+        ref={canvasRef}
+        className="track"
+        aria-label={source === "webcam" ? "This screen's camera" : "The robot's camera"}
+      />
+      {stale && <p className="camera-empty">{source === "webcam" ? WEBCAM_NOTE[webcamState] : "No camera yet"}</p>}
     </div>
   );
 }

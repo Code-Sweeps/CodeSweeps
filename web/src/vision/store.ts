@@ -1,4 +1,5 @@
 import { latestFrame, startFramesClient } from "../frames/client";
+import { webcam } from "../frames/webcam";
 import { VisionClient, type Port } from "./client";
 import type { Response } from "./protocol";
 
@@ -22,6 +23,11 @@ let client: VisionClient | null = null;
 
 /** The tab's one vision client. Use the functions below unless you need the rest of it. */
 export function vision(): VisionClient {
-  client ??= new VisionClient({ connect, latestFrame, copyFrame: (frame) => createImageBitmap(frame) });
+  client ??= new VisionClient({
+    connect,
+    // Teach from the screen's own camera; recognise from the phone on the robot.
+    latestFrame: (camera) => (camera === "webcam" ? webcam.latest() : latestFrame()),
+    copyFrame: (frame) => createImageBitmap(frame),
+  });
   return client;
 }

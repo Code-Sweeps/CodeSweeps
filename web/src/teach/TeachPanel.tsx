@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { CameraView, latestFrame } from "../frames";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { CameraView, latestFrame, webcam } from "../frames";
 import {
   captureNothing,
   clearLabel,
@@ -14,9 +14,13 @@ import {
 import { checkName, normalizeName } from "./validate";
 import "./TeachPanel.css";
 
-// Teach mode (Flow A). A student holds an object up to the robot's camera,
-// names it, and holds Capture while turning it slowly. Each picture is saved
-// as numbers under that name; the name becomes a variable for their code.
+// Teach mode (Flow A). A student holds an object up to the screen's own
+// camera, names it, and holds Capture while turning it slowly. Each picture is
+// saved as numbers under that name; the name becomes a variable for their code.
+//
+// Two cameras take part. Teaching uses the laptop or smartboard webcam, because
+// that is where the student stands. The empty-room step and "Test it" use the
+// phone on the robot, because that is the camera the robot runs with.
 
 /** Pictures to aim for. More are welcome. */
 export const PICTURE_GOAL = 15;
@@ -31,7 +35,9 @@ export default function TeachPanel() {
   const [testing, setTesting] = useState(false);
   const [capturing, setCapturing] = useState(false);
   const [lastCapture, setLastCapture] = useState<CaptureResult | null>(null);
+  // Done once the empty room is learned, or the step is skipped.
   const [roomReady, setRoomReady] = useState(() => vision().nothingCount > 0);
+  const webcamState = useSyncExternalStore(webcam.onState, webcam.state);
   const [roomNote, setRoomNote] = useState("");
   const [roomBusy, setRoomBusy] = useState(false);
 
@@ -64,7 +70,7 @@ export default function TeachPanel() {
         await new Promise((r) => setTimeout(r, ROOM_GAP_MS));
       }
       if (frames.length === 0) {
-        setRoomNote("No camera yet. Open the capture page on the phone, then try again.");
+        setRoomNote("No robot camera yet. Open the capture page on the robot's phone, then try again.");
         return;
       }
       await captureNothing(frames);
@@ -94,6 +100,7 @@ export default function TeachPanel() {
   };
 
   const sees = runView?.prediction ?? null;
+  const onRobot = !roomReady || testing;
 
   return (
     <main className="page teach">
@@ -102,17 +109,38 @@ export default function TeachPanel() {
           <p className="eyebrow">Teach</p>
           <h1>Teach the robot an object</h1>
           <p className="lede">
-            Hold something up to the robot&apos;s camera and give it a name. The name becomes a variable for your
-            code.
+            Hold something up to this screen&apos;s camera and give it a name. The name becomes a variable for your
+            code, and the robot looks for it with its own camera.
           </p>
         </div>
       </header>
 
       <div className="teach-grid">
         <section className="teach-camera" aria-label="Camera">
-          <CameraView overlay={testing ? runOverlay(runView) : teachOverlay(teachView, name)} />
+          {/* The robot's camera for the empty room and for testing; this screen's camera for teaching. */}
+          <p className={`teach-source teach-source-${onRobot ? "robot" : "screen"}`}>
+            {onRobot ? "The robot's camera" : "This screen's camera"}
+          </p>
+          {onRobot ? (
+            <CameraView key="robot" source="robot" overlay={testing ? runOverlay(runView) : undefined} />
+          ) : (
+            <CameraView key="webcam" source="webcam" overlay={teachOverlay(teachView, name)} />
+          )}
           <p className="teach-guide" aria-live="polite">
-            {guide({ status, error, roomReady, testing, sees, check, typed, teachView, capturing, lastCapture, count })}
+            {guide({
+              status,
+              error,
+              roomReady,
+              testing,
+              sees,
+              check,
+              typed,
+              teachView,
+              capturing,
+              lastCapture,
+              count,
+              cameraBlocked: webcamState === "blocked",
+            })}
           </p>
         </section>
 
@@ -127,6 +155,9 @@ export default function TeachPanel() {
                 {roomBusy ? "Looking…" : "Ready"}
               </button>
               {roomNote && <p className="teach-note">{roomNote}</p>}
+              <button className="btn btn-small btn-quiet" onClick={() => setRoomReady(true)} disabled={roomBusy}>
+                Skip for now
+              </button>
             </div>
           ) : (
             <div className="card teach-card">
@@ -208,7 +239,7 @@ export default function TeachPanel() {
               onClick={() => setTesting((t) => !t)}
               disabled={labels.length === 0 || capturing}
             >
-              {testing ? "Stop testing" : "Test it"}
+              {testing ? "Stop testing" : "Test it on the robot"}
             </button>
           </div>
         </section>
@@ -229,21 +260,23 @@ type GuideState = {
   capturing: boolean;
   lastCapture: CaptureResult | null;
   count: number;
+  cameraBlocked: boolean;
 };
 
 /** The one line under the camera that says what to do next. */
 function guide(s: GuideState): string {
   if (s.status === "error") return s.error ?? "The robot's eyes didn't start.";
   if (s.status !== "ready") return "Getting the robot's eyes ready…";
-  if (!s.roomReady) return "Point the camera at the empty room.";
+  if (!s.roomReady) return "Point the robot's camera at the empty room.";
   if (s.testing) {
     if (!s.sees) return "Looking…";
     return s.sees.variable
       ? `Robot sees: ${s.sees.variable} (${Math.round(s.sees.confidence * 100)}%)`
       : "Robot sees: nothing";
   }
+  if (s.cameraBlocked) return "This screen's camera is blocked. Allow the camera in the browser, then reload.";
   if (!s.check.ok) return s.typed ? s.check.message : "Type a name for your object.";
-  if (!s.teachView || s.teachView.hands.length === 0) return "Hold your object up to the robot's camera.";
+  if (!s.teachView || s.teachView.hands.length === 0) return "Hold your object up to this screen's camera.";
   if (!s.teachView.held) return "I can see your hand, but not what it's holding. Hold the object out in front.";
   if (!s.capturing) {
     return s.count >= PICTURE_GOAL

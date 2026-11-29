@@ -3,12 +3,12 @@
 Owned by **WS2 Vision module** (`stream:vision`). In the diagram: the Vision module box, with the
 Image model, Nearest-example classifier and Saved examples; steps T4 and R3.
 
-It answers two questions about a camera frame:
+It answers two questions, each about its own camera:
 
-- **Teach (T4):** what is in the student's hand? It boxes that object, and saves a feature vector of
-  the box under the variable name.
-- **Run (R3):** which taught variable can the robot see, and where? It reports
-  `{ variable, confidence }` and a box for each one.
+- **Teach (T4), on the screen's webcam:** what is in the student's hand? It boxes that object, and
+  saves a feature vector of the box under the variable name.
+- **Run (R3), on the phone on the robot:** which taught variable can the robot see, and where? It
+  reports `{ variable, confidence }` and a box for each one.
 
 ## How it works
 
@@ -72,7 +72,8 @@ off(); // the models stop running when nobody listens
 - `vision().startCapture(name)` and `stopCapture()`: hold-to-capture for the Teach panel.
 - `useVisionView("teach" | "run")` with `teachOverlay` or `runOverlay`: boxes to draw.
 
-- **Receives:** ImageBitmap frames from `../frames/` (WS1).
+- **Receives:** ImageBitmap frames from `../frames/` (WS1): the webcam for teaching, the phone for
+  running. `captureNothing` and `addExample` take whatever frames the caller passes.
 - **Sends:** vision results to the runtime (`../runtime/`, WS5), and the list of variables to the
   Teach panel (`../teach/`) and the blocks (`../blocks/`).
 
@@ -89,6 +90,9 @@ All **[suggested]**. Tune the numbers on the demo floor (WS7-4).
 
 - The three MediaPipe models above, in place of MobileNet on TensorFlow.js and
   `@tensorflow-models/knn-classifier`. `OVERVIEW.md` still names those and needs its own update.
+- Teaching on the screen's webcam and running on the phone. `OVERVIEW.md` and the diagram still
+  show the phone for both (steps T1 and T3). Two different cameras see colour and detail a little
+  differently, so check each new variable with "Test it on the robot".
 - The grip rule: two fingertips within 15% of the hand's size, a box at most 6 times the hand's
   area (`GRIP` in `handheld.ts`).
 - `K = 3`, `THRESHOLD = 0.7`, `MIN_SIMILARITY = 0.5` (`classifier.ts`).

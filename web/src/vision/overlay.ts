@@ -1,4 +1,4 @@
-import type { Overlay } from "../frames/CameraView";
+import type { Overlay } from "../frames/overlay";
 import type { FrameResult } from "./types";
 
 // What to draw on the live camera. Orange is Teach and blue is Run, the same
