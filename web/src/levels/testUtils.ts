@@ -1,18 +1,18 @@
 import { createFakeRobot } from "../robot/fakeRobot";
 import { Odometry, withCommandTracking } from "./odometry";
 import { ProgramRunner } from "../runtime/runtime";
-import { pathMm, toleranceMm } from "./levels";
+import { GOAL_RADIUS_MM, pathMm, toleranceMm } from "./levels";
 import { PathTracker } from "./pathTracker";
 import type { Level } from "./types";
 
-export type Outcome = "goal" | "off" | "missed";
+export type Outcome = "goal" | "off" | "short" | "past";
 
 /** Runs code on the fake robot exactly like the play page does, and judges it. */
 export function attempt(level: Level, code: string): Promise<Outcome> {
   const fake = createFakeRobot({ tickMs: 10, speedFactor: 5 });
   const robot = withCommandTracking(fake);
   const odo = new Odometry();
-  const tracker = new PathTracker(pathMm(level), toleranceMm(level));
+  const tracker = new PathTracker(pathMm(level), toleranceMm(level), GOAL_RADIUS_MM);
   return new Promise((resolve) => {
     let running = true;
     const done = (o: Outcome) => {
@@ -25,7 +25,7 @@ export function attempt(level: Level, code: string): Promise<Outcome> {
       robot,
       {
         onStatus: (s) => {
-          if (s === "finished") done(tracker.reachedGoal(odo.pose) ? "goal" : "missed");
+          if (s === "finished") done(tracker.reachedGoal(odo.pose) ? "goal" : tracker.miss(odo.pose));
         },
       },
       { songMs: 10 },

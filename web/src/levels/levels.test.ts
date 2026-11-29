@@ -45,14 +45,25 @@ describe("levels", () => {
   }, 20000);
 
   it("stopping short misses the star", async () => {
-    expect(await attempt(0, "moveSteps(3);")).toBe("missed");
+    expect(await attempt(0, "moveSteps(3);")).toBe("short");
   }, 20000);
 
+  it("only the exact number of steps lands on the star", async () => {
+    expect(await attempt(0, "moveSteps(5);")).toBe("short");
+    expect(await attempt(0, "moveSteps(6);")).toBe("goal");
+    expect(await attempt(0, "moveSteps(7);")).toBe("past");
+  }, 30000);
+
+  it("one step too many or too few on the last leg misses, after a turn too", async () => {
+    expect(await attempt(1, "moveSteps(5); turn(1); moveSteps(3);")).toBe("short");
+    expect(await attempt(1, "moveSteps(5); turn(1); moveSteps(5);")).toBe("past");
+  }, 30000);
+
   it("can't win the square by not moving (start = end)", async () => {
-    expect(await attempt(4, "playSong(0);")).toBe("missed");
+    expect(await attempt(4, "playSong(0);")).toBe("short");
   }, 20000);
 
   it("can't win the square by going only partway", async () => {
-    expect(await attempt(4, "moveSteps(5); turn(1); moveSteps(5);")).toBe("missed");
+    expect(await attempt(4, "moveSteps(5); turn(1); moveSteps(5);")).toBe("short");
   }, 20000);
 });
