@@ -9,29 +9,31 @@ import CameraView from "../frames/CameraView";
 import { generateProgram } from "../blocks/blocks";
 import { starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
-import { DEFAULT_CONFIG, ProgramRunner, type RunStatus } from "../runtime/runtime";
+import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
+import { createEsp32Robot, type ConnectionStatus, type Esp32Robot } from "../robot/esp32Robot";
+import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry, withCommandTracking, type TrackedRobot } from "../levels/odometry";
 import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import { PathTracker, type Pt } from "../levels/pathTracker";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
+import RunControls, { type Target } from "../run/RunControls";
+import RobotSees from "../run/RobotSees";
+import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 
 // One level (or free play): blocks on the left, the track, camera and results
-// on the right. The robot is swapped for the real one here later; it only needs
-// to implement Robot.
-
-const STATUS_TEXT: Record<RunStatus, string> = {
-  idle: "Ready",
-  running: "Running…",
-  rewinding: "Going back…",
-  finished: "Done!",
-  stopped: "Stopped",
-  error: "Oops",
-};
+// on the right. Programs run on the simulator by default; the real robot is a
+// deliberate switch in the toolbar (RunControls).
+//
+// Where the robot's position comes from:
+// - Levels (both robots) and free play on the real robot: odometry from the
+//   wheel encoders, drawn by TrackView. Same code for both robots.
+// - Free play in the simulator: the simulator's own pose, drawn by
+//   SimulatorView in an arena with walls and a box to bump into.
 
 type Result =
   | { kind: "success"; bonus: boolean; blocks: number; bonusBlocks?: number }
@@ -40,6 +42,7 @@ type Result =
   | null;
 
 const ORIGIN: Pose = { x: 0, y: 0, heading: 0 };
+const ASLEEP_MSG = "The robot is asleep. Ask your teacher to check it!";
 
 // Bigger blocks and the kids' theme. Defined once so the workspace isn't rebuilt.
 const WORKSPACE_OPTIONS: Blockly.BlocklyOptions = {
@@ -59,18 +62,66 @@ const fontsReady: Promise<unknown> =
 
 // The fake robot drives at real speed, so it can rewind as fast as the runtime
 // allows. The real robot keeps the runtime's lower reverse-speed cap.
-const RUNTIME_OPTIONS = { rewindMaxSpeed: 500 };
+const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { rewindMaxSpeed: 500 }, real: {} };
 
-// One robot for the whole visit, shared by every level, so switching levels
-// doesn't start extra timers (and the real robot keeps one connection).
+/** ESP32 in access-point mode is 192.168.4.1; on our router it gets another address. */
+const DEFAULT_ESP32_URL = "ws://192.168.4.1:81";
+const URL_KEY = "roomba.esp32Url";
+
+/** Accept "192.168.4.1", "192.168.4.1:81" or a full ws:// URL. */
+function normaliseUrl(input: string): string {
+  let u = input.trim();
+  if (!/^wss?:\/\//.test(u)) u = `ws://${u}`;
+  if (!/:\d+(\/|$)/.test(u.replace(/^wss?:\/\//, ""))) u = u.replace(/\/?$/, ":81");
+  return u;
+}
+
+/**
+ * The ESP32 address: `?robot=<ip>` in the page URL wins, then the last one
+ * used. It only fills the address box; the app never switches to the real
+ * robot by itself.
+ */
+function loadUrl(): string {
+  const fromPage = new URLSearchParams(window.location.search).get("robot");
+  if (fromPage) return normaliseUrl(fromPage);
+  try {
+    return localStorage.getItem(URL_KEY) || DEFAULT_ESP32_URL;
+  } catch {
+    return DEFAULT_ESP32_URL;
+  }
+}
+function saveUrl(url: string) {
+  try {
+    localStorage.setItem(URL_KEY, url); // only the address; never programs or camera data
+  } catch {
+    /* private window etc.: just don't remember it */
+  }
+}
+
+// Both robots live for the whole visit, shared by every level, so switching
+// levels doesn't start extra timers and the real robot keeps one connection.
+// Each is wrapped to remember the last wheel speeds, which odometry needs.
 const logListeners = new Set<(msg: string) => void>();
-let session: { fake: FakeRobot; robot: TrackedRobot } | null = null;
-function getSession() {
+interface Session {
+  fake: FakeRobot;
+  real: Esp32Robot;
+  tracked: Record<Target, TrackedRobot>;
+  /** Which robot programs run on; kept across levels. */
+  target: Target;
+}
+let session: Session | null = null;
+function getSession(): Session {
   if (!session) {
-    const fake = createFakeRobot({ onCommand: (m) => logListeners.forEach((f) => f(m)) });
-    session = { fake, robot: withCommandTracking(fake) };
+    const onCommand = (m: string) => logListeners.forEach((f) => f(m));
+    const fake = createFakeRobot({ onCommand });
+    const real = createEsp32Robot(null, { onCommand });
+    session = { fake, real, tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) }, target: "sim" };
   }
   return session;
+}
+/** Remember which robot programs run on, for the next level. */
+function rememberTarget(t: Target) {
+  getSession().target = t;
 }
 
 interface Props {
@@ -81,7 +132,12 @@ interface Props {
 }
 
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
-  const { fake, robot } = getSession();
+  const s = getSession();
+  const { fake, real } = s;
+  const [target, setTarget] = useState<Target>(s.target);
+  const robot = s.tracked[target];
+  const [link, setLink] = useState<ConnectionStatus>(() => real.getStatus());
+  const [url, setUrl] = useState<string>(() => real.getUrl() ?? loadUrl());
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
   // Advanced mode: kids type Python instead of using blocks.
   const [mode, setMode] = useState<"blocks" | "code">("blocks");
@@ -120,27 +176,28 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const runningRef = useRef(false);
   const rewindingRef = useRef(false);
 
-  const [runner] = useState(
-    () =>
-      new ProgramRunner(
-        robot,
-        {
-          onHighlight: (id) => {
-            if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
-            else workspaceRef.current?.highlightBlock(id);
-          },
-          onStatus: (s, m) => {
-            if (s === "error" && rewindingRef.current) setNeedsPlacing(true);
-            setStatus(s);
-            setMessage(m ?? "");
-            runningRef.current = s === "running";
-            rewindingRef.current = s === "rewinding";
-            if (s === "finished") judgeFinish();
-          },
-        },
-        RUNTIME_OPTIONS,
-      ),
-  );
+  // One runner per robot; the active one follows the toolbar switch.
+  const [runners] = useState(() => {
+    const events: RuntimeEvents = {
+      onHighlight: (id) => {
+        if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
+        else workspaceRef.current?.highlightBlock(id);
+      },
+      onStatus: (st, m) => {
+        if (st === "error" && rewindingRef.current) setNeedsPlacing(true);
+        setStatus(st);
+        setMessage(m ?? "");
+        runningRef.current = st === "running";
+        rewindingRef.current = st === "rewinding";
+        if (st === "finished") judgeFinish();
+      },
+    };
+    return {
+      sim: new ProgramRunner(s.tracked.sim, events, RUNTIME_OPTIONS.sim),
+      real: new ProgramRunner(s.tracked.real, events, RUNTIME_OPTIONS.real),
+    };
+  });
+  const runner = runners[target];
 
   function judgeFinish() {
     if (!level || !tracker || tracker.state === "off") return;
@@ -164,8 +221,22 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     };
   }, []);
 
-  // Stop the robot when leaving the page.
-  useEffect(() => () => runner.stop(), [runner]);
+  const stopAll = useCallback(() => {
+    runners.sim.stop();
+    runners.real.stop();
+  }, [runners]);
+
+  // Stop the robots when leaving the page. (The real robot also sends its
+  // own stop when the browser tab closes.)
+  useEffect(() => stopAll, [stopAll]);
+
+  // The real robot's connection light.
+  useEffect(() => real.onStatus(setLink), [real]);
+
+  // Levels are open floor; free play in the simulator gets the arena with walls and a box.
+  useEffect(() => {
+    fake.setWorld(level ? null : DEFAULT_WORLD);
+  }, [fake, level]);
 
   // Follow the robot: update the pose, the trail, and check the path.
   useEffect(() => {
@@ -208,12 +279,13 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
   /** The robot was put on the start by hand (or a new level opened). */
   const placedOnStart = useCallback(() => {
-    runner.stop();
-    runner.clearHistory();
+    stopAll();
+    runners.sim.clearHistory();
+    runners.real.clearHistory();
     fake.reset(); // the pretend robot "gets carried"; the real one is moved by hand
     clearAttempt();
     setLog([]);
-  }, [runner, fake, clearAttempt]);
+  }, [stopAll, runners, fake, clearAttempt]);
 
   /** Drive back along the path to the start, then maybe do something. */
   const goBack = useCallback(
@@ -222,12 +294,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       setOffTrack(false);
       setNeedsPlacing(false);
       runner.rewind(() => {
-        fake.reset(); // the pretend robot ends within a few mm; snap away the rounding
+        if (runner === runners.sim) fake.reset(); // the pretend robot ends within a few mm; snap away the rounding
         clearAttempt();
         then?.();
       });
     },
-    [runner, fake, clearAttempt],
+    [runner, runners, fake, clearAttempt],
   );
 
   const onReady = useCallback(
@@ -251,6 +323,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const run = () => {
     const ws = workspaceRef.current;
     if (!ws) return;
+    if (target === "real" && link !== "connected") {
+      setStatus("error");
+      setMessage(ASLEEP_MSG);
+      return;
+    }
     let program: string;
     if (mode === "code") {
       const compiled = compilePython(pythonCode, allowed);
@@ -300,6 +377,29 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
+  const switchTarget = (t: Target) => {
+    if (t === target) return;
+    rememberTarget(t);
+    setTarget(t);
+    setStatus("idle");
+    setMessage("");
+    placedOnStart(); // stops both robots; the other robot's path doesn't apply
+  };
+
+  const connect = () => {
+    const u = normaliseUrl(url);
+    setUrl(u);
+    saveUrl(u);
+    real.connect(u);
+  };
+
+  const linkOk = link === "connected";
+  // Once the robot wakes up, the "robot is asleep" warning from an earlier Run no longer applies.
+  const stale = linkOk && message === ASLEEP_MSG;
+  const shownStatus: RunStatus = stale ? "idle" : status;
+  const shownMessage = stale ? "" : message;
+  const showArena = target === "sim" && !level;
+
   const busy = status === "running" || status === "rewinding";
   const canGoBack = !busy && !needsPlacing && runner.canRewind;
 
@@ -331,16 +431,18 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         >
           {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
         </button>
-        <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
-        <button className="btn btn-run" onClick={run} disabled={busy || needsPlacing}>
-          ▶ Run
-        </button>
         <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
           ↺ Back to start
         </button>
-        <button className="btn btn-stop" onClick={() => runner.stop()}>
-          ■ STOP
-        </button>
+        <RunControls
+          target={target}
+          status={shownStatus}
+          link={link}
+          blocked={needsPlacing}
+          onRun={run}
+          onStop={stopAll}
+          onTargetChange={switchTarget}
+        />
       </div>
 
       <main className="main">
@@ -352,6 +454,43 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         )}
 
         <aside className="panel">
+          {target === "real" && (
+            <form
+              className="connect"
+              onSubmit={(e) => {
+                e.preventDefault();
+                connect();
+              }}
+            >
+              <label htmlFor="esp32-url">Robot address</label>
+              <input
+                id="esp32-url"
+                value={url}
+                onChange={(e) => setUrl(e.target.value)}
+                placeholder="192.168.4.1"
+                spellCheck={false}
+                autoComplete="off"
+              />
+              <div className="row">
+                <button className="btn btn-small" type="submit">
+                  {link === "off" ? "Connect" : "Reconnect"}
+                </button>
+                {link !== "off" && (
+                  <button className="btn btn-small" type="button" onClick={() => real.disconnect()}>
+                    Disconnect
+                  </button>
+                )}
+                <button className="btn btn-small" type="button" disabled={!linkOk} onClick={() => real.sound(0)}>
+                  ♪ Beep
+                </button>
+              </div>
+              <p className="connect-hint">
+                Testing without the robot? In <code>shared/</code>, run <code>npm run fake-esp32</code>, then connect to{" "}
+                <code>localhost</code>.
+              </p>
+            </form>
+          )}
+
           <div className="panel-goal">
             <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
             {level?.bonusBlocks !== undefined && (
@@ -360,17 +499,23 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           </div>
 
           <div className="panel-views">
-            <TrackView
-              path={level ? pathMm(level) : null}
-              toleranceMm={level ? toleranceMm(level) : 0}
-              stepMm={DEFAULT_CONFIG.stepMm}
-              pose={pose}
-              trail={trail}
-              offTrack={offTrack}
-              rewinding={status === "rewinding" && backingUp}
-            />
+            {showArena ? (
+              <SimulatorView robot={fake} stepMm={DEFAULT_CONFIG.stepMm} />
+            ) : (
+              <TrackView
+                path={level ? pathMm(level) : null}
+                toleranceMm={level ? toleranceMm(level) : 0}
+                stepMm={DEFAULT_CONFIG.stepMm}
+                pose={pose}
+                trail={trail}
+                offTrack={offTrack}
+                rewinding={status === "rewinding" && backingUp}
+              />
+            )}
             <CameraView />
           </div>
+          {/* Vision is for free play only. The vision module (WS2-3) plugs in here as the source. */}
+          {!level && <RobotSees source={null} />}
 
           {result && (
             <div className="result-wrap">
@@ -417,7 +562,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 Back to all levels
               </a>
             ))}
-          {message && <p className="message">{message}</p>}
+          {shownMessage && <p className="message">{shownMessage}</p>}
           <p className="reset-note">
             The robot drives itself back to the start along its path. Keep the space behind it clear: it can't see
             backwards.
@@ -427,11 +572,13 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             <summary>For grown-ups: commands and code</summary>
             <p className="pose">
               x {(pose.x / 10).toFixed(0)} cm · y {(pose.y / 10).toFixed(0)} cm · facing{" "}
-              {(((pose.heading % 360) + 360) % 360).toFixed(0)}°
+              {(((pose.heading % 360) + 360) % 360).toFixed(0)}° (from the wheel encoders)
             </p>
-            <button className="btn btn-small" onClick={() => fake.bump("both")}>
-              Pretend bump
-            </button>
+            {target === "sim" && (
+              <button className="btn btn-small" onClick={() => fake.bump("both")}>
+                Pretend bump
+              </button>
+            )}
             <ol className="log">
               {log.map((l, i) => (
                 <li key={i}>{l}</li>

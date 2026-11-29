@@ -1,0 +1,17 @@
+{
+  "name": "roomba-shared",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "description": "Contracts and network stubs for the Roomba classroom kit (WS0).",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "fake-esp32": "node stubs/fake-esp32.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "ws": "^8.23.1"
+  }
+}
