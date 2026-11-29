@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import HomePage from "./HomePage";
-import LandingPage from "./LandingPage";
+import LandingPage, { Robot } from "./LandingPage";
 import PlayPage from "./PlayPage";
 import TeacherCorner from "../levels/TeacherCorner";
 import SetupScreen from "../setup/SetupScreen";
@@ -106,9 +106,9 @@ export default function App() {
       <header className="sitebar">
         <a className="brand" href={href({ page: "home" })}>
           <span className="brand-mark" aria-hidden="true">
-            ●
+            <Robot />
           </span>
-          Roomba Coder
+          CodeSweep
         </a>
         <ConnectionPill link={link} />
         <nav className="sitenav" aria-label="Main">
