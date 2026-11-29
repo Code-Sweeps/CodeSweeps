@@ -22,33 +22,17 @@
   gap: 10px;
 }
 
-.mode-switch {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  border: var(--line, 3px solid #1f2240);
-  border-radius: 16px;
-  background: var(--paper, #fff);
-}
-.mode-switch button {
-  font: inherit;
-  font-weight: 800;
-  font-size: 17px;
+/* Which robot is on (read-only; the teacher switches it in Teacher corner). */
+.robot-badge {
+  display: inline-flex;
+  align-items: center;
   min-height: 48px;
   padding: 0 14px;
-  border: none;
-  border-radius: 11px;
-  background: transparent;
-  color: var(--muted, #4d5272);
-  cursor: pointer;
-}
-.mode-switch button.on {
-  background: var(--sky-key, #86c5ff);
-  color: var(--ink, #1f2240);
-}
-.mode-switch button:focus-visible {
-  outline: 4px solid #4c8dff;
-  outline-offset: 2px;
+  border: 2px solid var(--ink, #1f2240);
+  border-radius: 999px;
+  background: var(--paper, #fff);
+  font-weight: 800;
+  font-size: 17px;
 }
 
 .link {
