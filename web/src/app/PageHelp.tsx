@@ -1,62 +1,94 @@
 import { useEffect, useLayoutEffect, useState } from "react";
 import { go } from "./routes";
+import {
+  attachHelpHighlight,
+  findHelpElement,
+  placeHelpCard,
+  type CardBox,
+  type Spot,
+  viewBox,
+} from "./elementHighlight";
 import { PAGE_HELP_STEPS } from "./pageHelpSteps";
 import TutorialPreview from "./TutorialPreview";
 import "./PageHelp.css";
 
 export { PAGE_HELP_STEPS } from "./pageHelpSteps";
 
-type Spot = { top: number; left: number; width: number; height: number };
-
-function measure(target: string): Spot | null {
-  const el = document.querySelector(`[data-help="${target}"]`);
-  if (!(el instanceof HTMLElement)) return null;
-  const r = el.getBoundingClientRect();
-  const pad = 6;
-  return { top: r.top - pad, left: r.left - pad, width: r.width + pad * 2, height: r.height + pad * 2 };
-}
-
 function askPlayView(view: "code" | "teach") {
   window.dispatchEvent(new CustomEvent("roomba-help", { detail: { view } }));
 }
 
-/** Corner ? — Free play slideshow: blocks, arena preview, Run, Teach. */
+/** Corner ? — Free play slideshow with element-based (data-help) highlights. */
 export default function PageHelp() {
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
   const [spot, setSpot] = useState<Spot | null>(null);
+  const [card, setCard] = useState<CardBox>(() => placeHelpCard(null, false));
   const step = PAGE_HELP_STEPS[i];
 
+  // Navigate, then bind the spotlight to the live data-help element.
   useLayoutEffect(() => {
     if (!open || !step) return;
     go(step.route);
     askPlayView(step.view);
-    let cancelled = false;
-    const paint = () => {
-      if (!cancelled) setSpot(step.target ? measure(step.target) : null);
-    };
-    // Wait for Free play + Code view to mount before measuring.
-    const t1 = requestAnimationFrame(() => {
-      paint();
-      window.setTimeout(paint, 80);
-      window.setTimeout(paint, 200);
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(t1);
-    };
   }, [open, i, step]);
 
   useEffect(() => {
-    if (!open || !step) return;
-    const refresh = () => setSpot(measure(step.target));
-    window.addEventListener("resize", refresh);
-    window.addEventListener("hashchange", refresh);
-    return () => {
-      window.removeEventListener("resize", refresh);
-      window.removeEventListener("hashchange", refresh);
+    if (!open || !step) {
+      setSpot(null);
+      return;
+    }
+    if (!step.target) {
+      setSpot(null);
+      return;
+    }
+
+    let cleanup: (() => void) | undefined;
+    let cancelled = false;
+
+    const bind = () => {
+      if (cancelled) return;
+      cleanup?.();
+      cleanup = undefined;
+      const el = findHelpElement(step.target);
+      if (!el) {
+        setSpot(null);
+        return;
+      }
+      cleanup = attachHelpHighlight(el, setSpot);
     };
-  }, [open, step]);
+
+    // Wait for Free play / Code view to mount the tagged element.
+    const t0 = window.setTimeout(bind, 0);
+    const t1 = window.setTimeout(bind, 80);
+    const t2 = window.setTimeout(bind, 200);
+
+    return () => {
+      cancelled = true;
+      window.clearTimeout(t0);
+      window.clearTimeout(t1);
+      window.clearTimeout(t2);
+      cleanup?.();
+    };
+  }, [open, i, step]);
+
+  // Keep the tip card in the visible viewport and near the spot (zoom / resize / scroll).
+  useEffect(() => {
+    if (!open || !step) return;
+    const place = () => setCard(placeHelpCard(spot, Boolean(step.demo)));
+    place();
+    window.addEventListener("resize", place);
+    window.addEventListener("scroll", place, true);
+    const vv = window.visualViewport;
+    vv?.addEventListener("resize", place);
+    vv?.addEventListener("scroll", place);
+    return () => {
+      window.removeEventListener("resize", place);
+      window.removeEventListener("scroll", place, true);
+      vv?.removeEventListener("resize", place);
+      vv?.removeEventListener("scroll", place);
+    };
+  }, [open, step, spot]);
 
   const close = () => setOpen(false);
   const next = () => {
@@ -64,6 +96,9 @@ export default function PageHelp() {
     else setI((n) => n + 1);
   };
   const back = () => setI((n) => Math.max(0, n - 1));
+
+  // Clip the dim layer to what the user can see under zoom.
+  const seen = open ? viewBox() : null;
 
   return (
     <>
@@ -91,9 +126,24 @@ export default function PageHelp() {
               style={{ top: spot.top, left: spot.left, width: spot.width, height: spot.height }}
             />
           ) : (
-            <div className="page-help-dim" />
+            <div
+              className="page-help-dim"
+              style={
+                seen
+                  ? { top: seen.top, left: seen.left, width: seen.width, height: seen.height }
+                  : undefined
+              }
+            />
           )}
-          <div className={`page-help-card ${step.demo ? "page-help-card-demo" : ""}`}>
+          <div
+            className={`page-help-card ${step.demo ? "page-help-card-demo" : ""}`}
+            style={{
+              top: card.top,
+              left: card.left,
+              width: card.width,
+              maxHeight: card.maxHeight,
+            }}
+          >
             <p className="page-help-progress">
               {i + 1} / {PAGE_HELP_STEPS.length}
             </p>
