@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import LandingPage from "./LandingPage";
 import { href, parseRoute } from "./routes";
-import { endPitch, chimePitch, startSweepSound } from "./sweepSound";
+import { END_REST, chimePitch, endPitch, startSweepSound } from "./sweepSound";
 import { gulp, itemPose, pull, robotX, sweepDuration, type SweepItem, type SweepLayout } from "./sweep";
 
 // No DOM library in this project, so the page is checked as server-rendered
@@ -98,15 +98,21 @@ describe("sweep", () => {
 
 describe("sweep sound", () => {
   it("plays each letter a note higher than the last", () => {
-    const notes = Array.from({ length: 9 }, (_, i) => chimePitch(i));
+    const notes = Array.from({ length: 8 }, (_, i) => chimePitch(i));
     for (let i = 1; i < notes.length; i++) expect(notes[i]).toBeGreaterThan(notes[i - 1]);
-    expect(notes[0]).toBeCloseTo(523.25);
-    expect(notes[5]).toBeCloseTo(1046.5); // an octave up after five notes
+    expect(notes[0]).toBeCloseTo(523.25, 1); // C
+    expect(notes[1]).toBeCloseTo(698.46, 1); // F, the home note
   });
 
-  it("ends on a higher note than any letter before it", () => {
-    expect(endPitch(8)).toBeCloseTo(2093); // the C above the ninth letter's note
-    for (let i = 0; i < 9; i++) expect(endPitch(8)).toBeGreaterThan(chimePitch(i));
+  it("stops the run one small step below the note it ends on", () => {
+    const lastOfRun = chimePitch(7);
+    expect(endPitch()).toBeGreaterThan(lastOfRun);
+    expect(endPitch() / lastOfRun).toBeCloseTo(Math.pow(2, 1 / 12)); // a semitone: ti to do
+    expect(endPitch()).toBeCloseTo(chimePitch(1) * 2); // the home note, an octave up
+  });
+
+  it("rests before the last note", () => {
+    expect(END_REST).toBeGreaterThan(0.2);
   });
 
   it("does without sound where there is no audio", () => {

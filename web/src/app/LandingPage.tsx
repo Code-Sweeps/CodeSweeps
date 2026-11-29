@@ -87,7 +87,7 @@ export default function LandingPage({ onDone }: Props) {
     const total = WAKE_MS + sweepDuration(layout);
     const began = performance.now();
     // The motor spins up now; each letter strikes a note as it goes in, one higher than
-    // the last, and the final letter ends the tune on a high note.
+    // the last. The final letter's note comes after a short rest and ends the tune.
     const sound = startSweepSound(total);
     soundRef.current = sound;
     const swallowed = things.map(() => false);

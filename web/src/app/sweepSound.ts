@@ -1,45 +1,55 @@
 // The landing page's sound: a clunk as the Go block goes down, a vacuum motor
 // that spins up and runs for the drive, and a xylophone note for each letter
-// the robot swallows, climbing a scale. Made with the Web Audio API, so there are no sound files to
+// the robot swallows. The notes climb a scale and stop one short of the top;
+// after a short rest the last letter lands on the home note. Made with the Web Audio API, so there are no sound files to
 // load and it works offline in class.
 
 export interface SweepSound {
   /**
    * Strike the note for the `step`-th letter swallowed (0 is the first). Each one
-   * is a note higher. The `last` one jumps up to a high note and rings longer, to finish the tune.
+   * is a note higher. The `last` one waits a moment, then lands on the home note
+   * and rings, so the tune comes to rest.
    */
   chime(step: number, last?: boolean): void;
   /** Fade out and let go of the audio device. Safe to call more than once. */
   stop(): void;
 }
 
-/** C major pentatonic, in semitones: any run of these notes sounds like a tune. */
-const SCALE = [0, 2, 4, 7, 9];
-const C5 = 523.25;
+/** The home note of the tune: the F above middle C, in Hz. */
+const HOME = 349.23 * 2;
+/**
+ * The run of notes for the letters before the last, in semitones from HOME:
+ * "so, do re mi fa so la ti". It stops on "ti", the note that most wants to
+ * step up to "do", so the last note sounds like an arrival, not one more step.
+ */
+const RUN = [-5, 0, 2, 4, 5, 7, 9, 11];
+/** The silence before the last note, in seconds: about two notes long. */
+export const END_REST = 0.3;
 
-/** The pitch of the `step`-th note, in Hz. It climbs the scale so the title plays as a little run. */
+/** The pitch of the `step`-th note of the run, in Hz. */
 export function chimePitch(step: number): number {
-  const n = Math.max(0, Math.floor(step));
-  const semitones = 12 * Math.floor(n / SCALE.length) + SCALE[n % SCALE.length];
-  return C5 * Math.pow(2, semitones / 12);
+  const n = Math.min(RUN.length - 1, Math.max(0, Math.floor(step)));
+  return HOME * Math.pow(2, RUN[n] / 12);
 }
 
-/** The pitch of the note the tune ends on, in Hz: the next C above where the run had got to. */
-export function endPitch(step: number): number {
-  const n = Math.max(0, Math.floor(step));
-  return C5 * Math.pow(2, Math.floor(n / SCALE.length) + 1);
+/** The pitch of the note the tune ends on, in Hz: "do", one step above the end of the run. */
+export function endPitch(): number {
+  return HOME * 2;
 }
 
 /**
  * Build the sound on an audio context and start it now. `driveMs` is how long
  * the robot will be moving: the motor fades out as it leaves.
  */
-export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<SweepSound, "chime"> & { out: GainNode } {
+export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<SweepSound, "chime"> & { motor: GainNode } {
   const t0 = ctx.currentTime;
   const end = t0 + driveMs / 1000;
   const out = ctx.createGain();
   out.gain.value = 0.9;
   out.connect(ctx.destination);
+  // The motor has its own volume, so it can be cut off without cutting off a ringing note.
+  const motor = ctx.createGain();
+  motor.connect(out);
 
   // The Go block going down: a short low thump.
   blip(ctx, out, t0, { from: 240, to: 130, glide: 0.07, length: 0.14, level: 0.36, type: "sine" });
@@ -58,7 +68,7 @@ export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<Sw
   air.frequency.exponentialRampToValueAtTime(1100, t0 + 0.4);
   const airLevel = ctx.createGain();
   hold(airLevel.gain, 0.1, t0, end);
-  hiss.connect(air).connect(airLevel).connect(out);
+  hiss.connect(air).connect(airLevel).connect(motor);
   hiss.start(t0);
   hiss.stop(end + 0.05);
 
@@ -72,16 +82,21 @@ export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<Sw
   soften.frequency.value = 420;
   const humLevel = ctx.createGain();
   hold(humLevel.gain, 0.04, t0, end);
-  hum.connect(soften).connect(humLevel).connect(out);
+  hum.connect(soften).connect(humLevel).connect(motor);
   hum.start(t0);
   hum.stop(end + 0.05);
 
   return {
-    out,
+    motor,
     chime(step, last = false) {
-      // The last letter lands on a high note and rings longer; the rest are short and bright.
-      if (last) strike(ctx, out, ctx.currentTime, endPitch(step), 1.1);
-      else strike(ctx, out, ctx.currentTime, chimePitch(step), 0.4);
+      const now = ctx.currentTime;
+      if (!last) {
+        strike(ctx, out, now, chimePitch(step), 0.4);
+        return;
+      }
+      // The last letter: a rest, then the home note, ringing, with a quiet octave on top for shine.
+      strike(ctx, out, now + END_REST, endPitch(), 1.4);
+      strike(ctx, out, now + END_REST, endPitch() * 2, 0.9, 0.25);
     },
   };
 }
@@ -109,11 +124,11 @@ export function startSweepSound(driveMs: number): SweepSound | null {
     stop() {
       if (stopped) return;
       stopped = true;
+      // Cut the motor, but let any note still ringing (the last one, most of all) die away by itself.
       const now = ctx.currentTime;
-      sound.out.gain.cancelScheduledValues(now);
-      sound.out.gain.setValueAtTime(sound.out.gain.value, now);
-      sound.out.gain.linearRampToValueAtTime(0, now + 0.6); // long enough for the last note to ring out
-      setTimeout(() => void ctx.close().catch(() => {}), 750);
+      sound.motor.gain.setValueAtTime(sound.motor.gain.value, now);
+      sound.motor.gain.linearRampToValueAtTime(0, now + 0.1);
+      setTimeout(() => void ctx.close().catch(() => {}), 2000);
     },
   };
 }
@@ -152,14 +167,14 @@ function blip(
  * once and dies away over `ring` seconds. A bar also sounds a bright overtone
  * three times higher that fades fast, and the mallet makes a tiny tick.
  */
-function strike(ctx: BaseAudioContext, out: AudioNode, at: number, pitch: number, ring: number) {
+function strike(ctx: BaseAudioContext, out: AudioNode, at: number, pitch: number, ring: number, loudness = 1) {
   const partial = (frequency: number, peak: number, length: number, type: OscillatorType = "sine") => {
     const osc = ctx.createOscillator();
     osc.type = type;
     osc.frequency.setValueAtTime(frequency, at);
     const level = ctx.createGain();
     level.gain.setValueAtTime(0, at);
-    level.gain.linearRampToValueAtTime(peak, at + 0.002);
+    level.gain.linearRampToValueAtTime(peak * loudness, at + 0.002);
     level.gain.exponentialRampToValueAtTime(0.0001, at + length);
     osc.connect(level).connect(out);
     osc.start(at);
