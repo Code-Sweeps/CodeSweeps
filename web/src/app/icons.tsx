@@ -20,6 +20,7 @@ import {
   CodeIcon,
   ColumnsIcon,
   ConfettiIcon,
+  InfoIcon,
   LightbulbIcon,
   LockIcon,
   LockOpenIcon,
@@ -77,6 +78,7 @@ export const Bell = duotone(BellIcon, "butter");
 export const BlockLimit = duotone(StackIcon, "peach");
 export const Party = duotone(ConfettiIcon, "pink");
 export const Hint = duotone(LightbulbIcon, "butter");
+export const Info = duotone(InfoIcon, "sky");
 export const Lock = duotone(LockIcon, "lilac");
 export const LockOpen = duotone(LockOpenIcon, "mint");
 export const Check = duotone(CheckCircleIcon, "mint");

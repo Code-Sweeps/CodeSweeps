@@ -96,8 +96,11 @@ export default function App() {
 
   const active = route.page === "maker" ? "teacher" : route.page;
 
+  // The play page fits the screen; its panels scroll, not the page.
+  const fit = route.page === "play" || route.page === "free";
+
   return (
-    <div className="app">
+    <div className={fit ? "app app-fit" : "app"}>
       <header className="sitebar">
         <a className="brand" href={href({ page: "home" })}>
           <span className="brand-mark" aria-hidden="true">

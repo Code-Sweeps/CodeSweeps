@@ -27,6 +27,7 @@ export default function BlocklyWorkspace({ onReady, options }: Props) {
       ...options,
     });
     playClickOnDrop(workspace);
+    resetToTopLeft(workspace);
     Blockly.serialization.workspaces.load(starterProgram, workspace);
     onReady(workspace);
     // Blockly sizes each block for the font it has when it draws. If the
@@ -54,6 +55,23 @@ function playClickOnDrop(workspace: Blockly.WorkspaceSvg) {
   const audio = workspace.getAudioManager();
   const play = audio.play.bind(audio);
   audio.play = (name, volume) => play(name === "drop" ? "click" : name, volume);
+}
+
+/**
+ * The zoom controls' reset button sets the start zoom and then centres the
+ * blocks. Kids build from the top-left, so line the blocks up with the top-left
+ * corner instead (a little in from the edge), where they start.
+ */
+function resetToTopLeft(workspace: Blockly.WorkspaceSvg) {
+  const PAD = 24; // px between the blocks and the edge of the view
+  workspace.scrollCenter = () => {
+    if (!workspace.isMovable()) return;
+    const box = workspace.getBlocksBoundingBox();
+    const empty = workspace.getTopBlocks(false).length === 0;
+    const left = empty ? 0 : box.left;
+    const top = empty ? 0 : box.top;
+    workspace.scroll(PAD - left * workspace.scale, PAD - top * workspace.scale);
+  };
 }
 
 /** Measure every block's text again and redraw, and rebuild the open toolbox menu. */
