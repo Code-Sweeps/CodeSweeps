@@ -1,39 +1,38 @@
 import { describe, expect, it } from "vitest";
-import { iconForName, matchClassroomTarget, UNKNOWN_ICON } from "./icons";
+import {
+  bestClassroomHit,
+  CLASSROOM_TARGETS,
+  iconForName,
+  UNKNOWN_ICON,
+} from "./icons";
 
-describe("iconForName", () => {
-  it("maps water_bottle to the bottle emoji", () => {
+describe("classroom targets", () => {
+  it("includes common classroom objects", () => {
+    const ids = CLASSROOM_TARGETS.map((t) => t.id);
+    expect(ids).toContain("water_bottle");
+    expect(ids).toContain("pen");
+    expect(ids).toContain("laptop");
+    expect(ids).toContain("eraser");
+  });
+
+  it("maps ids to emoji", () => {
     expect(iconForName("water_bottle")).toBe("🧴");
+    expect(iconForName("cup")).toBe("☕");
+    expect(iconForName("mystery")).toBe(UNKNOWN_ICON);
   });
 
-  it("maps ImageNet water bottle label", () => {
-    expect(iconForName("water bottle")).toBe("🧴");
-  });
-
-  it("maps ImageNet synonym lists", () => {
-    expect(iconForName("pencil box, pencil case")).toBe("✏️");
-    expect(iconForName("pop bottle, soda bottle")).toBe("🧴");
-  });
-
-  it("returns the star for unknown names (default target)", () => {
-    expect(iconForName("mystery_box")).toBe(UNKNOWN_ICON);
-    expect(iconForName("")).toBe(UNKNOWN_ICON);
-  });
-});
-
-describe("matchClassroomTarget", () => {
-  it("picks a whitelist hit from top-k even if not rank 1", () => {
-    const hit = matchClassroomTarget([
-      { className: "banana", probability: 0.4 },
-      { className: "water bottle", probability: 0.25 },
+  it("picks the strongest classroom ImageNet id", () => {
+    const hit = bestClassroomHit([
+      { imagenetId: 950, probability: 0.2 }, // orange
+      { imagenetId: 898, probability: 0.55 }, // water bottle
     ]);
     expect(hit?.target.id).toBe("water_bottle");
     expect(hit?.target.emoji).toBe("🧴");
   });
 
-  it("ignores classes outside the classroom set", () => {
+  it("rejects weak scores", () => {
     expect(
-      matchClassroomTarget([{ className: "sports car", probability: 0.9 }]),
+      bestClassroomHit([{ imagenetId: 898, probability: 0.05 }], 0.2),
     ).toBeNull();
   });
 });

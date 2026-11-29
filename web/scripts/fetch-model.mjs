@@ -1,19 +1,19 @@
 /**
- * Download MobileNet v2 (alpha 1.0, 224) into public/models/ for offline use.
+ * Download MobileNet v2 alpha 0.5 (224) — lite / faster for classroom use.
  * Run once: npm run fetch-model
  *
- * Uses the TF Hub graph that @tensorflow-models/mobilenet expects
- * (embedding node: module_apply_default/MobilenetV2/Logits/AvgPool).
+ * Graph matches @tensorflow-models/mobilenet (embedding + 1000-class logits).
+ * The app then soft-maxes only over classroom ImageNet ids.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = path.join(ROOT, "public", "models", "mobilenet_v2_1.0_224");
+const OUT = path.join(ROOT, "public", "models", "mobilenet_v2_0.5_224");
 
 const BASE =
-  "https://tfhub.dev/google/imagenet/mobilenet_v2_100_224/classification/2";
+  "https://tfhub.dev/google/imagenet/mobilenet_v2_050_224/classification/2";
 
 async function fetchBytes(url) {
   const res = await fetch(url);

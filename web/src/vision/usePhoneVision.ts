@@ -1,16 +1,10 @@
 import { useEffect, useState } from "react";
 import { latestFrame, startFramesClient } from "../frames/client";
 import { createEmbedder } from "./embedder";
-import {
-  matchClassroomTarget,
-  UNKNOWN_ICON,
-  type ClassroomTarget,
-} from "./icons";
+import { UNKNOWN_ICON, type ClassroomTarget } from "./icons";
 
 export type PhoneVision = {
-  /** Track / level goal marker. */
   goalIcon: string;
-  /** Locked classroom target, or null while still on the star. */
   target: ClassroomTarget | null;
   label: string;
   confidence: number;
@@ -18,14 +12,12 @@ export type PhoneVision = {
   error: string | null;
 };
 
-/** How often to sample the latest phone frame for MobileNet (keeps paint path free). */
-const CLASSIFY_EVERY_MS = 400;
-/** Keep a recognised target on the track briefly if the phone glances away. */
+const CLASSIFY_EVERY_MS = 350;
 const HOLD_MS = 2500;
 
 /**
- * Recognise a fixed classroom object set from phone frames and lock it as the
- * track goal. Vision polls `latestFrame` so CameraView stays smooth.
+ * Recognise only the classroom object set (masked MobileNet) and lock the
+ * match as the track goal.
  */
 export function usePhoneVision(): PhoneVision {
   const [goalIcon, setGoalIcon] = useState(UNKNOWN_ICON);
@@ -55,13 +47,12 @@ export function usePhoneVision(): PhoneVision {
           busy = true;
           void createImageBitmap(frame)
             .then((copy) =>
-              embedder.classify(copy, 5).finally(() => {
+              embedder.classifyClassroom(copy).finally(() => {
                 copy.close();
               }),
             )
-            .then((hits) => {
+            .then((matched) => {
               if (cancelled) return;
-              const matched = matchClassroomTarget(hits);
               const now = performance.now();
               if (matched) {
                 holdUntil = now + HOLD_MS;
@@ -74,9 +65,8 @@ export function usePhoneVision(): PhoneVision {
               if (now < holdUntil) return;
               setTarget(null);
               setGoalIcon(UNKNOWN_ICON);
-              const top = hits[0];
-              setLabel(top?.className ?? "");
-              setConfidence(top?.probability ?? 0);
+              setLabel("");
+              setConfidence(0);
             })
             .catch((e) => {
               if (!cancelled) setError(String(e));

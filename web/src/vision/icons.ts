@@ -3,62 +3,160 @@ export const UNKNOWN_ICON = "⭐";
 
 export type ClassroomTarget = {
   id: string;
-  /** Kid-facing name on the track / readout. */
   label: string;
   emoji: string;
-  /** ImageNet class fragments that count as this target. */
-  aliases: string[];
+  /**
+   * ImageNet-1k class indices (MobileNet output). Classification only
+   * soft-maxes over these — the model never “picks” anything else.
+   */
+  imagenetIds: number[];
 };
 
-/** The only objects that may replace the star as the level target. */
+/**
+ * Common classroom objects we allow as the track target.
+ * Indices match `@tensorflow-models/mobilenet` IMAGENET_CLASSES.
+ */
 export const CLASSROOM_TARGETS: ClassroomTarget[] = [
   {
     id: "water_bottle",
     label: "water bottle",
     emoji: "🧴",
-    aliases: [
-      "water_bottle",
-      "water bottle",
-      "beer_bottle",
-      "beer bottle",
-      "wine_bottle",
-      "wine bottle",
-      "pop_bottle",
-      "soda_bottle",
-      "pop bottle",
-      "soda bottle",
-      "pill_bottle",
-      "pill bottle",
-      "bottle",
-    ],
-  },
-  {
-    id: "pencil_case",
-    label: "pencil case",
-    emoji: "✏️",
-    aliases: ["pencil_case", "pencil case", "pencil_box", "pencil box"],
-  },
-  {
-    id: "book",
-    label: "book",
-    emoji: "📚",
-    aliases: ["book", "comic_book", "comic book", "notebook"],
-  },
-  {
-    id: "backpack",
-    label: "backpack",
-    emoji: "🎒",
-    aliases: ["backpack"],
+    imagenetIds: [898, 440, 737, 907, 720], // water / beer / pop / wine / pill bottle
   },
   {
     id: "cup",
     label: "cup",
     emoji: "☕",
-    aliases: ["cup", "coffee_mug", "coffee mug", "mug"],
+    imagenetIds: [968, 504], // cup, coffee mug
+  },
+  {
+    id: "book",
+    label: "book",
+    emoji: "📚",
+    imagenetIds: [917, 921], // comic book, book jacket
+  },
+  {
+    id: "backpack",
+    label: "backpack",
+    emoji: "🎒",
+    imagenetIds: [414],
+  },
+  {
+    id: "pencil_case",
+    label: "pencil case",
+    emoji: "✏️",
+    imagenetIds: [709], // pencil box, pencil case
+  },
+  {
+    id: "pen",
+    label: "pen",
+    emoji: "🖊️",
+    imagenetIds: [418, 563], // ballpoint, fountain pen
+  },
+  {
+    id: "eraser",
+    label: "eraser",
+    emoji: "🧽",
+    imagenetIds: [767],
+  },
+  {
+    id: "ruler",
+    label: "ruler",
+    emoji: "📏",
+    imagenetIds: [769],
+  },
+  {
+    id: "pencil_sharpener",
+    label: "pencil sharpener",
+    emoji: "✏️",
+    imagenetIds: [710],
+  },
+  {
+    id: "laptop",
+    label: "laptop",
+    emoji: "💻",
+    imagenetIds: [620, 681], // laptop, notebook computer
+  },
+  {
+    id: "keyboard",
+    label: "keyboard",
+    emoji: "⌨️",
+    imagenetIds: [508],
+  },
+  {
+    id: "mouse",
+    label: "computer mouse",
+    emoji: "🖱️",
+    imagenetIds: [673],
+  },
+  {
+    id: "envelope",
+    label: "envelope",
+    emoji: "✉️",
+    imagenetIds: [549],
+  },
+  {
+    id: "binder",
+    label: "binder",
+    emoji: "📁",
+    imagenetIds: [446],
+  },
+  {
+    id: "orange",
+    label: "orange",
+    emoji: "🍊",
+    imagenetIds: [950],
   },
 ];
 
-/** Turn a label into a lookup key: "Water Bottle" → "water_bottle". */
+/** Flat list of ImageNet ids the classifier is allowed to output. */
+export const CLASSROOM_IMAGENET_IDS: number[] = [
+  ...new Set(CLASSROOM_TARGETS.flatMap((t) => t.imagenetIds)),
+];
+
+const ID_TO_TARGET = new Map<number, ClassroomTarget>();
+for (const t of CLASSROOM_TARGETS) {
+  for (const id of t.imagenetIds) ID_TO_TARGET.set(id, t);
+}
+
+export type TargetHit = {
+  target: ClassroomTarget;
+  className: string;
+  confidence: number;
+  imagenetId: number;
+};
+
+/** Map a classroom ImageNet id (+ probability) to a target. */
+export function targetFromImagenetId(
+  imagenetId: number,
+  confidence: number,
+): TargetHit | null {
+  const target = ID_TO_TARGET.get(imagenetId);
+  if (!target) return null;
+  return {
+    target,
+    className: target.label,
+    confidence,
+    imagenetId,
+  };
+}
+
+/** Best target among scored classroom class probabilities. */
+export function bestClassroomHit(
+  scored: Array<{ imagenetId: number; probability: number }>,
+  minConfidence = 0.2,
+): TargetHit | null {
+  let best: TargetHit | null = null;
+  for (const s of scored) {
+    if (s.probability < minConfidence) continue;
+    const hit = targetFromImagenetId(s.imagenetId, s.probability);
+    if (!hit) continue;
+    if (!best || hit.confidence > best.confidence) best = hit;
+  }
+  return best;
+}
+
+/** Turn a teach name into a key (WS3). */
 export function normalizeName(name: string): string {
   return name
     .trim()
@@ -67,53 +165,11 @@ export function normalizeName(name: string): string {
     .replace(/[^a-z0-9_]/g, "");
 }
 
-function aliasKeys(target: ClassroomTarget): Set<string> {
-  return new Set(target.aliases.map((a) => normalizeName(a)).filter(Boolean));
-}
-
-const ALIAS_TO_TARGET: Map<string, ClassroomTarget> = (() => {
-  const m = new Map<string, ClassroomTarget>();
-  for (const t of CLASSROOM_TARGETS) {
-    for (const key of aliasKeys(t)) m.set(key, t);
-  }
-  return m;
-})();
-
-export type TargetHit = {
-  target: ClassroomTarget;
-  /** Matched ImageNet class string. */
-  className: string;
-  confidence: number;
-};
-
-/**
- * Pick the best classroom target from MobileNet top-k hits.
- * Ignores anything outside CLASSROOM_TARGETS.
- */
-export function matchClassroomTarget(
-  hits: Array<{ className: string; probability: number }>,
-  minConfidence = 0.12,
-): TargetHit | null {
-  let best: TargetHit | null = null;
-  for (const hit of hits) {
-    if (hit.probability < minConfidence) continue;
-    for (const part of hit.className.split(",")) {
-      const key = normalizeName(part);
-      const target = ALIAS_TO_TARGET.get(key);
-      if (!target) continue;
-      if (!best || hit.probability > best.confidence) {
-        best = { target, className: hit.className, confidence: hit.probability };
-      }
-    }
-  }
-  return best;
-}
-
-/** Emoji for a name / ImageNet label; unknown → star. */
+/** Emoji for a known target id / label; unknown → star. */
 export function iconForName(name: string): string {
-  for (const part of name.split(",")) {
-    const t = ALIAS_TO_TARGET.get(normalizeName(part));
-    if (t) return t.emoji;
-  }
-  return UNKNOWN_ICON;
+  const key = normalizeName(name);
+  const found = CLASSROOM_TARGETS.find(
+    (t) => t.id === key || normalizeName(t.label) === key,
+  );
+  return found?.emoji ?? UNKNOWN_ICON;
 }
