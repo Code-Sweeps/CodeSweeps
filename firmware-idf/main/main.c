@@ -18,6 +18,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "esp_console.h"
+#include "board_io.h"
 #include "esp_err.h"
 #include "motion.h"
 #include "roomba.h"
@@ -169,6 +170,13 @@ static int cmd_wifi(int argc, char **argv) {
     return 0;
 }
 
+// Latency test: BOOT button -> browser. The time comes back in on_button_ack().
+static void on_boot_button(int64_t pressed_at_us) {
+    if (!ws_server_button_pressed(pressed_at_us)) {
+        printf("BOOT pressed (no Wi-Fi controller connected)\n");
+    }
+}
+
 static void add_command(const char *name, const char *hint, const char *help,
                         esp_console_cmd_func_t func) {
     const esp_console_cmd_t cmd = {
@@ -210,6 +218,7 @@ void app_main(void) {
 
     ESP_ERROR_CHECK(wifi_start());
     ESP_ERROR_CHECK(ws_server_start());
+    board_io_start(on_boot_button);
 
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }
