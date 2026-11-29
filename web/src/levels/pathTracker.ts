@@ -2,6 +2,9 @@ import type { Pose } from "../robot/fakeRobot";
 
 // Checks a robot's pose against a level path, in mm.
 // - "off": the robot drifted more than `tolerance` from the path.
+// - The goal: the centre of the robot has to stop within `goalRadius` of the
+//   end (the star). It is smaller than half a step, so one step short or one
+//   step too far is a miss.
 // - Progress only moves forward along the path, so a robot can't "cheat" by
 //   jumping to a later part of the path (e.g. the end of a square, which is
 //   also its start).
@@ -9,6 +12,9 @@ import type { Pose } from "../robot/fakeRobot";
 export type Pt = { x: number; y: number };
 
 export type TrackState = "on" | "off";
+
+/** How a finished run that missed the star missed it. */
+export type Miss = "short" | "past";
 
 export interface TrackUpdate {
   state: TrackState;
@@ -21,14 +27,16 @@ export interface TrackUpdate {
 export class PathTracker {
   readonly points: Pt[];
   readonly tolerance: number;
+  readonly goalRadius: number;
   readonly total: number;
   private readonly cum: number[]; // path length at the start of each segment
   private _progress = 0;
   private _state: TrackState = "on";
 
-  constructor(points: Pt[], toleranceMm: number) {
+  constructor(points: Pt[], toleranceMm: number, goalRadiusMm = toleranceMm) {
     this.points = points;
     this.tolerance = toleranceMm;
+    this.goalRadius = goalRadiusMm;
     this.cum = [0];
     for (let i = 1; i < points.length; i++) {
       this.cum.push(this.cum[i - 1] + dist(points[i - 1], points[i]));
@@ -65,11 +73,22 @@ export class PathTracker {
     return { state: this._state, progress: this._progress, distance: best.d };
   }
 
-  /** True if the robot got to the end of the path and is close to it. */
+  /** True if the robot followed the path to the end and its centre is on the star. */
   reachedGoal(pose: Pose): boolean {
     if (this._state === "off") return false;
     const end = this.points[this.points.length - 1];
-    return this._progress >= this.total - this.tolerance && dist(pose, end) <= this.tolerance;
+    return this._progress >= this.total - this.tolerance && dist(pose, end) <= this.goalRadius;
+  }
+
+  /** For a run that missed the star: did it stop before it or drive past it? */
+  miss(pose: Pose): Miss {
+    const n = this.points.length;
+    const end = this.points[n - 1];
+    if (this._progress < this.total - this.tolerance || n < 2) return "short";
+    const prev = this.points[n - 2];
+    // Past the star = beyond it in the direction of the last part of the path.
+    const along = (pose.x - end.x) * (end.x - prev.x) + (pose.y - end.y) * (end.y - prev.y);
+    return along > 0 ? "past" : "short";
   }
 }
 
