@@ -12,6 +12,7 @@ import { go, href, parseRoute, type Route } from "./routes";
 import { getSession } from "./robotSession";
 import ConnectionPill from "../run/ConnectionPill";
 import type { ConnectionStatus } from "../robot/esp32Robot";
+import PageHelp from "./PageHelp";
 import "@fontsource-variable/lexend"; // fonts are bundled so they work offline in class
 import "@fontsource/lilita-one";
 import "./App.css";
@@ -96,18 +97,27 @@ export default function App() {
         </a>
         <ConnectionPill link={link} />
         <nav className="sitenav" aria-label="Main">
-          <a className={active === "home" || active === "play" ? "active" : ""} href={href({ page: "home" })}>
+          <a
+            className={active === "home" || active === "play" ? "active" : ""}
+            href={href({ page: "home" })}
+            data-help="nav-levels"
+          >
             Levels
           </a>
-          <a className={active === "free" ? "active" : ""} href={href({ page: "free" })}>
+          <a className={active === "free" ? "active" : ""} href={href({ page: "free" })} data-help="nav-free">
             Free play
           </a>
-          <a className={active === "teacher" ? "active" : ""} href={href({ page: "teacher" })}>
+          <a
+            className={active === "teacher" ? "active" : ""}
+            href={href({ page: "teacher" })}
+            data-help="nav-teacher"
+          >
             Teacher corner
           </a>
         </nav>
       </header>
       {page}
+      <PageHelp />
     </div>
   );
 }

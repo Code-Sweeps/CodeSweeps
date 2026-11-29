@@ -445,6 +445,21 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     if (v === "code" && mode === "blocks" && ws) requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
+  // The ? tutorial on Free play asks for Code view so blocks + arena are visible.
+  useEffect(() => {
+    const onHelp = (e: Event) => {
+      const v = (e as CustomEvent<{ view?: View }>).detail?.view;
+      if (v !== "code" && v !== "teach") return;
+      setView(v);
+      const ws = workspaceRef.current;
+      if (v === "code" && modeRef.current === "blocks" && ws) {
+        requestAnimationFrame(() => Blockly.svgResize(ws));
+      }
+    };
+    window.addEventListener("roomba-help", onHelp);
+    return () => window.removeEventListener("roomba-help", onHelp);
+  }, []);
+
   /** Blocks -> Python, or Python -> blocks. */
   const toggleMode = () => {
     const ws = workspaceRef.current;
@@ -505,7 +520,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             <ViewSwitch view={view} onChange={changeView} />
           </div>
         )}
-        <div className="toolbar-run">
+        <div className="toolbar-run" data-help="play-run">
           <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
             ↺ Back to start
           </button>
@@ -523,7 +538,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       {showTeach && <TeachSlot onBack={() => changeView("code")} />}
       <main className="main" hidden={showTeach}>
         {/* The blocks or the code, with the switch between them in the top-right corner. */}
-        <div className="editor-wrap">
+        <div className="editor-wrap" data-help="play-blocks">
           <div className="editor-slot" hidden={mode === "code"}>
             {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
           </div>
@@ -542,7 +557,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         </div>
 
         <aside className="panel">
-          <div className="panel-goal">
+          <div className="panel-goal" data-help="play-goal">
             <p className="instructions">
               {level
                 ? level.instructions
@@ -562,7 +577,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             )}
           </div>
 
-          <div className={`panel-views panel-${panelView}`}>
+          <div className={`panel-views panel-${panelView}`} data-help="play-arena">
             <div className="view-switch panel-switch" role="radiogroup" aria-label="Show the map, the camera, or both">
               {PANEL_VIEWS.map(([v, label]) => (
                 <button
@@ -596,9 +611,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {/* Vision is for free play only. The models stay off until an object has been taught. */}
           {!level &&
             (labels.length > 0 ? (
-              <RobotSees source={looking ? VISION : null} />
+              <div data-help="play-teach">
+                <RobotSees source={looking ? VISION : null} />
+              </div>
             ) : (
-              <p className="vision-readout">
+              <p className="vision-readout" data-help="play-teach">
                 The robot hasn&apos;t learned any objects yet.{" "}
                 <button className="btn btn-small" onClick={() => changeView("teach")}>
                   Train it
