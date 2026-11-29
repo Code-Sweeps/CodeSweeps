@@ -17,7 +17,7 @@ import type { CheckpointTracker, MoveResult } from "./checkpoints";
 /** The recorder listens on loopback only. [suggested] port */
 export const DEFAULT_RECORDER_URL = "ws://127.0.0.1:8090/runs";
 
-export type RunEndStatus = Exclude<RunStatus, "idle" | "running"> | "off_track";
+export type RunEndStatus = Exclude<RunStatus, "idle" | "running" | "rewinding"> | "off_track";
 
 /** Every record shape, as in issue #59. */
 export type RunRecordBody =
