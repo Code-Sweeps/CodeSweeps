@@ -1,34 +1,46 @@
 import type { StepPoint } from "./types";
 
-// Teachers build a level's path from the same moves kids use:
-// forward N steps, turn left, turn right. Building it this way guarantees the
-// path only has 90-degree turns, so every level a teacher makes can be solved
-// with the blocks.
+// Teachers build a level's path from the same moves kids use: forward N
+// steps and turns in 45° steps. Building it this way guarantees every level a
+// teacher makes can be solved with the blocks. After a 45° turn the robot
+// faces a diagonal, and one step goes corner to corner on the grid.
 
-export type Move = { kind: "forward"; steps: number } | { kind: "left" } | { kind: "right" };
+/** `degrees`: positive = left, negative = right, a multiple of 45. */
+export type Move = { kind: "forward"; steps: number } | { kind: "turn"; degrees: number };
 
 /** Biggest the course may be in each direction, in steps (1 step = 10 cm). */
 export const MAX_EXTENT_STEPS = 15;
 
-// Headings as [forward, left] unit vectors: 0 = forward, 1 = left, 2 = back, 3 = right.
+// The 8 headings as [forward, left] grid vectors, 45° apart, turning left.
 const DIRS: StepPoint[] = [
   [1, 0],
+  [1, 1],
   [0, 1],
+  [-1, 1],
   [-1, 0],
+  [-1, -1],
   [0, -1],
+  [1, -1],
 ];
 
-/** Adds a move, merging repeated forwards and cancelling a turn followed by its opposite. */
+export const left = (degrees = 90): Move => ({ kind: "turn", degrees });
+export const right = (degrees = 90): Move => ({ kind: "turn", degrees: -degrees });
+
+/** -180..180, so two 135° lefts read as a 90° right. */
+function normalise(deg: number): number {
+  const d = ((deg % 360) + 360) % 360;
+  return d > 180 ? d - 360 : d;
+}
+
+/** Adds a move, merging repeated forwards and adding up turns in a row. */
 export function addMove(moves: Move[], move: Move): Move[] {
   const last = moves[moves.length - 1];
   if (move.kind === "forward" && last?.kind === "forward") {
     return [...moves.slice(0, -1), { kind: "forward", steps: last.steps + move.steps }];
   }
-  if (
-    (move.kind === "left" && last?.kind === "right") ||
-    (move.kind === "right" && last?.kind === "left")
-  ) {
-    return moves.slice(0, -1);
+  if (move.kind === "turn" && last?.kind === "turn") {
+    const total = normalise(last.degrees + move.degrees);
+    return total === 0 ? moves.slice(0, -1) : [...moves.slice(0, -1), { kind: "turn", degrees: total }];
   }
   return [...moves, move];
 }
@@ -36,11 +48,10 @@ export function addMove(moves: Move[], move: Move): Move[] {
 /** The path the moves trace, starting at [0, 0] facing forward. */
 export function movesToPath(moves: Move[]): StepPoint[] {
   const path: StepPoint[] = [[0, 0]];
-  let heading = 0;
+  let heading = 0; // index into DIRS
   let pos: StepPoint = [0, 0];
   for (const m of moves) {
-    if (m.kind === "left") heading = (heading + 1) % 4;
-    else if (m.kind === "right") heading = (heading + 3) % 4;
+    if (m.kind === "turn") heading = (((heading + Math.round(m.degrees / 45)) % 8) + 8) % 8;
     else {
       const d = DIRS[heading];
       pos = [pos[0] + d[0] * m.steps, pos[1] + d[1] * m.steps];
@@ -57,14 +68,12 @@ export function pathToMoves(path: StepPoint[]): Move[] {
   for (let i = 1; i < path.length; i++) {
     const df = path[i][0] - path[i - 1][0];
     const dl = path[i][1] - path[i - 1][1];
-    const steps = Math.abs(df) + Math.abs(dl);
-    if (steps === 0) continue;
+    if (df === 0 && dl === 0) continue;
+    if (df !== 0 && dl !== 0 && Math.abs(df) !== Math.abs(dl)) throw new Error("Path has a segment that isn't straight or 45°");
+    const steps = Math.max(Math.abs(df), Math.abs(dl));
     const want = DIRS.findIndex(([f, l]) => f === Math.sign(df) && l === Math.sign(dl));
-    if (want < 0) throw new Error("Path has a diagonal segment");
-    const turn = (want - heading + 4) % 4;
-    if (turn === 1) moves.push({ kind: "left" });
-    else if (turn === 3) moves.push({ kind: "right" });
-    else if (turn === 2) moves.push({ kind: "left" }, { kind: "left" });
+    const turn = normalise((want - heading) * 45);
+    if (turn !== 0) moves.push({ kind: "turn", degrees: turn });
     heading = want;
     moves.push({ kind: "forward", steps });
   }
@@ -86,7 +95,7 @@ export function checkPath(path: StepPoint[]): PathCheck {
   let retrace = false;
   for (let i = 1; i < path.length; i++) {
     const [a, b] = [path[i - 1], path[i]];
-    const n = Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
+    const n = Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1]));
     const step: StepPoint = [Math.sign(b[0] - a[0]), Math.sign(b[1] - a[1])];
     for (let k = 0; k < n; k++) {
       const p: StepPoint = [a[0] + step[0] * k, a[1] + step[1] * k];
@@ -116,21 +125,20 @@ export function solutionBlockCount(moves: Move[]): number {
 /** Block types the moves use, for a level's default toolbox. */
 export function blocksUsed(moves: Move[]): string[] {
   const used = new Set<string>(["move_forward"]);
-  for (const m of moves) {
-    if (m.kind === "left") used.add("turn_left");
-    if (m.kind === "right") used.add("turn_right");
-  }
+  if (moves.some((m) => m.kind === "turn")) used.add("turn");
   return [...used];
 }
 
 /** The straightforward solution as runtime code (used by tests). */
 export function solutionCode(moves: Move[]): string {
   return moves
-    .map((m) => (m.kind === "forward" ? `moveSteps(${m.steps});` : m.kind === "left" ? "turn(-1);" : "turn(1);"))
+    .map((m) =>
+      m.kind === "forward" ? `moveSteps(${m.steps});` : `turn(${m.degrees > 0 ? -1 : 1}, ${Math.abs(m.degrees)});`,
+    )
     .join(" ");
 }
 
 export function describeMove(m: Move): string {
   if (m.kind === "forward") return `Forward ${m.steps}`;
-  return m.kind === "left" ? "Turn left" : "Turn right";
+  return `Turn ${m.degrees > 0 ? "left" : "right"} ${Math.abs(m.degrees)}°`;
 }

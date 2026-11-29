@@ -14,7 +14,7 @@ import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
 import { createEsp32Robot, type ConnectionStatus, type Esp32Robot } from "../robot/esp32Robot";
 import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry, withCommandTracking, type TrackedRobot } from "../levels/odometry";
-import { GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
+import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import type { Pt } from "../levels/pathTracker";
 import { LevelJudge, overBlockLimit, type StopState } from "../levels/judge";
 import { recordProgress, type LevelProgress } from "../levels/progress";
@@ -552,7 +552,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 trail={trail}
                 offTrack={offTrack}
                 rewinding={status === "rewinding" && backingUp}
-                goalRadiusMm={GOAL_RADIUS_MM}
                 stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
               />
             )}

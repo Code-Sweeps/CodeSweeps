@@ -10,11 +10,10 @@ export interface SoundStop {
 
 export type RangeId = "starter" | "explorer" | "master";
 
-/** A group of levels for a grade band, shown together on the homepage. */
+/** A difficulty band of levels (Starter, Explorer, Master), shown together on the homepage. */
 export interface LevelRange {
   id: RangeId;
   name: string;
-  grades: string;
   /** One line on what kids practise in this range. */
   focus: string;
 }

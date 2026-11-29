@@ -8,13 +8,13 @@ import { DEFAULT_CONFIG } from "../runtime/runtime";
 // Three levels per range.
 
 export const RANGES: LevelRange[] = [
-  { id: "starter", name: "Starter", grades: "Grades K–2", focus: "Driving forward and turning" },
-  { id: "explorer", name: "Explorer", grades: "Grades 2–3", focus: "Spotting patterns and using repeat" },
-  { id: "master", name: "Master", grades: "Grades 3–5", focus: "Longer paths with as few blocks as possible" },
+  { id: "starter", name: "Starter", focus: "Driving forward and turning" },
+  { id: "explorer", name: "Explorer", focus: "Spotting patterns and using repeat" },
+  { id: "master", name: "Master", focus: "Longer paths with as few blocks as possible" },
 ];
 
 // Every level offers a few blocks it doesn't need, so kids pick the right ones.
-const MOVES = ["move_forward", "move_backward", "turn_left", "turn_right"];
+const MOVES = ["move_forward", "move_backward", "turn"];
 const STARTER_BLOCKS = [...MOVES, "play_song"];
 const EXPLORER_BLOCKS = [...MOVES, "play_song", "repeat_times", "wait_seconds"];
 const MASTER_BLOCKS = EXPLORER_BLOCKS;
@@ -25,9 +25,10 @@ const BEEP_BEEP = 1;
 const VICTORY = 2;
 
 // New ideas come in one at a time: sound (level 3), a repeat you must use
-// (level 5), sound and repeat together (level 6), then mixes in Master.
+// (level 5), 45° turns for diagonals (level 6), then mixes in Master.
+// A diagonal step goes corner to corner on the grid (about 14 cm).
 export const LEVELS: Level[] = [
-  // ---- Starter (Grades K–2) ----
+  // ---- Starter ----
   {
     id: 1,
     title: "Straight to the star",
@@ -74,7 +75,7 @@ export const LEVELS: Level[] = [
     hint: "Move, turn, move. Then put a play block at the very end.",
   },
 
-  // ---- Explorer (Grades 2–3) ----
+  // ---- Explorer ----
   {
     id: 4,
     title: "Up the stairs",
@@ -113,26 +114,23 @@ export const LEVELS: Level[] = [
   },
   {
     id: 6,
-    title: "Bell tower",
+    title: "Ramp to the bell",
     range: "explorer",
-    concept: "Repeat and sound",
-    instructions: "Climb the wall to the top, then play “happy” on the 🔔.",
+    concept: "Diagonals",
+    instructions: "Turn 45° to drive up the ramp, then play “happy” on the 🔔 at the top.",
     blocks: EXPLORER_BLOCKS,
     path: [
       [0, 0],
       [2, 0],
-      [2, 2],
-      [4, 2],
-      [4, 4],
       [6, 4],
-      [6, 6],
+      [8, 4],
     ],
-    soundStops: [{ at: [6, 6], song: HAPPY }],
+    soundStops: [{ at: [8, 4], song: HAPPY }],
     bonusBlocks: 7,
-    hint: "forward, left, forward, right... How many times? The song goes after the repeat.",
+    hint: "Turn left 45° to face up the ramp. On a slope, count the dots corner to corner. Turn back 45° at the top.",
   },
 
-  // ---- Master (Grades 3–5) ----
+  // ---- Master ----
   {
     id: 7,
     title: "Mail route",
@@ -154,49 +152,42 @@ export const LEVELS: Level[] = [
   },
   {
     id: 8,
-    title: "Around the block",
+    title: "Diamond",
     range: "master",
-    concept: "Repeating a bigger pattern",
-    instructions: "Drive around the long rectangle and back to the start, in 7 blocks or fewer.",
+    concept: "Diagonals and repeat",
+    instructions: "Drive around the diamond and back to the start, in 6 blocks or fewer.",
     blocks: MASTER_BLOCKS,
     path: [
       [0, 0],
-      [8, 0],
-      [8, -4],
-      [0, -4],
+      [3, 3],
+      [6, 0],
+      [3, -3],
       [0, 0],
     ],
-    maxBlocks: 7,
-    bonusBlocks: 6,
-    hint: "A rectangle has two long sides and two short sides. Which part happens twice?",
+    maxBlocks: 6,
+    bonusBlocks: 5,
+    hint: "First turn 45° to face along a side. Then every side is the same: drive, then turn 90°.",
   },
   {
     id: 9,
-    title: "Castle wall",
+    title: "Mountain range",
     range: "master",
     concept: "Long patterns",
-    instructions:
-      "Drive along the castle wall, up and down each tower, then play “victory” at the star. You get 12 blocks.",
+    instructions: "Climb up and down every mountain, then play “victory” at the star. You get 9 blocks.",
     blocks: MASTER_BLOCKS,
     path: [
       [0, 0],
-      [2, 0],
       [2, 2],
-      [4, 2],
       [4, 0],
-      [6, 0],
       [6, 2],
-      [8, 2],
       [8, 0],
-      [10, 0],
       [10, 2],
-      [12, 2],
       [12, 0],
     ],
     soundStops: [{ at: [12, 0], song: VICTORY }],
-    maxBlocks: 12,
-    bonusBlocks: 11,
-    hint: "Find the moves for one tower and repeat them. The song goes after the repeat.",
+    maxBlocks: 9,
+    bonusBlocks: 8,
+    hint: "Find the moves for one mountain: up, over the top, down, and face forward again. Then repeat them.",
   },
 ];
 

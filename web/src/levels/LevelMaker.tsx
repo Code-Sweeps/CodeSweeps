@@ -9,6 +9,8 @@ import {
   describeMove,
   movesToPath,
   pathToMoves,
+  left,
+  right,
   solutionBlockCount,
   type Move,
 } from "./pathBuilder";
@@ -22,8 +24,7 @@ import "./levels.css";
 const BLOCK_CHOICES: { type: string; label: string }[] = [
   { type: "move_forward", label: "⬆ Move forward" },
   { type: "move_backward", label: "⬇ Move back" },
-  { type: "turn_left", label: "↶ Turn left" },
-  { type: "turn_right", label: "↷ Turn right" },
+  { type: "turn", label: "↻ Turn (45° to 360°)" },
   { type: "repeat_times", label: "↻ Repeat" },
   { type: "wait_seconds", label: "⏱ Wait" },
   { type: "play_song", label: "♪ Play song" },
@@ -54,8 +55,9 @@ export default function LevelMaker({
   const [moves, setMoves] = useState<Move[]>(() =>
     editing ? pathToMoves(editing.path) : [],
   );
+  // Older levels list "turn_left" / "turn_right"; both now mean the one turn block.
   const [extraBlocks, setExtraBlocks] = useState<Set<string>>(
-    () => new Set(editing?.blocks ?? []),
+    () => new Set((editing?.blocks ?? []).map((b) => (b === "turn_left" || b === "turn_right" ? "turn" : b))),
   );
   const [bonus, setBonus] = useState<string>(
     editing?.bonusBlocks !== undefined ? String(editing.bonusBlocks) : "",
@@ -143,7 +145,8 @@ export default function LevelMaker({
             <span className="step-num">1</span> Build the path
           </h2>
           <p className="muted">
-            The robot starts at the green circle, facing up. 1 step = 10 cm.
+            The robot starts at the green circle, facing up. 1 step = 10 cm, or
+            about 14 cm corner to corner on a diagonal.
           </p>
           <div className="move-buttons">
             <div className="forward-group">
@@ -171,18 +174,20 @@ export default function LevelMaker({
                 </button>
               </div>
             </div>
-            <button
-              className="btn btn-move"
-              onClick={() => push({ kind: "left" })}
-            >
-              ↶ Turn left
-            </button>
-            <button
-              className="btn btn-move"
-              onClick={() => push({ kind: "right" })}
-            >
-              ↷ Turn right
-            </button>
+            <div className="turn-group" role="group" aria-label="Turn">
+              <button className="btn btn-move" onClick={() => push(left(90))}>
+                ↶ Left 90°
+              </button>
+              <button className="btn btn-move btn-move-small" onClick={() => push(left(45))}>
+                ↶ 45°
+              </button>
+              <button className="btn btn-move btn-move-small" onClick={() => push(right(45))}>
+                45° ↷
+              </button>
+              <button className="btn btn-move" onClick={() => push(right(90))}>
+                Right 90° ↷
+              </button>
+            </div>
             <button
               className="btn btn-small"
               onClick={() => setMoves((m) => m.slice(0, -1))}
@@ -204,7 +209,7 @@ export default function LevelMaker({
               <li className="muted">No moves yet. Start with Forward.</li>
             )}
             {moves.map((m, i) => (
-              <li key={i} className={`move-chip move-${m.kind}`}>
+              <li key={i} className={`move-chip move-${m.kind === "turn" ? (m.degrees > 0 ? "left" : "right") : m.kind}`}>
                 {describeMove(m)}
               </li>
             ))}
@@ -274,7 +279,7 @@ export default function LevelMaker({
                   <option value="">None</option>
                   {RANGES.map((r) => (
                     <option key={r.id} value={r.id}>
-                      {r.name} ({r.grades})
+                      {r.name}
                     </option>
                   ))}
                 </select>
