@@ -57,14 +57,17 @@ static const uint8_t CUE_BABY_SHARK_1[] = {62, 8, 64, 8, 67, 15, 0, 2, 67, 14, 0
 static const uint8_t CUE_BABY_SHARK_2[] = {62, 8, 64, 8, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 17};
 static const uint8_t CUE_BABY_SHARK_3[] = {67, 14, 0, 2, 67, 14, 0, 3, 66, 32, 0, 32, 0, 32, 0, 2};
 
-static const uint8_t CUE_CLOWN_HORN_0[] = {73, 8, 76, 8, 73, 8, 76, 8, 72, 8, 76, 12, 0, 22, 73, 8, 76, 8, 73, 8, 76, 8, 72, 8, 76, 12};
+static const uint8_t CUE_CLOWN_HORN_0[] = {73, 7, 0, 2, 76, 5, 0, 3, 73, 6, 0, 2, 76, 5, 0, 2, 72, 6, 0, 3, 76, 8, 0, 27};
+static const uint8_t CUE_CLOWN_HORN_1[] = {73, 7, 0, 2, 76, 5, 0, 3, 73, 6, 0, 2, 76, 5, 0, 2, 72, 6, 0, 3, 76, 8};
 
 static const uint8_t CUE_BARBIE_0[] = {80, 12, 76, 12, 80, 12, 85, 12, 81, 24, 0, 16, 78, 12, 75, 12, 78, 12, 83, 12, 80, 24, 78, 12, 76, 16};
 static const uint8_t CUE_BARBIE_1[] = {76, 12, 73, 12, 78, 24, 73, 24, 0, 24, 78, 12, 76, 12, 80, 24, 78, 24};
 static const uint8_t CUE_BARBIE_2[] = {80, 12, 76, 12, 80, 12, 85, 12, 81, 24, 81, 16, 78, 12, 75, 12, 78, 12, 83, 12, 80, 24, 78, 12, 76, 16};
 
-static const uint8_t CUE_CELEBRATE_0[] = {70, 10, 72, 10, 70, 10, 72, 10, 77, 16, 75, 12, 75, 24, 0, 16, 70, 10, 72, 10, 70, 10, 72, 10, 77, 16, 75, 12, 75, 24};
-static const uint8_t CUE_CELEBRATE_1[] = {75, 10, 80, 20, 0, 10, 70, 10, 72, 10, 70, 10, 72, 10, 77, 16, 75, 12, 68, 32};
+static const uint8_t CUE_CELEBRATE_0[] = {70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32, 0, 16, 70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32};
+static const uint8_t CUE_CELEBRATE_1[] = {70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32};
+static const uint8_t CUE_CELEBRATE_2[] = {75, 24, 0, 8, 72, 32, 70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 68, 32};
+
 
 typedef struct {
     const uint8_t *notes;
@@ -84,6 +87,7 @@ static const cue_chunk_t CUE_BABY_SHARK[] = {
 };
 static const cue_chunk_t CUE_CLOWN_HORN[] = {
     {CUE_CLOWN_HORN_0, sizeof(CUE_CLOWN_HORN_0)},
+    {CUE_CLOWN_HORN_1, sizeof(CUE_CLOWN_HORN_1)},
 };
 static const cue_chunk_t CUE_BARBIE[] = {
     {CUE_BARBIE_0, sizeof(CUE_BARBIE_0)},
@@ -93,13 +97,14 @@ static const cue_chunk_t CUE_BARBIE[] = {
 static const cue_chunk_t CUE_CELEBRATE[] = {
     {CUE_CELEBRATE_0, sizeof(CUE_CELEBRATE_0)},
     {CUE_CELEBRATE_1, sizeof(CUE_CELEBRATE_1)},
+    {CUE_CELEBRATE_2, sizeof(CUE_CELEBRATE_2)},
 };
 
 static const cue_t CUES[] = {
     {CUE_BABY_SHARK, 4},
-    {CUE_CLOWN_HORN, 1},
+    {CUE_CLOWN_HORN, 2},
     {CUE_BARBIE, 3},
-    {CUE_CELEBRATE, 2},
+    {CUE_CELEBRATE, 3},
 };
 #define CUE_COUNT (sizeof(CUES) / sizeof(CUES[0]))
 

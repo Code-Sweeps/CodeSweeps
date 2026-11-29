@@ -126,7 +126,7 @@ int main(void) {
     // and a cue longer than 16 notes is sent as successive chunks.
     {
         static const char *const names[] = {"baby shark", "clown horn", "barbie", "celebrate"};
-        static const int expect_chunks[] = {4, 1, 3, 2};
+        static const int expect_chunks[] = {4, 2, 3, 3};
         check(oi_web_song_count() == 8, "the web app has eight song ids");
         for (int i = 0; i < 4; i++) {
             const int id = 4 + i;

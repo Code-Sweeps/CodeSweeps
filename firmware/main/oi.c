@@ -41,14 +41,17 @@ static const oi_note_t BABY_SHARK_1[] = {{62, 8}, {64, 8}, {67, 15}, {OI_REST, 2
 static const oi_note_t BABY_SHARK_2[] = {{62, 8}, {64, 8}, {67, 15}, {OI_REST, 2}, {67, 14}, {OI_REST, 2}, {67, 14}, {OI_REST, 2}, {67, 15}, {OI_REST, 2}, {67, 14}, {OI_REST, 2}, {67, 14}, {OI_REST, 2}, {67, 17}};
 static const oi_note_t BABY_SHARK_3[] = {{67, 14}, {OI_REST, 2}, {67, 14}, {OI_REST, 3}, {66, 32}, {OI_REST, 32}, {OI_REST, 32}, {OI_REST, 2}};
 
-static const oi_note_t CLOWN_HORN_0[] = {{73, 8}, {76, 8}, {73, 8}, {76, 8}, {72, 8}, {76, 12}, {OI_REST, 22}, {73, 8}, {76, 8}, {73, 8}, {76, 8}, {72, 8}, {76, 12}};
+static const oi_note_t CLOWN_HORN_0[] = {{73, 7}, {OI_REST, 2}, {76, 5}, {OI_REST, 3}, {73, 6}, {OI_REST, 2}, {76, 5}, {OI_REST, 2}, {72, 6}, {OI_REST, 3}, {76, 8}, {OI_REST, 27}};
+static const oi_note_t CLOWN_HORN_1[] = {{73, 7}, {OI_REST, 2}, {76, 5}, {OI_REST, 3}, {73, 6}, {OI_REST, 2}, {76, 5}, {OI_REST, 2}, {72, 6}, {OI_REST, 3}, {76, 8}};
 
 static const oi_note_t BARBIE_0[] = {{80, 12}, {76, 12}, {80, 12}, {85, 12}, {81, 24}, {OI_REST, 16}, {78, 12}, {75, 12}, {78, 12}, {83, 12}, {80, 24}, {78, 12}, {76, 16}};
 static const oi_note_t BARBIE_1[] = {{76, 12}, {73, 12}, {78, 24}, {73, 24}, {OI_REST, 24}, {78, 12}, {76, 12}, {80, 24}, {78, 24}};
 static const oi_note_t BARBIE_2[] = {{80, 12}, {76, 12}, {80, 12}, {85, 12}, {81, 24}, {81, 16}, {78, 12}, {75, 12}, {78, 12}, {83, 12}, {80, 24}, {78, 12}, {76, 16}};
 
-static const oi_note_t CELEBRATE_0[] = {{70, 10}, {72, 10}, {70, 10}, {72, 10}, {77, 16}, {75, 12}, {75, 24}, {OI_REST, 16}, {70, 10}, {72, 10}, {70, 10}, {72, 10}, {77, 16}, {75, 12}, {75, 24}};
-static const oi_note_t CELEBRATE_1[] = {{75, 10}, {80, 20}, {OI_REST, 10}, {70, 10}, {72, 10}, {70, 10}, {72, 10}, {77, 16}, {75, 12}, {68, 32}};
+static const oi_note_t CELEBRATE_0[] = {{70, 8}, {72, 6}, {70, 5}, {OI_REST, 2}, {75, 8}, {OI_REST, 2}, {75, 32}, {OI_REST, 16}, {70, 8}, {72, 6}, {70, 5}, {OI_REST, 2}, {75, 8}, {OI_REST, 2}, {75, 32}};
+static const oi_note_t CELEBRATE_1[] = {{70, 8}, {72, 6}, {70, 5}, {OI_REST, 2}, {75, 8}, {OI_REST, 2}, {75, 32}};
+static const oi_note_t CELEBRATE_2[] = {{75, 24}, {OI_REST, 8}, {72, 32}, {70, 8}, {72, 6}, {70, 5}, {OI_REST, 2}, {75, 8}, {OI_REST, 2}, {68, 32}};
+
 
 static const oi_song_t BABY_SHARK_CHUNKS[] = {
     SONG("baby shark", BABY_SHARK_0),
@@ -58,6 +61,7 @@ static const oi_song_t BABY_SHARK_CHUNKS[] = {
 };
 static const oi_song_t CLOWN_HORN_CHUNKS[] = {
     SONG("clown horn", CLOWN_HORN_0),
+    SONG("clown horn", CLOWN_HORN_1),
 };
 static const oi_song_t BARBIE_CHUNKS[] = {
     SONG("barbie", BARBIE_0),
@@ -67,6 +71,7 @@ static const oi_song_t BARBIE_CHUNKS[] = {
 static const oi_song_t CELEBRATE_CHUNKS[] = {
     SONG("celebrate", CELEBRATE_0),
     SONG("celebrate", CELEBRATE_1),
+    SONG("celebrate", CELEBRATE_2),
 };
 
 typedef struct {
@@ -77,9 +82,9 @@ typedef struct {
 
 static const oi_cue_t EXTRA_CUES[] = {
     {"baby shark", BABY_SHARK_CHUNKS, 4},
-    {"clown horn", CLOWN_HORN_CHUNKS, 1},
+    {"clown horn", CLOWN_HORN_CHUNKS, 2},
     {"barbie", BARBIE_CHUNKS, 3},
-    {"celebrate", CELEBRATE_CHUNKS, 2},
+    {"celebrate", CELEBRATE_CHUNKS, 3},
 };
 #define EXTRA_SONG_COUNT ((int)(sizeof(EXTRA_CUES) / sizeof(EXTRA_CUES[0])))
 

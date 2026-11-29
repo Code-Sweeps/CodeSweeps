@@ -2,19 +2,33 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { SONG_CHUNKS, SONG_NOTES, playBrowserSong, stopBrowserSong } from "./songs";
 
 const CLOWN_HORN = [
-  [73, 8],
-  [76, 8],
-  [73, 8],
-  [76, 8],
-  [72, 8],
-  [76, 12],
-  [0, 22],
-  [73, 8],
-  [76, 8],
-  [73, 8],
-  [76, 8],
-  [72, 8],
-  [76, 12],
+  [
+    [73, 7],
+    [0, 2],
+    [76, 5],
+    [0, 3],
+    [73, 6],
+    [0, 2],
+    [76, 5],
+    [0, 2],
+    [72, 6],
+    [0, 3],
+    [76, 8],
+    [0, 27],
+  ],
+  [
+    [73, 7],
+    [0, 2],
+    [76, 5],
+    [0, 3],
+    [73, 6],
+    [0, 2],
+    [76, 5],
+    [0, 2],
+    [72, 6],
+    [0, 3],
+    [76, 8],
+  ],
 ] as const;
 
 function soundingCount(id: number): number {
@@ -49,9 +63,8 @@ describe("song beeps", () => {
     }
   });
 
-  it("keeps the clown horn as the current one-chunk notes", () => {
-    expect(SONG_CHUNKS[5]).toHaveLength(1);
-    expect(SONG_CHUNKS[5][0]).toEqual(CLOWN_HORN);
+  it("keeps the clown horn as two articulated honk phrases", () => {
+    expect(SONG_CHUNKS[5]).toEqual(CLOWN_HORN);
   });
 
   it("beeps every sounding note across all chunks and skips rests", () => {
