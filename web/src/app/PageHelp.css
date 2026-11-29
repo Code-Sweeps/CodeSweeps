@@ -43,6 +43,13 @@
   pointer-events: none;
 }
 
+/* Class put on the live data-help element while it is the spotlight target. */
+.help-highlight {
+  outline: 3px solid var(--butter-key);
+  outline-offset: 2px;
+  border-radius: 8px;
+}
+
 .page-help-card {
   position: fixed;
   z-index: 56;

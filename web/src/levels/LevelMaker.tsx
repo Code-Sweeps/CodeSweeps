@@ -115,7 +115,7 @@ export default function LevelMaker({
     <main className="page maker">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Teacher corner</p>
+          <p className="eyebrow">Teachers desk</p>
           <h1>{editing ? `Edit “${editing.title}”` : "Make a level"}</h1>
           <p className="lede">
             Build the path with the same moves your students will use, then

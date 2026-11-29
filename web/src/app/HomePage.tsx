@@ -89,7 +89,7 @@ export default function HomePage({ customLevels, progress }: Props) {
             <p>Levels your teacher made for your class.</p>
           </div>
           <a className="btn btn-quiet" href={href({ page: "teacher" })}>
-            Teacher corner
+            Teachers desk
           </a>
         </header>
         {customLevels.length > 0 ? (

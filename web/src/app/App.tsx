@@ -112,7 +112,7 @@ export default function App() {
             href={href({ page: "teacher" })}
             data-help="nav-teacher"
           >
-            Teacher corner
+            Teachers desk
           </a>
         </nav>
       </header>

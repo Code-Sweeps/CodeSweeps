@@ -2,11 +2,13 @@ import { useState } from "react";
 import { deleteCustomLevel, fromShareCode, nextCustomId, saveCustomLevel, toShareCode } from "./customLevels";
 import { checkPath } from "./pathBuilder";
 import { rangeOf } from "./levels";
+import { addToRoster, clearScores, loadRoster, removeFromRoster } from "./leaderboard";
 import type { Level } from "./types";
+import { href } from "../app/routes";
 import "./levels.css";
 
 // Teacher corner: the class levels saved in this browser, with ways to play,
-// edit, delete and share them.
+// edit, delete and share them. Also the class roster for the Leaderboard.
 
 interface Props {
   levels: Level[];
@@ -17,6 +19,8 @@ export default function TeacherCorner({ levels, onChange }: Props) {
   const [importText, setImportText] = useState("");
   const [note, setNote] = useState("");
   const [shownCode, setShownCode] = useState<{ id: number; code: string } | null>(null);
+  const [roster, setRoster] = useState(() => loadRoster());
+  const [rosterName, setRosterName] = useState("");
 
   const remove = (lvl: Level) => {
     if (!window.confirm(`Delete “${lvl.title}”? This can't be undone.`)) return;
@@ -28,7 +32,7 @@ export default function TeacherCorner({ levels, onChange }: Props) {
     const code = toShareCode(lvl);
     try {
       await navigator.clipboard.writeText(code);
-      setNote(`Copied the share code for “${lvl.title}”. Paste it into Teacher corner on another computer.`);
+      setNote(`Copied the share code for “${lvl.title}”. Paste it into Teachers desk on another computer.`);
       setShownCode(null);
     } catch {
       // Clipboard can be blocked; show the code to copy by hand instead.
@@ -51,12 +55,29 @@ export default function TeacherCorner({ levels, onChange }: Props) {
     }
   };
 
+  const addName = () => {
+    const next = addToRoster(rosterName);
+    if (!next) {
+      setNote(rosterName.trim() ? "That name is already on the list." : "Type a student’s name first.");
+      return;
+    }
+    setRoster(next);
+    setRosterName("");
+    setNote(`Added ${next[next.length - 1]} to the roster.`);
+  };
+
+  const wipeScores = () => {
+    if (!window.confirm("Clear all leaderboard scores? The roster stays.")) return;
+    clearScores();
+    setNote("Leaderboard scores cleared.");
+  };
+
   return (
     <main className="page">
       <header className="page-head">
         <div>
           <p className="eyebrow">For teachers</p>
-          <h1>Teacher corner</h1>
+          <h1>Teachers desk</h1>
           <p className="lede">Make levels for your class. They show up on the homepage under “Class levels”.</p>
         </div>
         <a className="btn btn-primary btn-big" href="#/teacher/new">
@@ -69,6 +90,44 @@ export default function TeacherCorner({ levels, onChange }: Props) {
           {note}
         </p>
       )}
+
+      <section className="card tint-butter">
+        <h2>Class roster</h2>
+        <p className="muted">
+          Names kids pick when they finish a level. Scores stay on this computer.{" "}
+          <a href={href({ page: "leaderboard" })}>Open the leaderboard</a>.
+        </p>
+        <div className="roster-add">
+          <input
+            className="roster-input"
+            value={rosterName}
+            onChange={(e) => setRosterName(e.target.value)}
+            onKeyDown={(e) => e.key === "Enter" && addName()}
+            placeholder="Student name"
+            aria-label="Student name"
+          />
+          <button className="btn btn-primary" onClick={addName} disabled={!rosterName.trim()}>
+            Add
+          </button>
+          <button className="btn btn-small" onClick={wipeScores}>
+            Clear scores
+          </button>
+        </div>
+        {roster.length === 0 ? (
+          <p className="empty">No names yet. Add the class so wins can go on the board.</p>
+        ) : (
+          <ul className="roster-list">
+            {roster.map((name) => (
+              <li key={name} className="roster-chip">
+                {name}
+                <button className="btn btn-small btn-danger" onClick={() => setRoster(removeFromRoster(name))}>
+                  Remove
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="card tint-peach">
         <h2>Your class levels</h2>
@@ -115,7 +174,7 @@ export default function TeacherCorner({ levels, onChange }: Props) {
 
       <section className="card tint-sky">
         <h2>Add a level from another teacher</h2>
-        <p className="muted">Paste a share code from Teacher corner on another computer.</p>
+        <p className="muted">Paste a share code from Teachers desk on another computer.</p>
         <textarea
           className="share-code"
           rows={3}
