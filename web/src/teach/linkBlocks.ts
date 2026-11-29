@@ -8,7 +8,7 @@ import { listLabels, onLabelsChanged } from "../vision";
 // and as a choice in every Seeing dropdown (those read the list when opened).
 
 const SEEING = new Set([WHEN_I_SEE, IF_I_SEE]);
-const TEACH_AGAIN = "Teach this object again";
+const TEACH_AGAIN = "Train this object again";
 
 const seeingBlocks = (workspace: Blockly.Workspace) =>
   workspace.getAllBlocks(false).filter((b) => SEEING.has(b.type));

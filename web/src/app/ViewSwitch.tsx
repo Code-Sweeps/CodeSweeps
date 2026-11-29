@@ -15,9 +15,9 @@ export default function ViewSwitch({ view, onChange }: Props) {
     </button>
   );
   return (
-    <div className="view-switch" role="radiogroup" aria-label="Code or teach the robot">
+    <div className="view-switch" role="radiogroup" aria-label="Code or train the robot">
       {option("code", "🧩 Code")}
-      {option("teach", "👁 Teach")}
+      {option("teach", "👁 Train")}
     </div>
   );
 }

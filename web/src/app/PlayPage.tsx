@@ -548,7 +548,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 ? level.instructions
                 : labels.length > 0
                   ? "Build anything you like, then press Run!"
-                  : "Build anything you like, then press Run! To use the Seeing blocks, teach the robot an object first."}
+                  : "Build anything you like, then press Run! To use the Seeing blocks, train the robot to see an object first."}
             </p>
             {!level && <p className="bonus-goal">⭐ Tap the map to move the star, then drive the robot to it</p>}
             {level?.maxBlocks !== undefined && (
@@ -601,7 +601,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               <p className="vision-readout">
                 The robot hasn&apos;t learned any objects yet.{" "}
                 <button className="btn btn-small" onClick={() => changeView("teach")}>
-                  Teach it one
+                  Train it
                 </button>
               </p>
             ))}

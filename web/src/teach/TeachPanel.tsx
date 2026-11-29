@@ -111,7 +111,7 @@ export default function TeachPanel({ onBack }: Props) {
     <div className="teach">
       <header className="page-head">
         <div>
-          <h1>Teach the robot an object</h1>
+          <h1>Train the robot to see an object</h1>
           <p className="lede">
             Hold something up to this screen&apos;s camera and give it a name. The name becomes a variable for your
             code, and the robot looks for it with its own camera.
@@ -219,7 +219,7 @@ export default function TeachPanel({ onBack }: Props) {
           <div className="card teach-card">
             <h2>What the robot knows</h2>
             {labels.length === 0 ? (
-              <p className="muted">Nothing yet. Teach it your first object!</p>
+              <p className="muted">Nothing yet. Train it on your first object!</p>
             ) : (
               <ul className="teach-list">
                 {labels.map((l) => (

@@ -8,7 +8,7 @@ Owned by **WS3 Teach panel** (`stream:teach`). In the diagram: the Teach panel; 
 | WS3-1 Teach panel UI               | #12   | `TeachPanel.tsx`, `TeachPanel.css`, `validate.ts`  |
 | WS3-2 New variable becomes a block | #13   | `linkBlocks.ts`                                    |
 
-How a student teaches an object, starting from 👁 Teach in Free play:
+How a student teaches an object, starting from 👁 Train in Free play (the app says "train"):
 
 1. First use: point the robot's camera at the empty room and tap Ready. This is the nothing class.
    It can be skipped when the robot's phone is not connected yet.
@@ -25,9 +25,9 @@ How a student teaches an object, starting from 👁 Teach in Free play:
 
 `linkBlocks.ts` keeps the block editor in step with the taught objects (step T5). A new object
 appears in the Seeing menu without a reload. A block placed before anything was taught picks up the
-first object. Forgetting an object leaves its blocks in place with a "Teach this object again"
-warning. While nothing is taught, the Seeing blocks stay in the menu under the line "Teach the robot
-an object first".
+first object. Forgetting an object leaves its blocks in place with a "Train this object again"
+warning. While nothing is taught, the Seeing blocks stay in the menu under the line "Train the robot
+to see an object first".
 
 Teaching uses the screen's webcam because that is where the student stands; the robot recognises
 through the phone mounted on it **[suggested]**. A label above the picture says which camera is

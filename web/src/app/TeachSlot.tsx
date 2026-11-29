@@ -11,7 +11,7 @@ interface Props {
 
 export default function TeachSlot({ onBack }: Props) {
   return (
-    <section className="teach-slot" aria-label="Teach the robot">
+    <section className="teach-slot" aria-label="Train the robot">
       <TeachPanel onBack={onBack} />
     </section>
   );
