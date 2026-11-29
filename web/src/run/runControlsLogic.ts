@@ -38,16 +38,3 @@ export function isStopKey(e: Pick<KeyboardEvent, "key" | "target">): boolean {
   const tag = el?.tagName?.toUpperCase();
   return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable);
 }
-
-/** Switch robots. A running program or rewind is stopped first, never carried across. */
-export function chooseTarget(
-  current: Target,
-  next: Target,
-  status: RunStatus,
-  onStop: () => void,
-  onTargetChange: (t: Target) => void,
-): void {
-  if (next === current) return;
-  if (isBusy(status)) onStop();
-  onTargetChange(next);
-}

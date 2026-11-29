@@ -10,25 +10,30 @@ import { generateProgram, SONGS } from "../blocks/blocks";
 import { starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
-import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
-import { createEsp32Robot, type ConnectionStatus, type Esp32Robot } from "../robot/esp32Robot";
+import type { Pose } from "../robot/fakeRobot";
+import type { ConnectionStatus } from "../robot/esp32Robot";
 import { DEFAULT_WORLD } from "../robot/simWorld";
-import { Odometry, withCommandTracking, type TrackedRobot } from "../levels/odometry";
+import { Odometry } from "../levels/odometry";
 import { GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import type { Pt } from "../levels/pathTracker";
 import { LevelJudge, overBlockLimit, type StopState } from "../levels/judge";
+import { CheckpointTracker, moveResult } from "../levels/checkpoints";
+import { endRunOnStatus } from "../levels/runRecorder";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import RunControls, { type Target } from "../run/RunControls";
 import RobotSees from "../run/RobotSees";
 import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
+import { getSession, logListeners, useTarget } from "./robotSession";
+import ViewSwitch, { type View } from "./ViewSwitch";
+import TeachSlot from "./TeachSlot";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 
 // One level (or free play): blocks on the left, the track, camera and results
-// on the right. Programs run on the simulator by default; the real robot is a
-// deliberate switch in the toolbar (RunControls).
+// on the right. Programs run on the simulator unless the teacher picked the
+// real robot in Teacher corner (robotSession); kids can't switch it here.
 //
 // Where the robot's position comes from:
 // - Levels (both robots) and free play on the real robot: odometry from the
@@ -70,66 +75,6 @@ const fontsReady: Promise<unknown> =
 // allows. The real robot keeps the runtime's lower reverse-speed cap.
 const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { rewindMaxSpeed: 500 }, real: {} };
 
-/** ESP32 in access-point mode is 192.168.4.1; on our router it gets another address. */
-const DEFAULT_ESP32_URL = "ws://192.168.4.1:81";
-const URL_KEY = "roomba.esp32Url";
-
-/** Accept "192.168.4.1", "192.168.4.1:81" or a full ws:// URL. */
-function normaliseUrl(input: string): string {
-  let u = input.trim();
-  if (!/^wss?:\/\//.test(u)) u = `ws://${u}`;
-  if (!/:\d+(\/|$)/.test(u.replace(/^wss?:\/\//, ""))) u = u.replace(/\/?$/, ":81");
-  return u;
-}
-
-/**
- * The ESP32 address: `?robot=<ip>` in the page URL wins, then the last one
- * used. It only fills the address box; the app never switches to the real
- * robot by itself.
- */
-function loadUrl(): string {
-  const fromPage = new URLSearchParams(window.location.search).get("robot");
-  if (fromPage) return normaliseUrl(fromPage);
-  try {
-    return localStorage.getItem(URL_KEY) || DEFAULT_ESP32_URL;
-  } catch {
-    return DEFAULT_ESP32_URL;
-  }
-}
-function saveUrl(url: string) {
-  try {
-    localStorage.setItem(URL_KEY, url); // only the address; never programs or camera data
-  } catch {
-    /* private window etc.: just don't remember it */
-  }
-}
-
-// Both robots live for the whole visit, shared by every level, so switching
-// levels doesn't start extra timers and the real robot keeps one connection.
-// Each is wrapped to remember the last wheel speeds, which odometry needs.
-const logListeners = new Set<(msg: string) => void>();
-interface Session {
-  fake: FakeRobot;
-  real: Esp32Robot;
-  tracked: Record<Target, TrackedRobot>;
-  /** Which robot programs run on; kept across levels. */
-  target: Target;
-}
-let session: Session | null = null;
-function getSession(): Session {
-  if (!session) {
-    const onCommand = (m: string) => logListeners.forEach((f) => f(m));
-    const fake = createFakeRobot({ onCommand });
-    const real = createEsp32Robot(null, { onCommand });
-    session = { fake, real, tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) }, target: "sim" };
-  }
-  return session;
-}
-/** Remember which robot programs run on, for the next level. */
-function rememberTarget(t: Target) {
-  getSession().target = t;
-}
-
 interface Props {
   /** null = free play */
   level: Level | null;
@@ -140,10 +85,9 @@ interface Props {
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const s = getSession();
   const { fake, real } = s;
-  const [target, setTarget] = useState<Target>(s.target);
+  const target = useTarget(); // the teacher's choice
   const robot = s.tracked[target];
   const [link, setLink] = useState<ConnectionStatus>(() => real.getStatus());
-  const [url, setUrl] = useState<string>(() => real.getUrl() ?? loadUrl());
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
   // Advanced mode: kids type Python instead of using blocks.
   const [mode, setMode] = useState<"blocks" | "code">("blocks");
@@ -152,6 +96,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     modeRef.current = mode;
   }, [mode]);
   const [pythonCode, setPythonCode] = useState("");
+  // Code (build the program) or Teach (show the robot objects). Teach is for
+  // free play only: levels don't use vision.
+  const [view, setView] = useState<View>("code");
+  const showTeach = !level && view === "teach";
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const blockCountRef = useRef(0); // blocks in the program that is running
   const allowed = level ? level.blocks : null;
@@ -178,19 +126,33 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }, []);
 
   const [odometry] = useState(() => new Odometry());
+  // The judge checks the path (its tracker), the 🔔 spots and the star.
   const [judge] = useState(() => (level ? new LevelJudge(level) : null));
+  const tracker = judge?.tracker ?? null;
   const [stops, setStops] = useState<StopState[]>(() => judge?.stops ?? []);
   const [blocksUsed, setBlocksUsed] = useState(0); // live count, for levels with a block limit
   const runningRef = useRef(false);
   const rewindingRef = useRef(false);
 
   // One runner per robot; the active one follows the toolbar switch.
+  // Run records (#59): checkpoints are the corners of the level's path.
+  const [checkpoints] = useState(() => new CheckpointTracker<Pose>(level ? pathMm(level) : [], level ? toleranceMm(level) : 0));
+  const lastBlockRef = useRef<string | null>(null);
+  const offTrackRef = useRef(false);
+
   const [runners] = useState(() => {
+    const { recorder } = s;
     const events: RuntimeEvents = {
       onHighlight: (id) => {
         if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
         else workspaceRef.current?.highlightBlock(id);
+        if (id && id !== lastBlockRef.current) {
+          const { kind, args } = blockInfo(workspaceRef.current, id);
+          recorder.block(lastBlockRef.current, id, kind, args);
+          lastBlockRef.current = id;
+        }
       },
+      onMove: (mv) => recorder.moveEnd(mv, moveResult(mv.wantMm, mv.gotMm, moveToleranceMm(mv.wantMm))),
       onStatus: (st, m) => {
         if (st === "error" && rewindingRef.current) setNeedsPlacing(true);
         setStatus(st);
@@ -198,6 +160,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         runningRef.current = st === "running";
         rewindingRef.current = st === "rewinding";
         if (st === "finished") judgeFinish();
+        endRunOnStatus(recorder, checkpoints, st, offTrackRef.current);
       },
     };
     return {
@@ -225,6 +188,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     }
   }
 
+
   // Command log for the grown-ups panel.
   useEffect(() => {
     const add = (m: string) => setLog((l) => [...l.slice(-40), m]);
@@ -245,6 +209,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
   // The real robot's connection light.
   useEffect(() => real.onStatus(setLink), [real]);
+
+  // Talk to the run recorder only while a play page is open.
+  useEffect(() => {
+    s.recorder.connect();
+    return () => s.recorder.close();
+  }, [s]);
 
   // Levels are open floor; free play in the simulator gets the arena with walls and a box.
   useEffect(() => {
@@ -267,17 +237,20 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         return;
       }
       if (!runningRef.current) return;
+      const hit = checkpoints.update(p);
+      if (hit) s.recorder.checkpoint(hit.index, hit.pose, hit.distanceMm);
       setTrail((tr) => {
         const last = tr[tr.length - 1];
         return !last || Math.hypot(last.x - p.x, last.y - p.y) > 10 ? [...tr, { x: p.x, y: p.y }] : tr;
       });
-      if (judge && judge.state === "on" && judge.update(p) === "off") {
+      if (tracker && tracker.state === "on" && tracker.update(p).state === "off") {
+        offTrackRef.current = true;
         setOffTrack(true);
         setResult({ kind: "off" });
         runner.stop();
       }
     });
-  }, [robot, odometry, runner, judge]);
+  }, [s, robot, odometry, runner, tracker, checkpoints]);
 
   // Listen for songs: a song played while the robot sits on a 🔔 rings it.
   useEffect(() => {
@@ -292,14 +265,17 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   /** Clear the last attempt. The robot is at the start. */
   const clearAttempt = useCallback(() => {
     odometry.reset();
-    judge?.reset();
+    judge?.reset(); // resets its path tracker too
     setStops(judge?.stops ?? []);
+    checkpoints.reset();
+    offTrackRef.current = false;
+    lastBlockRef.current = null;
     setPose(ORIGIN);
     setTrail([]);
     setOffTrack(false);
     setResult(null);
     setNeedsPlacing(false);
-  }, [odometry, judge]);
+  }, [odometry, judge, checkpoints]);
 
   /** The robot was put on the start by hand (or a new level opened). */
   const placedOnStart = useCallback(() => {
@@ -378,14 +354,28 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       setResult({ kind: "too-many", blocks: blockCountRef.current, max });
       return;
     }
+    const start = () => {
+      s.recorder.start(level ? level.id : null, target, level ? pathMm(level) : []);
+      runner.run(program);
+    };
     // Every try starts from the start: if the robot isn't there, drive back first.
     if (runner.canRewind) {
-      goBack(() => runner.run(program));
+      goBack(start);
     } else {
       clearAttempt();
       setLog([]);
-      runner.run(program);
+      start();
     }
+  };
+
+  /**
+   * Code <-> Teach. The block editor stays mounted (only hidden), so the kid's
+   * program is kept; Blockly measures its area again when it comes back.
+   */
+  const changeView = (v: View) => {
+    setView(v);
+    const ws = workspaceRef.current;
+    if (v === "code" && mode === "blocks" && ws) requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
   /** Blocks -> Python, or Python -> blocks. */
@@ -413,22 +403,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
-  const switchTarget = (t: Target) => {
-    if (t === target) return;
-    rememberTarget(t);
-    setTarget(t);
-    setStatus("idle");
-    setMessage("");
-    placedOnStart(); // stops both robots; the other robot's path doesn't apply
-  };
-
-  const connect = () => {
-    const u = normaliseUrl(url);
-    setUrl(u);
-    saveUrl(u);
-    real.connect(u);
-  };
-
   const linkOk = link === "connected";
   // Once the robot wakes up, the "robot is asleep" warning from an earlier Run no longer applies.
   const stale = linkOk && message === ASLEEP_MSG;
@@ -444,44 +418,53 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   return (
     <div className="play">
       <div className="toolbar">
-        <a className="back" href={href({ page: "home" })}>
-          ← All levels
-        </a>
-        <div className="toolbar-title">
-          {level ? (
-            <>
-              <span className="toolbar-level">{level.custom ? "Class level" : `Level ${level.id}`}</span>
-              <strong>{level.title}</strong>
-              {range && <span className={`chip chip-${range.id}`}>{range.name}</span>}
-            </>
-          ) : (
-            <strong>Free play</strong>
+        <div className="toolbar-start">
+          <a className="back" href={href({ page: "home" })}>
+            ← All levels
+          </a>
+          <div className="toolbar-title">
+            {level ? (
+              <>
+                <span className="toolbar-level">{level.custom ? "Class level" : `Level ${level.id}`}</span>
+                <strong>{level.title}</strong>
+                {range && <span className={`chip chip-${range.id}`}>{range.name}</span>}
+              </>
+            ) : (
+              <strong>Free play</strong>
+            )}
+          </div>
+        </div>
+        <div className="toolbar-modes">
+          {!level && <ViewSwitch view={view} onChange={changeView} />}
+          {!showTeach && (
+            <button
+              className="btn btn-small"
+              aria-pressed={mode === "code"}
+              onClick={toggleMode}
+              disabled={!fontLoaded}
+              title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
+            >
+              {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
+            </button>
           )}
         </div>
-        <button
-          className="btn btn-small"
-          aria-pressed={mode === "code"}
-          onClick={toggleMode}
-          disabled={!fontLoaded}
-          title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
-        >
-          {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
-        </button>
-        <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
-          ↺ Back to start
-        </button>
-        <RunControls
-          target={target}
-          status={shownStatus}
-          link={link}
-          blocked={needsPlacing}
-          onRun={run}
-          onStop={stopAll}
-          onTargetChange={switchTarget}
-        />
+        <div className="toolbar-run">
+          <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
+            ↺ Back to start
+          </button>
+          <RunControls
+            target={target}
+            status={shownStatus}
+            link={link}
+            blocked={needsPlacing}
+            onRun={run}
+            onStop={stopAll}
+          />
+        </div>
       </div>
 
-      <main className="main">
+      {showTeach && <TeachSlot />}
+      <main className="main" hidden={showTeach}>
         <div className="editor-slot" hidden={mode === "code"}>
           {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
         </div>
@@ -490,43 +473,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         )}
 
         <aside className="panel">
-          {target === "real" && (
-            <form
-              className="connect"
-              onSubmit={(e) => {
-                e.preventDefault();
-                connect();
-              }}
-            >
-              <label htmlFor="esp32-url">Robot address</label>
-              <input
-                id="esp32-url"
-                value={url}
-                onChange={(e) => setUrl(e.target.value)}
-                placeholder="192.168.4.1"
-                spellCheck={false}
-                autoComplete="off"
-              />
-              <div className="row">
-                <button className="btn btn-small" type="submit">
-                  {link === "off" ? "Connect" : "Reconnect"}
-                </button>
-                {link !== "off" && (
-                  <button className="btn btn-small" type="button" onClick={() => real.disconnect()}>
-                    Disconnect
-                  </button>
-                )}
-                <button className="btn btn-small" type="button" disabled={!linkOk} onClick={() => real.sound(0)}>
-                  ♪ Beep
-                </button>
-              </div>
-              <p className="connect-hint">
-                Testing without the robot? In <code>shared/</code>, run <code>npm run fake-esp32</code>, then connect to{" "}
-                <code>localhost</code>.
-              </p>
-            </form>
-          )}
-
           <div className="panel-goal">
             <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
             {level?.maxBlocks !== undefined && (
@@ -634,6 +580,36 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </main>
     </div>
   );
+}
+
+/**
+ * How far a move may end from its target and still count as on target [suggested]:
+ * 2 cm, or 10% of the move for long moves and turns.
+ */
+function moveToleranceMm(wantMm: number): number {
+  return Math.max(20, wantMm * 0.1);
+}
+
+/** A block's type and its inputs' values, e.g. move_forward {STEPS: 3}, for run records. */
+function blockInfo(ws: Blockly.WorkspaceSvg | null, id: string): { kind: string; args: Record<string, string | number> } {
+  const block = ws?.getBlockById(id);
+  if (!block) return { kind: "unknown", args: {} };
+  const args: Record<string, string | number> = {};
+  for (const input of block.inputList) {
+    for (const field of input.fieldRow) {
+      if (field.name) args[field.name] = toArg(field.getValue());
+    }
+    // Number inputs hold a shadow block (e.g. math_number) with the value.
+    const child = input.connection?.targetBlock();
+    if (child?.isShadow()) {
+      const f = child.inputList.flatMap((i) => i.fieldRow).find((x) => x.name);
+      if (f) args[input.name] = toArg(f.getValue());
+    }
+  }
+  return { kind: block.type, args };
+}
+function toArg(v: unknown): string | number {
+  return typeof v === "number" ? v : String(v);
 }
 
 function ResultBanner({ result }: { result: NonNullable<Result> }) {
