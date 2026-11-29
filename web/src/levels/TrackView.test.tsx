@@ -91,3 +91,18 @@ describe("floor grid", () => {
     });
   }
 });
+
+describe("floor grid in a wide box", () => {
+  it("reaches past the square map, so a wide box (camera hidden) has no blank edges", () => {
+    const html = renderToStaticMarkup(<TrackView {...base} path={null} star={FREE_PLAY_STAR} area={FREE_PLAY_AREA} />);
+    const [vx, vy, vw, vh] = /viewBox="([^"]*)"/.exec(html)![1].split(" ").map(Number);
+    const grid = /<g class="floor-grid"[^>]*>(.*?)<\/g>/.exec(html)![1];
+    const xs = [...grid.matchAll(/x1="(-?[\d.]+)"/g)].map((m) => Number(m[1]));
+    const ys = [...grid.matchAll(/y1="(-?[\d.]+)"/g)].map((m) => Number(m[1]));
+    // A 3:1 box shows the square plus a full square's width on each side.
+    expect(Math.min(...xs)).toBeLessThanOrEqual(vx - vw + base.stepMm);
+    expect(Math.max(...xs)).toBeGreaterThanOrEqual(vx + 2 * vw - base.stepMm);
+    expect(Math.min(...ys)).toBeLessThanOrEqual(vy - vh + base.stepMm);
+    expect(Math.max(...ys)).toBeGreaterThanOrEqual(vy + 2 * vh - base.stepMm);
+  });
+});

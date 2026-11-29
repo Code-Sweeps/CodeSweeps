@@ -78,10 +78,18 @@ export default function TrackView({
   // The floor grid: one square per step, with lines through the start (0, 0),
   // drawn in mm like everything else so it scales with the map and the step
   // dots, the start and the star sit on its crossings at any zoom.
+  // The map is square, but its box may not be (e.g. wider with the camera
+  // hidden): the browser centres the square and shows what's around it, so
+  // the grid reaches well past the square to fill boxes up to 3:1 either way.
+  const reach = size; // extra on each side
+  const g0x = minX - reach;
+  const g1x = maxX + reach;
+  const g0y = minY - reach;
+  const g1y = maxY + reach;
   const gridX: number[] = [];
   const gridY: number[] = [];
-  for (let g = Math.ceil(minX / stepMm) * stepMm; g <= maxX; g += stepMm) gridX.push(g);
-  for (let g = Math.ceil(minY / stepMm) * stepMm; g <= maxY; g += stepMm) gridY.push(g);
+  for (let g = Math.ceil(g0x / stepMm) * stepMm; g <= g1x; g += stepMm) gridX.push(g);
+  for (let g = Math.ceil(g0y / stepMm) * stepMm; g <= g1y; g += stepMm) gridY.push(g);
   const dots = path ? stepDots(path, stepMm) : [];
   const end = path?.[path.length - 1];
   const h = (pose.heading * Math.PI) / 180;
@@ -163,10 +171,10 @@ export default function TrackView({
     >
       <g className="floor-grid" aria-hidden>
         {gridX.map((g) => (
-          <line key={`x${g}`} x1={g} y1={minY} x2={g} y2={maxY} />
+          <line key={`x${g}`} x1={g} y1={g0y} x2={g} y2={g1y} />
         ))}
         {gridY.map((g) => (
-          <line key={`y${g}`} x1={minX} y1={g} x2={maxX} y2={g} />
+          <line key={`y${g}`} x1={g0x} y1={g} x2={g1x} y2={g} />
         ))}
       </g>
       {stepGrid.map((d, i) => (
