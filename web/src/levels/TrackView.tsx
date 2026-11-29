@@ -1,6 +1,4 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
-import { Bell, BellIcon, Check, CheckCircleIcon, Star, StarIcon, type AppIcon } from "../app/icons";
-import type { Icon as PhosphorIcon } from "@phosphor-icons/react";
 import type { Pose } from "../robot/fakeRobot";
 import type { Pt } from "./pathTracker";
 
@@ -18,7 +16,7 @@ interface Props {
   showRobot?: boolean;
   /** The robot is backing up: tint it and draw arrows behind it. */
   rewinding?: boolean;
-  /** Bell spots: where the robot must stop and play a song. */
+  /** 🔔 spots: where the robot must stop and play a song. */
   stops?: { at: Pt; label: string; done: boolean }[];
   /** A star to drive to when there is no path (free play). Levels put theirs at the path's end. */
   star?: Pt | null;
@@ -204,7 +202,16 @@ export default function TrackView({
           {dots.map((d, i) => (
             <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#4f74c4" />
           ))}
-          {end && <MapStar x={sx(end)} y={sy(end)} />}
+          {end && (
+            <text
+              x={sx(end)}
+              y={sy(end) + 70}
+              fontSize={200}
+              textAnchor="middle"
+            >
+              ⭐
+            </text>
+          )}
           {stops.map((st, i) => {
             // A bell on the star sits beside it, so both stay visible.
             const onEnd = end && Math.hypot(st.at.x - end.x, st.at.y - end.y) < 1;
@@ -212,21 +219,12 @@ export default function TrackView({
             const by = sy(st.at) + (onEnd ? -40 : 0);
             return (
               <g key={i} className={`sound-stop ${st.done ? "is-done" : ""}`}>
-                <circle
-                  cx={bx}
-                  cy={by}
-                  r={onEnd ? 80 : 110}
-                  fill={st.done ? "#c9f2dc" : "#fff3c4"}
-                  stroke="#1f2240"
-                  strokeWidth={10}
-                />
-                <MapIcon
-                  icon={st.done ? Check : Bell}
-                  shadow={st.done ? CheckCircleIcon : BellIcon}
-                  x={bx}
-                  y={by}
-                  size={onEnd ? 110 : 140}
-                />
+                {!onEnd && (
+                  <circle cx={sx(st.at)} cy={sy(st.at)} r={110} fill={st.done ? "#c9f2dc" : "#fff3c4"} stroke="#1f2240" strokeWidth={10} />
+                )}
+                <text x={bx} y={by + 50} fontSize={onEnd ? 130 : 150} textAnchor="middle">
+                  {st.done ? "✅" : "🔔"}
+                </text>
                 <text
                   x={bx}
                   y={by + (onEnd ? 150 : 185)}
@@ -256,7 +254,9 @@ export default function TrackView({
           aria-label={onStarMove ? `Star: ${starWords(star, stepMm)}. Use the arrow keys to move it.` : undefined}
           onKeyDown={onStarKey}
         >
-          <MapStar x={sx(star)} y={sy(star)} />
+          <text x={sx(star)} y={sy(star) + 70} fontSize={200} textAnchor="middle">
+            ⭐
+          </text>
         </g>
       )}
 
@@ -350,38 +350,4 @@ function stepDots(path: Pt[], stepMm: number): Pt[] {
     }
   }
   return out;
-}
-
-/**
- * An icon centred on (x, y) on the map, like a sticker: the coloured duotone
- * icon on top of a solid ink copy nudged down and right.
- */
-function MapIcon({
-  icon: Icon,
-  shadow: Shadow,
-  x,
-  y,
-  size,
-  className,
-}: {
-  icon: AppIcon;
-  shadow: PhosphorIcon;
-  x: number;
-  y: number;
-  size: number;
-  className?: string;
-}) {
-  const at = { x: x - size / 2, y: y - size / 2, width: size, height: size };
-  const nudge = size * 0.05;
-  return (
-    <g aria-hidden>
-      <Shadow weight="fill" color="#1f2240" {...at} x={at.x + nudge} y={at.y + nudge} />
-      <Icon color="#1f2240" className={`map-icon ${className ?? ""}`.trim()} {...at} />
-    </g>
-  );
-}
-
-/** The goal star: gold, with an ink outline and a sticker shadow. */
-function MapStar({ x, y }: { x: number; y: number }) {
-  return <MapIcon icon={Star} shadow={StarIcon} x={x} y={y} size={210} className="map-star" />;
 }

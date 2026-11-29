@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { KeyLeft, KeyRight, KeyUp, Play, Star, type AppIcon } from "./icons";
+import { KeyLeft, KeyRight, KeyUp, Play, type AppIcon } from "./icons";
 import Confetti from "./Confetti";
 import { href } from "./routes";
 
@@ -80,7 +80,7 @@ export default function HeroPlayground() {
           })}
         </div>
         <span className="floor-star" style={pos(STAR.col, STAR.row)} aria-hidden="true">
-          <Star className="floor-star-icon" aria-hidden />
+          ⭐
         </span>
         <span
           key={bump}

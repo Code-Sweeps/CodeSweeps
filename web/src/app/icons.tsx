@@ -95,6 +95,3 @@ export const Repeat = duotone(RepeatIcon, "orange");
 export const Timer = duotone(TimerIcon, "orange");
 export const Monitor = duotone(MonitorIcon, "sky");
 export const Robot = duotone(RobotIcon, "sky");
-
-/** The plain Phosphor star, for drawing filled silhouettes (the map's sticker shadows). */
-export { StarIcon, BellIcon, CheckCircleIcon };

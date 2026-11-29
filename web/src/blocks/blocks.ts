@@ -1,5 +1,5 @@
 import * as Blockly from "blockly";
-import { ICON_SIZE, icon, iconImage, type BlockIcon } from "./blockIcons";
+import { ICON_SIZE, icon, iconImage } from "./blockIcons";
 import { javascriptGenerator } from "blockly/javascript";
 import { listLabels } from "../vision";
 
@@ -79,24 +79,22 @@ class ObjectDropdown extends Blockly.FieldDropdown {
   }
 }
 
+// The move and turn blocks keep their solid arrow characters (the other
+// blocks have icons). U+FE0E asks for the plain text arrow, not a coloured
+// emoji.
+const T = "\uFE0E";
+
 /**
- * The ready-made turn blocks. Each arrow icon points where the robot ends up
+ * The ready-made turn blocks. Each arrow points where the robot ends up
  * facing. Bigger turns are made by stacking them. "turn_left" / "turn_right"
  * keep their old names, so programs and levels from before still work.
  */
-export const TURN_BLOCKS: {
-  type: string;
-  dir: -1 | 1;
-  degrees: number;
-  icon: BlockIcon;
-  label: string;
-  python: string;
-}[] = [
-  { type: "turn_left", dir: -1, degrees: 90, icon: "left", label: "turn left 90°", python: "turn_left()" },
-  { type: "turn_left_45", dir: -1, degrees: 45, icon: "upLeft", label: "turn left 45°", python: "turn_left(45)" },
-  { type: "turn_right_45", dir: 1, degrees: 45, icon: "upRight", label: "turn right 45°", python: "turn_right(45)" },
-  { type: "turn_right", dir: 1, degrees: 90, icon: "right", label: "turn right 90°", python: "turn_right()" },
-  { type: "turn_around", dir: 1, degrees: 180, icon: "around", label: "turn around 180°", python: "turn_around()" },
+export const TURN_BLOCKS: { type: string; dir: -1 | 1; degrees: number; label: string; python: string }[] = [
+  { type: "turn_left", dir: -1, degrees: 90, label: `⬅${T} turn left 90°`, python: "turn_left()" },
+  { type: "turn_left_45", dir: -1, degrees: 45, label: `⬉${T} turn left 45°`, python: "turn_left(45)" },
+  { type: "turn_right_45", dir: 1, degrees: 45, label: `⬈${T} turn right 45°`, python: "turn_right(45)" },
+  { type: "turn_right", dir: 1, degrees: 90, label: `➡${T} turn right 90°`, python: "turn_right()" },
+  { type: "turn_around", dir: 1, degrees: 180, label: `⬇${T} turn around 180°`, python: "turn_around()" },
 ];
 
 /** In a level's block list, "turn" means all the turn blocks. */
@@ -126,8 +124,8 @@ export function defineBlocks(): void {
     },
     {
       type: "move_forward",
-      message0: "%1 move forward %2 steps",
-      args0: [icon("forward"), { type: "field_number", name: "STEPS", value: 3, min: 1, max: 10, precision: 1 }],
+      message0: `⬆${T} move forward %1 steps`,
+      args0: [{ type: "field_number", name: "STEPS", value: 3, min: 1, max: 10, precision: 1 }],
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.move,
@@ -135,8 +133,8 @@ export function defineBlocks(): void {
     },
     {
       type: "move_backward",
-      message0: "%1 move back %2 steps",
-      args0: [icon("back"), { type: "field_number", name: "STEPS", value: 3, min: 1, max: 10, precision: 1 }],
+      message0: `⬇${T} move back %1 steps`,
+      args0: [{ type: "field_number", name: "STEPS", value: 3, min: 1, max: 10, precision: 1 }],
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.move,
@@ -144,8 +142,7 @@ export function defineBlocks(): void {
     },
     ...TURN_BLOCKS.map((t) => ({
       type: t.type,
-      message0: `%1 ${t.label}`,
-      args0: [icon(t.icon)],
+      message0: t.label,
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.move,

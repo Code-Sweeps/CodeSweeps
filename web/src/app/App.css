@@ -1391,10 +1391,7 @@ svg.track {
   stroke-width: 14;
   stroke-linejoin: round;
 }
-/* The big map icons have a sticker shadow for weight, so keep their outline as drawn. */
-.map-icon path:not([opacity]) {
-  stroke: none;
-}
+
 .duo-gold { --duo-fill: #ffcf4a; }
 .duo-butter { --duo-fill: #ffe08a; }
 .duo-mint { --duo-fill: #7fe3b8; }
@@ -1422,12 +1419,6 @@ svg.track {
 .key svg {
   width: 52px;
   height: 52px;
-}
-.floor-star .floor-star-icon {
-  width: 48px;
-  height: 48px;
-  display: block;
-  filter: drop-shadow(2px 3px 0 var(--ink));
 }
 .mini-block {
   display: inline-flex;
