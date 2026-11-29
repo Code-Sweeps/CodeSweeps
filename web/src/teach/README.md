@@ -11,4 +11,4 @@ Owned by **WS3 Teach panel** (`stream:teach`). In the diagram: the Teach panel; 
 - **Receives:** live frames from `../frames/`, and variables and counts from `../vision/`.
 - **Sends:** `teach(name)` and `forget(name)` to the vision store, and refreshes the variable
   dropdown in `../blocks/`.
-- Mounted by the app shell in `../app/App.tsx`.
+- Mounted by the app shell: replace the placeholder in `../app/TeachSlot.tsx` (Teach mode, free play only).
