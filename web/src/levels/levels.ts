@@ -206,8 +206,27 @@ export const DEFAULT_TOLERANCE_CM = 15;
  */
 export const GOAL_RADIUS_MM = 40;
 
-/** Free play's star: 6 steps straight ahead of the start [suggested]. Drawn like a level's star. */
+/** Free play's star starts 6 steps straight ahead of the start [suggested]. Kids can move it. */
 export const FREE_PLAY_STAR: Pt = { x: 6 * DEFAULT_CONFIG.stepMm, y: 0 };
+
+/** Where free play's star may go: 2 steps back to 8 ahead, 5 each side [suggested]. In mm. */
+export const FREE_PLAY_AREA = {
+  minX: -2 * DEFAULT_CONFIG.stepMm,
+  maxX: 8 * DEFAULT_CONFIG.stepMm,
+  minY: -5 * DEFAULT_CONFIG.stepMm,
+  maxY: 5 * DEFAULT_CONFIG.stepMm,
+};
+
+/**
+ * Keep a star the kid placed inside the free-play area, and off the start
+ * (a star on the start would be reached by doing nothing). Returns null for "don't move".
+ */
+export function placeStar(p: Pt): Pt | null {
+  const x = Math.min(FREE_PLAY_AREA.maxX, Math.max(FREE_PLAY_AREA.minX, p.x));
+  const y = Math.min(FREE_PLAY_AREA.maxY, Math.max(FREE_PLAY_AREA.minY, p.y));
+  if (x === 0 && y === 0) return null;
+  return { x, y };
+}
 
 /** Level path in mm, in the same frame as the robot's odometry pose. */
 export function pathMm(level: Level, stepMm = DEFAULT_CONFIG.stepMm): Pt[] {

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import TrackView from "./TrackView";
-import { FREE_PLAY_STAR } from "./levels";
+import { FREE_PLAY_AREA, FREE_PLAY_STAR, placeStar } from "./levels";
 
 // No DOM library in this project, so these check the server-rendered SVG.
 
@@ -35,3 +35,33 @@ describe("TrackView", () => {
     expect(stars(renderToStaticMarkup(<TrackView {...base} path={null} />))).toBe(0);
   });
 });
+
+describe("placing free play's star", () => {
+  it("keeps the spot the kid chose inside the area", () => {
+    expect(placeStar({ x: 300, y: -200 })).toEqual({ x: 300, y: -200 });
+    expect(placeStar({ x: 5000, y: -5000 })).toEqual({ x: FREE_PLAY_AREA.maxX, y: FREE_PLAY_AREA.minY });
+  });
+
+  it("won't put the star on the start", () => {
+    expect(placeStar({ x: 0, y: 0 })).toBeNull();
+  });
+
+  it("shows step dots and lets the star be moved only when placing is on", () => {
+    const placing = renderToStaticMarkup(
+      <TrackView {...base} path={null} star={FREE_PLAY_STAR} area={FREE_PLAY_AREA} onStarMove={() => {}} />,
+    );
+    expect(placing).toMatch(/class="track track-placing"/);
+    expect(placing).toMatch(/role="button" aria-label="Star: 6 steps ahead. Use the arrow keys to move it."/);
+    expect((placing.match(/fill="#c9d3e6"/g) ?? []).length).toBe(11 * 11); // a dot on every step of the area
+
+    const running = renderToStaticMarkup(<TrackView {...base} path={null} star={FREE_PLAY_STAR} area={FREE_PLAY_AREA} />);
+    expect(running).not.toMatch(/track-placing|role="button"|#c9d3e6/);
+  });
+
+  it("keeps the map the same size wherever the star is", () => {
+    const box = (star: { x: number; y: number }) =>
+      /viewBox="([^"]*)"/.exec(renderToStaticMarkup(<TrackView {...base} path={null} star={star} area={FREE_PLAY_AREA} />))![1];
+    expect(box({ x: 600, y: 0 })).toBe(box({ x: 100, y: 500 }));
+  });
+});
+

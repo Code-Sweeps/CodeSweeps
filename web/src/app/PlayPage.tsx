@@ -13,7 +13,7 @@ import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } fro
 import type { Pose } from "../robot/fakeRobot";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 import { Odometry } from "../levels/odometry";
-import { FREE_PLAY_STAR, GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
+import { FREE_PLAY_AREA, FREE_PLAY_STAR, GOAL_RADIUS_MM, pathMm, placeStar, rangeOf, toleranceMm } from "../levels/levels";
 import type { Pt } from "../levels/pathTracker";
 import { LevelJudge, overBlockLimit, type StopState } from "../levels/judge";
 import { CheckpointTracker, moveResult } from "../levels/checkpoints";
@@ -37,7 +37,13 @@ import Confetti from "./Confetti";
 //
 // Where the robot is comes from odometry (the wheel encoders), drawn by
 // TrackView, for levels and free play on both robots. Free play has no path,
-// just a star to drive to (FREE_PLAY_STAR).
+// just a star to drive to, which kids can move (tap or drag on the map).
+
+/** Where free play's star is; kept while the tab is open, so it's still there next visit. */
+let freePlayStar: Pt = FREE_PLAY_STAR;
+function rememberStar(p: Pt) {
+  freePlayStar = p;
+}
 
 type Result =
   | { kind: "success"; bonus: boolean; blocks: number; bonusBlocks?: number }
@@ -180,11 +186,24 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   });
   const runner = runners[target];
 
+  // Free play's star: kids move it by tapping or dragging on the map.
+  const [star, setStar] = useState<Pt>(freePlayStar);
+  const starRef = useRef(star); // read when a run finishes
+  const moveStar = useCallback((raw: Pt) => {
+    const p = placeStar(raw);
+    if (!p) return;
+    setStar((old) => (old.x === p.x && old.y === p.y ? old : p));
+    starRef.current = p;
+    rememberStar(p);
+    setResult(null); // an old "you reached the star" no longer applies
+  }, []);
+
   function judgeFinish() {
     if (!level) {
       // Free play: a cheer if the robot stopped on the star, nothing if not.
       const p = odometry.pose;
-      if (Math.hypot(p.x - FREE_PLAY_STAR.x, p.y - FREE_PLAY_STAR.y) <= GOAL_RADIUS_MM) {
+      const st = starRef.current;
+      if (Math.hypot(p.x - st.x, p.y - st.y) <= GOAL_RADIUS_MM) {
         setResult({ kind: "star" });
         setWins((w) => w + 1);
       }
@@ -504,6 +523,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                   ? "Build anything you like, then press Run!"
                   : "Build anything you like, then press Run! To use the Seeing blocks, teach the robot an object first."}
             </p>
+            {!level && <p className="bonus-goal">⭐ Tap the map to move the star, then drive the robot to it</p>}
             {level?.maxBlocks !== undefined && (
               <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
                 🧱 Use {level.maxBlocks} blocks or fewer
@@ -518,7 +538,9 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           <div className="panel-views">
             <TrackView
               path={level ? pathMm(level) : null}
-              star={level ? null : FREE_PLAY_STAR}
+              star={level ? null : star}
+              area={level ? undefined : FREE_PLAY_AREA}
+              onStarMove={level || busy ? undefined : moveStar}
               toleranceMm={level ? toleranceMm(level) : 0}
               stepMm={DEFAULT_CONFIG.stepMm}
               pose={pose}
