@@ -7,7 +7,7 @@ import { compilePython, lineOfBlockId, pythonToBlocks } from "../blocks/pythonTo
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
 import { generateProgram, SONGS } from "../blocks/blocks";
-import { starterProgram } from "../blocks/toolbox";
+import { TEACH_BUTTON, starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import type { Pose } from "../robot/fakeRobot";
@@ -23,6 +23,8 @@ import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import RunControls, { type Target } from "../run/RunControls";
 import RobotSees from "../run/RobotSees";
+import { linkBlocks } from "../teach/linkBlocks";
+import { onPrediction, runOverlay, useLabels, useVisionView } from "../vision";
 import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
 import { getSession, logListeners, useTarget } from "./robotSession";
@@ -53,6 +55,8 @@ type Result =
 const songName = (id: number) => SONGS.find(([, v]) => Number(v) === id)?.[0] ?? `song ${id}`;
 
 const ORIGIN: Pose = { x: 0, y: 0, heading: 0 };
+/** What the robot sees, for the Seeing blocks and the "Robot sees" readout. */
+const VISION = { onPrediction };
 const ASLEEP_MSG = "The robot is asleep. Ask your teacher to check it!";
 
 // Bigger blocks and the kids' theme. Defined once so the workspace isn't rebuilt.
@@ -100,6 +104,14 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   // free play only: levels don't use vision.
   const [view, setView] = useState<View>("code");
   const showTeach = !level && view === "teach";
+  // Objects taught in Teach mode. While some exist, the robot looks for them
+  // through its camera in free play, and boxes them on the camera view.
+  const labels = useLabels();
+  const looking = !level && !showTeach && labels.length > 0;
+  const seeing = useVisionView("run", looking);
+  /** Stops the block menu following the taught objects, for the workspace that is going away. */
+  const unlinkRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => unlinkRef.current?.(), []);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const blockCountRef = useRef(0); // blocks in the program that is running
   const allowed = level ? level.blocks : null;
@@ -164,8 +176,8 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       },
     };
     return {
-      sim: new ProgramRunner(s.tracked.sim, events, RUNTIME_OPTIONS.sim),
-      real: new ProgramRunner(s.tracked.real, events, RUNTIME_OPTIONS.real),
+      sim: new ProgramRunner(s.tracked.sim, events, RUNTIME_OPTIONS.sim, VISION),
+      real: new ProgramRunner(s.tracked.real, events, RUNTIME_OPTIONS.real, VISION),
     };
   });
   const runner = runners[target];
@@ -313,9 +325,14 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         });
       }
       placedOnStart();
-      ws.updateToolbox(toolboxFor(level ? level.blocks : null));
       ws.clear();
       Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
+      // The Seeing menu's button opens Teach mode.
+      ws.registerButtonCallback(TEACH_BUTTON, () => setView("teach"));
+      // The block menu, with a ready-made "when I see" for each taught object,
+      // kept up to date as objects are taught or forgotten.
+      unlinkRef.current?.();
+      unlinkRef.current = linkBlocks(ws, { toolbox: (taught) => toolboxFor(level ? level.blocks : null, taught) });
       // Keep the block counter up to date while kids build.
       const count = () => setBlocksUsed(ws.getAllBlocks(false).length);
       count();
@@ -463,7 +480,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         </div>
       </div>
 
-      {showTeach && <TeachSlot />}
+      {showTeach && <TeachSlot onBack={() => changeView("code")} />}
       <main className="main" hidden={showTeach}>
         <div className="editor-slot" hidden={mode === "code"}>
           {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
@@ -474,7 +491,13 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
         <aside className="panel">
           <div className="panel-goal">
-            <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
+            <p className="instructions">
+              {level
+                ? level.instructions
+                : labels.length > 0
+                  ? "Build anything you like, then press Run!"
+                  : "Build anything you like, then press Run! To use the Seeing blocks, teach the robot an object first."}
+            </p>
             {level?.maxBlocks !== undefined && (
               <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
                 🧱 Use {level.maxBlocks} blocks or fewer
@@ -501,10 +524,20 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
               />
             )}
-            <CameraView />
+            <CameraView overlay={looking ? runOverlay(seeing) : undefined} />
           </div>
-          {/* Vision is for free play only. The vision module (WS2-3) plugs in here as the source. */}
-          {!level && <RobotSees source={null} />}
+          {/* Vision is for free play only. The models stay off until an object has been taught. */}
+          {!level &&
+            (labels.length > 0 ? (
+              <RobotSees source={looking ? VISION : null} />
+            ) : (
+              <p className="vision-readout">
+                The robot hasn&apos;t learned any objects yet.{" "}
+                <button className="btn btn-small" onClick={() => changeView("teach")}>
+                  Teach it one
+                </button>
+              </p>
+            ))}
 
           {result && (
             <div className="result-wrap">

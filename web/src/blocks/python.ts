@@ -1,6 +1,6 @@
 import * as Blockly from "blockly";
 import { pythonGenerator } from "blockly/python";
-import { SONGS, START_BLOCK, TURN_BLOCKS, defineBlocks } from "./blocks";
+import { IF_I_SEE, SONGS, START_BLOCK, TURN_BLOCKS, WHEN_I_SEE, defineBlocks } from "./blocks";
 
 // Advanced mode: show the blocks as simple Python, using Blockly's own Python
 // generator. This text is for reading only; the robot still runs the
@@ -12,6 +12,10 @@ import { SONGS, START_BLOCK, TURN_BLOCKS, defineBlocks } from "./blocks";
 //       move_forward(3)
 //       turn_right()
 //   play_song('victory')
+//
+// The Seeing blocks: "if I see" is `if i_see('apple'):` with an `else:`, and
+// each "when I see" stack is a function named after its object,
+// `def when_i_see_apple():`, written after the main program.
 //
 // A new block needs a line here too; python.test.ts fails until it has one.
 
@@ -39,6 +43,14 @@ function defineGenerators(): void {
     const body = gen.statementToCode(b, "DO") || gen.PASS;
     return `for ${i} in range(${times}):\n${body}`;
   };
+  g.forBlock[IF_I_SEE] = (b, gen) => {
+    const name = g.quote_(String(b.getFieldValue("OBJECT") ?? ""));
+    const yes = gen.statementToCode(b, "DO") || gen.PASS;
+    const no = gen.statementToCode(b, "ELSE") || gen.PASS;
+    return `if i_see(${name}):\n${yes}else:\n${no}`;
+  };
+  // A "when I see" stack becomes a function in generatePython, not inline code.
+  g.forBlock[WHEN_I_SEE] = () => "";
 }
 
 /** True if advanced mode can show this block type as Python. */
@@ -49,14 +61,21 @@ export function hasPython(type: string): boolean {
 
 /**
  * The workspace as simple Python. Like generateProgram(), only blocks under a
- * "when Run is pressed" block count; loose blocks are left out.
+ * hat count ("when Run is pressed" or "when I see"); loose blocks are left out.
  */
 export function generatePython(workspace: Blockly.Workspace): string {
   defineGenerators();
-  const starts = workspace.getTopBlocks(true).filter((b) => b.type === START_BLOCK);
+  const tops = workspace.getTopBlocks(true);
+  const starts = tops.filter((b) => b.type === START_BLOCK);
+  // The same hats generateProgram() runs: an object chosen, and blocks under it.
+  const sightings = tops.filter((b) => b.type === WHEN_I_SEE && b.getFieldValue("OBJECT") && b.getNextBlock());
   const g = pythonGenerator;
   g.init(workspace);
-  const code = starts.map((b) => g.blockToCode(b)).join("\n");
+  const main = starts.map((b) => g.blockToCode(b)).join("\n");
+  const handlers = sightings.map(
+    (hat) => `def when_i_see_${hat.getFieldValue("OBJECT")}():\n${g.prefixLines(String(g.blockToCode(hat.getNextBlock())), g.INDENT)}`,
+  );
+  const code = [typeof main === "string" ? main : "", ...handlers].join("\n");
   // finish() puts blank lines where imports would go; there are none here.
-  return g.finish(typeof code === "string" ? code : "").trim() + "\n";
+  return g.finish(code).trim() + "\n";
 }

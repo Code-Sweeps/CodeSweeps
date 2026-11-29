@@ -112,10 +112,82 @@ describe("advanced mode: Python back to blocks", () => {
     expect(compiled.errors).toHaveLength(1);
   });
 
+  it("turns if i_see(...) with an else into an 'if I see' block", () => {
+    const { json, errors } = pythonToBlocks("if i_see('apple'):\n    turn_left()\nelse:\n    turn_right()\n");
+    expect(errors).toEqual([]);
+    expect(json).toMatchObject({
+      blocks: {
+        blocks: [
+          {
+            type: "when_run",
+            next: {
+              block: {
+                type: "if_i_see",
+                id: "line:1",
+                fields: { OBJECT: "apple" },
+                inputs: { DO: { block: { type: "turn_left" } }, ELSE: { block: { type: "turn_right" } } },
+              },
+            },
+          },
+        ],
+      },
+    });
+  });
+
+  it("allows an if with no else", () => {
+    const { json, errors } = pythonToBlocks("if i_see('apple'):\n    turn_left()\n");
+    expect(errors).toEqual([]);
+    expect(JSON.stringify(json)).not.toContain("ELSE");
+  });
+
+  it("turns def when_i_see_<object>(): into its own 'when I see' stack", () => {
+    const { json, errors } = pythonToBlocks("turn_left()\n\ndef when_i_see_water_bottle():\n    play_song('happy')\n");
+    expect(errors).toEqual([]);
+    expect(json).toMatchObject({
+      blocks: {
+        blocks: [
+          { type: "when_run", next: { block: { type: "turn_left" } } },
+          { type: "when_i_see", id: "line:3", fields: { OBJECT: "water_bottle" }, next: { block: { type: "play_song" } } },
+        ],
+      },
+    });
+  });
+
+  it("explains what it can't read: elif, another condition, a def inside something", () => {
+    expect(pythonToBlocks("if i_see('a'):\n    pass\nelif i_see('b'):\n    pass\n").errors[0].message).toMatch(/elif/);
+    expect(pythonToBlocks("if 1 < 2:\n    turn_left()\n").errors[0].message).toMatch(/i_see/);
+    expect(pythonToBlocks("for count in range(2):\n    def when_i_see_a():\n        pass\n").errors[0].message).toMatch(/left edge/);
+    expect(pythonToBlocks("def dance():\n    turn_left()\n").errors[0].message).toMatch(/when_i_see_/);
+  });
+
+  it("doesn't allow Seeing in a level that has no Seeing blocks", () => {
+    expect(pythonToBlocks("if i_see('apple'):\n    pass\n", ["move_forward"]).errors).toHaveLength(1);
+    expect(pythonToBlocks("def when_i_see_apple():\n    pass\n", ["move_forward"]).errors).toHaveLength(1);
+  });
+
+  it("runs a typed 'when I see' the same way as the block", () => {
+    const compiled = compilePython("def when_i_see_apple():\n    play_song('happy')\n");
+    expect(compiled.errors).toEqual([]);
+    expect(compiled.program).toContain('onSee("apple", on_see_0);');
+    expect(compiled.program).toContain("highlightBlock('line:1');");
+  });
+
+  it("round-trips Seeing blocks: blocks to Python and back", () => {
+    const src = "# when Run is pressed\nif i_see('apple'):\n    turn_left()\nelse:\n    pass\n\ndef when_i_see_ball():\n    turn_right()\n";
+    const { json, errors } = pythonToBlocks(src);
+    expect(errors).toEqual([]);
+    const ws = new Blockly.Workspace();
+    Blockly.serialization.workspaces.load(json, ws);
+    expect(generatePython(ws)).toBe(src);
+    ws.dispose();
+  });
+
   it("can type every block in the toolbox", () => {
     const typed = new Set([
       "when_run",
       "repeat_times",
+      "when_i_see",
+      "if_i_see",
       ...Object.values(COMMANDS).flatMap((c) => [c.type, ...Object.values(c.turns ?? {})]),
     ]);
     const types = toolbox.contents.flatMap((c) => c.contents.map((b) => b.type));

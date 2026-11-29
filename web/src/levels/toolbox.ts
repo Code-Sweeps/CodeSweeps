@@ -1,16 +1,22 @@
 import { START_BLOCK, blockAllowed } from "../blocks/blocks";
-import { toolbox } from "../blocks/toolbox";
+import { toolboxWith, type Toolbox } from "../blocks/toolbox";
 
 /**
  * The toolbox limited to `allowed` block types (the start block is always
- * kept). `null` = everything, for free play.
+ * kept). `null` = everything, for free play. `taught` adds a ready-made
+ * "when I see" for each object taught on the Teach page.
  */
-export function toolboxFor(allowed: string[] | null) {
+export function toolboxFor(allowed: string[] | null, taught: string[] = []): Toolbox {
+  const toolbox = toolboxWith(taught);
   if (!allowed) return toolbox;
   return {
     ...toolbox,
     contents: toolbox.contents
-      .map((cat) => ({ ...cat, contents: cat.contents.filter((b) => b.type === START_BLOCK || blockAllowed(allowed, b.type)) }))
+      .map((cat) => ({
+        ...cat,
+        // Labels and buttons belong to free play's Seeing menu; a level keeps only its blocks.
+        contents: cat.contents.filter((b) => b.kind === "block" && (b.type === START_BLOCK || blockAllowed(allowed, b.type))),
+      }))
       .filter((cat) => cat.contents.length > 0),
   };
 }

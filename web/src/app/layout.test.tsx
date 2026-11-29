@@ -22,9 +22,11 @@ describe("ViewSwitch", () => {
 });
 
 describe("TeachSlot", () => {
-  it("shows the camera and says what Teach mode is for", () => {
-    const html = renderToStaticMarkup(<TeachSlot />);
+  it("holds the Teach panel: a camera, and what Teach mode is for", () => {
+    const html = renderToStaticMarkup(<TeachSlot onBack={() => {}} />);
+    expect(html).toMatch(/aria-label="Teach the robot"/);
     expect(html).toMatch(/aria-label="Live phone camera"/);
-    expect(html).toMatch(/Teach the robot to see/);
+    expect(html).toMatch(/Teach the robot an object/);
+    expect(html).toMatch(/Back to coding/);
   });
 });

@@ -5,6 +5,12 @@ import { encoderDelta, MM_PER_COUNT, mmToCounts, turnCounts } from "../robot/enc
 // Runs the code generated from the blocks, one statement at a time, inside
 // JS-Interpreter so STOP can halt it anywhere (even mid-loop).
 // Moves are measured with the wheel encoders, per the planning doc contract.
+//
+// Seeing: "when I see" stacks are functions the program registers with
+// onSee(). The runner decides when one fires (the same object for a few frames
+// in a row) and queues it; the program runs queued stacks itself, between
+// blocks, through __events(). So two stacks never drive the robot at once, and
+// STOP halts everything in one place.
 
 export interface RuntimeConfig {
   /** Forward/backward wheel speed, mm/s. Keep slow so the camera can react. */
@@ -26,6 +32,8 @@ export interface RuntimeConfig {
   /** Fudge factors to tune on the demo floor (1 = no change). */
   distanceScale: number;
   turnScale: number;
+  /** How long "if I see" waits for the first camera frame before answering no, ms. */
+  firstFrameMs: number;
   /** Rewind plays back this many times faster than the run. */
   rewindSpeedFactor: number;
   /**
@@ -47,9 +55,54 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
   songMs: 800,
   distanceScale: 1,
   turnScale: 1,
+  firstFrameMs: 1500,
   rewindSpeedFactor: 2,
   rewindMaxSpeed: 200,
 };
+
+/**
+ * "When I see" fires once the same object has been seen this many frames in a
+ * row, so one misread frame cannot send the robot off. [suggested]
+ */
+export const STABLE_FRAMES = 3;
+
+/** What the vision module reports for each camera frame (OVERVIEW.md, Interfaces). */
+export interface Sighting {
+  variable: string | null;
+  confidence: number;
+}
+
+/** Anything that reports what the robot sees: the vision module, or a fake in tests. */
+export interface VisionSource {
+  onPrediction(cb: (p: Sighting) => void): () => void;
+}
+
+/** Does this program use the camera at all? If not, the models are never switched on for it. */
+const USES_SEEING = /\b(onSee|seesNow)\s*\(/;
+
+// Runs inside the interpreter, ahead of the kid's program (ES5 only).
+const PRELUDE = `
+var __seeHandlers = {};
+var __inEvent = false;
+function onSee(name, fn) {
+  if (!__seeHandlers[name]) { __seeHandlers[name] = []; }
+  __seeHandlers[name].push(fn);
+  __watch(name);
+}
+function __events() {
+  if (__inEvent) { return; }
+  var name = __nextEvent();
+  if (name === null) { return; }
+  __inEvent = true;
+  while (name !== null) {
+    var list = __seeHandlers[name] || [];
+    for (var i = 0; i < list.length; i++) { list[i](); }
+    name = __nextEvent();
+  }
+  __inEvent = false;
+  __eventsDone();
+}
+`;
 
 /**
  * Near the end of every move, slow down so it doesn't overshoot. Telemetry
@@ -116,6 +169,7 @@ export class ProgramRunner {
   private readonly robot: Robot;
   private readonly events: RuntimeEvents;
   private readonly config: RuntimeConfig;
+  private readonly vision: VisionSource | null;
   private interpreter: Interpreter | null = null;
   private runId = 0;
   private tickTimer: ReturnType<typeof setTimeout> | null = null;
@@ -133,10 +187,33 @@ export class ProgramRunner {
   /** The block highlighted last, so moves know which block started them. */
   private currentBlock: string | null = null;
 
-  constructor(robot: Robot, events: RuntimeEvents = {}, config: Partial<RuntimeConfig> = {}) {
+  // ---- seeing, reset for every run
+  private stopWatching: (() => void) | null = null;
+  /** Objects some "when I see" stack is waiting for. */
+  private watched = new Set<string>();
+  /** Objects seen, whose stacks have not run yet. */
+  private queue: string[] = [];
+  /** The newest frame's object, or undefined before the first frame. */
+  private latest: string | null | undefined = undefined;
+  private streak = 0;
+  private fired = false;
+  /** True while a "when I see" stack is running. */
+  private inHandler = false;
+  /** Ends the move or wait in progress, so a queued stack can start. */
+  private interrupt: (() => void) | null = null;
+  /** An "if I see" waiting for the first frame. */
+  private onFirstFrame: (() => void) | null = null;
+
+  constructor(
+    robot: Robot,
+    events: RuntimeEvents = {},
+    config: Partial<RuntimeConfig> = {},
+    vision: VisionSource | null = null,
+  ) {
     this.robot = robot;
     this.events = events;
     this.config = { ...DEFAULT_CONFIG, ...config };
+    this.vision = vision;
   }
 
   get status(): RunStatus {
@@ -154,10 +231,14 @@ export class ProgramRunner {
     this.heading = 0; // every run starts from the start, facing forward
     this.currentBlock = null;
     try {
-      this.interpreter = new Interpreter(code, (interp, global) => this.installApi(interp, global, id));
+      this.interpreter = new Interpreter(PRELUDE + code, (interp, global) => this.installApi(interp, global, id));
     } catch (e) {
       this.setStatus("error", `Could not start the program: ${String(e)}`);
       return;
+    }
+    // Look through the camera only for programs that ask what the robot sees.
+    if (this.vision && USES_SEEING.test(code)) {
+      this.stopWatching = this.vision.onPrediction((p) => this.sees(id, p));
     }
     this.setStatus("running");
     this.tick(id);
@@ -241,10 +322,47 @@ export class ProgramRunner {
     if (paused) {
       // Waiting on an async block (a move, a wait). Check back shortly.
       this.tickTimer = setTimeout(() => this.tick(id), 20);
+    } else if (this.watched.size > 0) {
+      // The main program is done, but "when I see" stacks are still waiting.
+      this.idle(id);
     } else {
       this.halt();
       this.setStatus("finished");
     }
+  }
+
+  /** Nothing to run right now: wait for a sighting, until STOP. */
+  private idle(id: number): void {
+    if (id !== this.runId || !this.interpreter) return;
+    if (this.queue.length > 0) {
+      this.interpreter.appendCode("__events();");
+      this.tick(id);
+    } else {
+      this.events.onHighlight?.(null);
+      this.tickTimer = setTimeout(() => this.idle(id), 20);
+    }
+  }
+
+  /** One camera frame's result. Queues a "when I see" stack when its object has held steady. */
+  private sees(id: number, p: Sighting): void {
+    if (id !== this.runId) return;
+    if (p.variable === this.latest) {
+      this.streak++;
+    } else {
+      // A different object, or nothing: the old sighting is over, and can fire again later.
+      this.streak = 1;
+      this.fired = false;
+    }
+    this.latest = p.variable;
+    this.onFirstFrame?.();
+
+    const name = p.variable;
+    if (name === null || this.fired || this.streak < STABLE_FRAMES || !this.watched.has(name)) return;
+    this.fired = true;
+    this.queue.push(name);
+    // Cut the block in progress short so the robot reacts now. A stack that is
+    // already running finishes first.
+    if (!this.inHandler) this.interrupt?.();
   }
 
   private halt(): void {
@@ -253,6 +371,16 @@ export class ProgramRunner {
     this.tickTimer = null;
     this.cleanups.forEach((c) => c());
     this.cleanups.clear();
+    this.stopWatching?.();
+    this.stopWatching = null;
+    this.watched = new Set();
+    this.queue = [];
+    this.latest = undefined;
+    this.streak = 0;
+    this.fired = false;
+    this.inHandler = false;
+    this.interrupt = null;
+    this.onFirstFrame = null;
     this.interpreter = null;
     this.robot.stop();
     this.events.onHighlight?.(null);
@@ -339,18 +467,79 @@ export class ProgramRunner {
       global,
       "wait",
       interp.createAsyncFunction((seconds: number, done: () => void) => {
-        this.after(id, Math.max(0, Number(seconds)) * 1000, done);
+        this.after(id, Math.max(0, Number(seconds)) * 1000, done, true);
+      }),
+    );
+
+    // ---- seeing (see PRELUDE for the interpreter's side)
+
+    interp.setProperty(
+      global,
+      "__watch",
+      interp.createNativeFunction((name: string) => {
+        if (id === this.runId) this.watched.add(String(name));
+      }),
+    );
+
+    interp.setProperty(
+      global,
+      "__nextEvent",
+      interp.createNativeFunction(() => {
+        const name = id === this.runId ? this.queue.shift() : undefined;
+        if (name === undefined) return null;
+        this.inHandler = true;
+        return name;
+      }),
+    );
+
+    interp.setProperty(
+      global,
+      "__eventsDone",
+      interp.createNativeFunction(() => {
+        this.inHandler = false;
+      }),
+    );
+
+    // "If I see" asks about the newest frame. Right after Run there may be no
+    // frame yet, so it waits for the first one instead of guessing.
+    interp.setProperty(
+      global,
+      "seesNow",
+      interp.createAsyncFunction((name: string, done: (seen: boolean) => void) => {
+        const answer = () => done(this.latest === String(name));
+        if (this.latest !== undefined || !this.stopWatching) {
+          answer();
+          return;
+        }
+        const finish = () => {
+          cancel();
+          this.cleanups.delete(cancel);
+          this.onFirstFrame = null;
+          if (id === this.runId) answer();
+        };
+        const timeout = setTimeout(finish, cfg.firstFrameMs);
+        const cancel = () => clearTimeout(timeout);
+        this.onFirstFrame = finish;
+        this.cleanups.add(cancel);
       }),
     );
   }
 
-  private after(id: number, ms: number, done: () => void): void {
-    const t = setTimeout(() => {
+  /** Call `done` after `ms`. An `interruptible` pause ends early when a "when I see" stack is waiting. */
+  private after(id: number, ms: number, done: () => void, interruptible = false): void {
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      clearTimeout(t);
       this.cleanups.delete(cancel);
+      if (this.interrupt === finish) this.interrupt = null;
       if (id === this.runId) done();
-    }, ms);
+    };
+    const t = setTimeout(finish, ms);
     const cancel = () => clearTimeout(t);
     this.cleanups.add(cancel);
+    if (interruptible) this.interrupt = finish;
   }
 
   private record(left: number, right: number, counts: number): void {
@@ -411,9 +600,14 @@ export class ProgramRunner {
       if (ended) return;
       reason = why;
       cleanup();
+      if (this.interrupt === cutShort) this.interrupt = null;
       this.robot.stop();
       if (id === this.runId) done();
     };
+    // A "when I see" stack is waiting: end this move now. Run records call a
+    // move that was cut short "stop".
+    const cutShort = () => finish("stop");
+    this.interrupt = cutShort;
 
     const unsubscribe = this.robot.onTelemetry((t: Telemetry) => {
       lastTelemetry = Date.now();

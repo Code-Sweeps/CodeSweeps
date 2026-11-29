@@ -1,7 +1,7 @@
 import * as Blockly from "blockly";
 import { parser } from "@lezer/python";
 import type { SyntaxNode } from "@lezer/common";
-import { SONGS, START_BLOCK, TURN_BLOCKS, blockAllowed, defineBlocks, generateProgram } from "./blocks";
+import { IF_I_SEE, SONGS, START_BLOCK, TURN_BLOCKS, WHEN_I_SEE, blockAllowed, defineBlocks, generateProgram } from "./blocks";
 
 // Advanced mode, the other way: Python that kids type becomes blocks.
 // @lezer/python (the parser CodeMirror uses) reads the code; this file only
@@ -15,7 +15,9 @@ import { SONGS, START_BLOCK, TURN_BLOCKS, blockAllowed, defineBlocks, generatePr
 // Supported, one per block: move_forward(n), move_backward(n), turn_left(),
 // turn_right() (a quarter turn), turn_left(45), turn_right(45),
 // turn_around(), play_song('name'), wait(seconds), `for x in range(n):`, pass
-// and comments. Keep this in step with python.ts (blocks -> Python).
+// and comments. The Seeing blocks: `if i_see('apple'):` with an optional
+// `else:`, and `def when_i_see_apple():` at the left edge for a "when I see"
+// stack. Keep this in step with python.ts (blocks -> Python).
 
 export interface CodeError {
   from: number;
@@ -27,6 +29,8 @@ export interface CodeError {
 type BlockJson = {
   type: string;
   id: string;
+  x?: number;
+  y?: number;
   fields?: Record<string, string | number>;
   inputs?: Record<string, { block: BlockJson }>;
   next?: { block: BlockJson };
@@ -59,6 +63,10 @@ export const COMMANDS: Record<string, Command> = {
   wait: { type: "wait_seconds", arg: { field: "SECONDS", kind: "seconds" }, example: "wait(1)" },
 };
 const LOOP_EXAMPLE = "for count in range(4):";
+const IF_EXAMPLE = "if i_see('apple'):";
+const WHEN_EXAMPLE = "def when_i_see_apple():";
+/** Object names are what the Teach panel makes: lower-case letters, digits and underscores. */
+const OBJECT_NAME = /^[a-z0-9_]+$/;
 
 /** Examples of what can be typed, limited to the blocks a level allows. */
 export function examplesFor(allowed: string[] | null): string[] {
@@ -67,6 +75,8 @@ export function examplesFor(allowed: string[] | null): string[] {
     .filter((c) => ok(c.type))
     .map((c) => c.example);
   if (ok("repeat_times")) list.push(LOOP_EXAMPLE);
+  if (ok(IF_I_SEE)) list.push(IF_EXAMPLE);
+  if (ok(WHEN_I_SEE)) list.push(WHEN_EXAMPLE);
   return list;
 }
 
@@ -214,20 +224,83 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
     return times === null ? null : block;
   };
 
-  const statements = (parent: SyntaxNode): BlockJson[] => {
+  /** `if i_see('apple'):` with an optional `else:` -> an "if I see" block. */
+  const ifBlock = (stmt: SyntaxNode): BlockJson | null => {
+    if (!allowedHere(IF_I_SEE, stmt, "if i_see")) return null;
+    if (stmt.getChild("elif")) {
+      fail(stmt.getChild("elif")!, "elif isn't something the blocks have. Put another if inside the else instead.");
+      return null;
+    }
+    const cond = stmt.firstChild?.nextSibling;
+    const callee = cond?.name === "CallExpression" ? cond.firstChild : null;
+    const args = cond && callee && text(callee) === "i_see" ? readArgs(cond) : [];
+    const name = args.length === 1 && args[0].name === "String" ? text(args[0]).slice(1, -1) : "";
+    if (!OBJECT_NAME.test(name)) {
+      fail(cond ?? stmt, `an if asks what the robot sees, like this: ${IF_EXAMPLE}`);
+      return null;
+    }
+    const [yes, no] = stmt.getChildren("Body");
+    const block: BlockJson = { type: IF_I_SEE, id: idFor(stmt), fields: { OBJECT: name } };
+    const inputs: Record<string, { block: BlockJson }> = {};
+    const doBlocks = yes ? chain(statements(yes)) : null;
+    const elseBlocks = no ? chain(statements(no)) : null;
+    if (doBlocks) inputs.DO = { block: doBlocks };
+    if (elseBlocks) inputs.ELSE = { block: elseBlocks };
+    if (Object.keys(inputs).length > 0) block.inputs = inputs;
+    return block;
+  };
+
+  /** `def when_i_see_apple():` -> a "when I see" stack of its own. */
+  const whenBlock = (stmt: SyntaxNode): BlockJson | null => {
+    if (!allowedHere(WHEN_I_SEE, stmt, "when_i_see")) return null;
+    const nameNode = stmt.getChild("VariableName");
+    const name = nameNode ? text(nameNode).match(/^when_i_see_(.+)$/)?.[1] : undefined;
+    const params = stmt.getChild("ParamList");
+    const hasParams = params ? text(params).replace(/[\s()]/g, "") !== "" : false;
+    const body = stmt.getChild("Body");
+    if (!name || !OBJECT_NAME.test(name) || hasParams || !body) {
+      fail(nameNode ?? stmt, `a def is for what the robot does when it sees something. Name it when_i_see_ and the object, like this: ${WHEN_EXAMPLE}`);
+      return null;
+    }
+    const block: BlockJson = { type: WHEN_I_SEE, id: idFor(stmt), fields: { OBJECT: name } };
+    const inner = chain(statements(body));
+    if (inner) block.next = { block: inner };
+    return block;
+  };
+
+  /** The blocks for a run of lines. `hats` collects "when I see" stacks, which only the top level may hold. */
+  const statements = (parent: SyntaxNode, hats?: BlockJson[]): BlockJson[] => {
     const out: BlockJson[] = [];
     for (let c = parent.firstChild; c; c = c.nextSibling) {
       if (c.name === "Comment" || c.name === "PassStatement" || c.name === ":") continue;
+      if (c.name === "FunctionDefinition") {
+        if (!hats) {
+          fail(c, "a def goes at the left edge, not inside a loop or an if.");
+          continue;
+        }
+        const hat = whenBlock(c);
+        if (hat) hats.push(hat);
+        continue;
+      }
       const block =
-        c.name === "ExpressionStatement" ? commandBlock(c) : c.name === "ForStatement" ? loopBlock(c) : (fail(c, `advanced mode only knows robot commands and for loops. Try: ${examplesFor(allowed).join(", ")}`), null);
+        c.name === "ExpressionStatement"
+          ? commandBlock(c)
+          : c.name === "ForStatement"
+            ? loopBlock(c)
+            : c.name === "IfStatement"
+              ? ifBlock(c)
+              : (fail(c, `advanced mode only knows robot commands and for loops. Try: ${examplesFor(allowed).join(", ")}`), null);
       if (block) out.push(block);
     }
     return out;
   };
 
-  const body = chain(statements(tree.topNode));
+  const hats: BlockJson[] = [];
+  const body = chain(statements(tree.topNode, hats));
   const start: BlockJson = { type: START_BLOCK, id: "start", ...(body ? { next: { block: body } } : {}) };
-  return { json: { blocks: { languageVersion: 0, blocks: [{ ...start, x: 40, y: 40 }] } }, errors };
+  // "When I see" stacks sit in a row to the right of the main program.
+  const placed = hats.map((hat, i) => ({ ...hat, x: 420 + i * 380, y: 40 }));
+  return { json: { blocks: { languageVersion: 0, blocks: [{ ...start, x: 40, y: 40 }, ...placed] } }, errors };
 }
 
 function chain(blocks: BlockJson[]): BlockJson | null {

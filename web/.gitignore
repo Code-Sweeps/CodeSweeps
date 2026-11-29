@@ -12,6 +12,9 @@ dist
 dist-ssr
 *.local
 
+# Vision models and the MediaPipe runtime (fetch with npm run fetch-model)
+public/models/mediapipe/
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
