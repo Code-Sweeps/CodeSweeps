@@ -103,6 +103,13 @@ body {
   gap: 10px;
   margin-left: auto;
 }
+/* The robot's connection pill sits on the right, just before Levels. */
+.sitebar > .link {
+  margin-left: auto;
+}
+.sitebar > .link + .sitenav {
+  margin-left: 0;
+}
 .sitenav a {
   color: var(--ink);
   text-decoration: none;
@@ -925,6 +932,19 @@ body {
 .blockly-area {
   flex: 1;
   min-width: 0;
+}
+/* The block editor or the code, with Advanced mode floating in its top-right corner. */
+.editor-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  position: relative;
+}
+.editor-mode {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
 }
 /* Holds the block editor; hidden (but kept) while advanced mode shows code. */
 .editor-slot {

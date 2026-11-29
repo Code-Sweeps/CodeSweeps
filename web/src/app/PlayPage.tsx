@@ -500,20 +500,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             )}
           </div>
         </div>
-        <div className="toolbar-modes">
-          {!level && <ViewSwitch view={view} onChange={changeView} />}
-          {!showTeach && (
-            <button
-              className="btn btn-small"
-              aria-pressed={mode === "code"}
-              onClick={toggleMode}
-              disabled={!fontLoaded}
-              title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
-            >
-              {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
-            </button>
-          )}
-        </div>
+        {!level && (
+          <div className="toolbar-modes">
+            <ViewSwitch view={view} onChange={changeView} />
+          </div>
+        )}
         <div className="toolbar-run">
           <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
             ↺ Back to start
@@ -531,12 +522,24 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
       {showTeach && <TeachSlot onBack={() => changeView("code")} />}
       <main className="main" hidden={showTeach}>
-        <div className="editor-slot" hidden={mode === "code"}>
-          {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        {/* The blocks or the code, with the switch between them in the top-right corner. */}
+        <div className="editor-wrap">
+          <div className="editor-slot" hidden={mode === "code"}>
+            {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+          </div>
+          {mode === "code" && (
+            <CodeEditor value={pythonCode} onChange={setPythonCode} allowed={allowed} activeLine={activeLine} />
+          )}
+          <button
+            className="btn btn-small editor-mode"
+            aria-pressed={mode === "code"}
+            onClick={toggleMode}
+            disabled={!fontLoaded}
+            title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
+          >
+            {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
+          </button>
         </div>
-        {mode === "code" && (
-          <CodeEditor value={pythonCode} onChange={setPythonCode} allowed={allowed} activeLine={activeLine} />
-        )}
 
         <aside className="panel">
           <div className="panel-goal">

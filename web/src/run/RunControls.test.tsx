@@ -60,14 +60,26 @@ describe("RunControls", () => {
     expect(isDisabled(render({ target: "real", status: "idle", link: "connected" }), "Run on robot")).toBe(false);
   });
 
-  it("shows which robot is on, with no way for kids to switch it", () => {
-    const sim = render({ target: "sim" });
-    expect(sim).toMatch(/robot-badge[^>]*>🖥 Simulator/);
-    expect(sim).not.toMatch(/role="radio"/);
-    expect(sim).not.toMatch(/link-/);
-    const real = render({ target: "real", link: "connected" });
-    expect(real).toMatch(/link-connected[^]*Robot ready/);
-    expect(real).not.toMatch(/role="radio"/);
+  it("shows no Ready, Simulator or connection labels, and no way for kids to switch robots", () => {
+    for (const target of targets)
+      for (const status of statuses)
+        for (const link of links) {
+          // What's on screen: everything but the screen-reader status line.
+          const html = render({ target, status, link }).replace(/<span class="visually-hidden"[^>]*>[^<]*<\/span>/, "");
+          expect(html).not.toMatch(/Ready|Simulator|Connected|Disconnected/);
+          expect(html).not.toMatch(/role="radio"/);
+        }
+  });
+
+  it("spins and says Running on the Run button while a program runs", () => {
+    for (const target of targets) {
+      const run = buttonTag(render({ target, status: "running", link: "connected" }), "Running");
+      expect(run).toMatch(/spinner/);
+      expect(run).not.toMatch(/▶/);
+    }
+    for (const status of ["idle", "rewinding", "finished", "stopped", "error"] as RunStatus[]) {
+      expect(render({ status })).not.toMatch(/spinner/);
+    }
   });
 });
 
