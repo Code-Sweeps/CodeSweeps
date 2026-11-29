@@ -72,7 +72,6 @@ export default function HomePage({ customLevels, progress }: Props) {
                 <h2>{range.name}</h2>
                 <p>{range.focus}</p>
               </div>
-              <span className="chip">{range.grades}</span>
             </header>
             <div className="level-grid">
               {levels.map((l) => (

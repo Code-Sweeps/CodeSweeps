@@ -7,6 +7,8 @@ import {
   pathToMoves,
   solutionBlockCount,
   solutionCode,
+  left,
+  right,
   type Move,
 } from "./pathBuilder";
 import {
@@ -22,8 +24,8 @@ import type { Level } from "./types";
 import { attempt } from "./testUtils";
 
 const F = (steps: number): Move => ({ kind: "forward", steps });
-const L: Move = { kind: "left" };
-const R: Move = { kind: "right" };
+const L: Move = left();
+const R: Move = right();
 
 function memoryStore(): KeyValueStore {
   const m = new Map<string, string>();
@@ -77,6 +79,32 @@ describe("path builder", () => {
 
   it("picks the blocks the path needs", () => {
     expect(blocksUsed([F(2), R, F(1)]).sort()).toEqual(["move_forward", "turn_right"]);
+    expect(blocksUsed([F(2), R, F(1), left(45), F(1)]).sort()).toEqual(["move_forward", "turn"]);
+    expect(blocksUsed([F(2)])).toEqual(["move_forward"]);
+    expect(solutionBlockCount([left(135), F(2), left(180)])).toBe(1 + 2 + 1 + 1);
+  });
+
+  it("45° turns add up, and a diagonal step lands on the next grid corner", () => {
+    let m: Move[] = [];
+    for (const x of [left(45), left(45), F(2)]) m = addMove(m, x);
+    expect(m).toEqual([L, F(2)]);
+    expect(addMove([left(135)], left(135))).toEqual([right(90)]);
+    expect(movesToPath([left(45), F(3), right(90), F(2)])).toEqual([
+      [0, 0],
+      [3, 3],
+      [5, 1],
+    ]);
+  });
+
+  it("rebuilds the moves of a diagonal path", () => {
+    const moves = [F(2), left(45), F(3), right(45), F(2)];
+    expect(pathToMoves(movesToPath(moves))).toEqual(moves);
+    expect(() => pathToMoves([[0, 0], [3, 1]])).toThrow();
+  });
+
+  it("spots a diagonal driven back over itself", () => {
+    expect(checkPath(movesToPath([left(45), F(3), left(180), F(1)])).ok).toBe(false);
+    expect(checkPath(movesToPath([left(45), F(3), right(90), F(3)])).ok).toBe(true);
   });
 });
 
@@ -119,5 +147,12 @@ describe("teacher-made levels", () => {
   it("a level that starts with a turn is solvable", async () => {
     const moves = [L, F(4), R, F(3)];
     expect(await attempt(levelFrom(moves), solutionCode(moves))).toBe("goal");
+  }, 20000);
+
+  it("a level with diagonals is solvable with its own moves", async () => {
+    const moves = [F(2), left(45), F(3), right(90), F(2), left(45), F(2)];
+    const lvl = levelFrom(moves);
+    expect(checkPath(lvl.path).ok).toBe(true);
+    expect(await attempt(lvl, solutionCode(moves))).toBe("goal");
   }, 20000);
 });
