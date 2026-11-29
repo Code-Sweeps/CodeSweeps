@@ -1,0 +1,255 @@
+/* Level maker and teacher corner. Each step of the maker has its own pastel,
+   matching the app's palette (see app/App.css for the colour variables). */
+
+.maker-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+  align-items: start;
+}
+.maker-settings {
+  display: flex;
+  flex-direction: column;
+}
+.card.step-card {
+  position: relative;
+}
+.step-card h2 {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+.step-num {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--paper, #fff);
+  border: var(--line);
+  display: grid;
+  place-items: center;
+  font-family: var(--display);
+  font-size: 24px;
+  box-shadow: var(--lift);
+}
+.card.step-path { background: var(--sky); }
+.step-path .step-num { background: var(--sky-key); }
+.card.step-describe { background: var(--peach); }
+.step-describe .step-num { background: var(--peach-key); }
+.card.step-blocks { background: var(--mint); }
+.step-blocks .step-num { background: var(--mint-key); }
+.card.step-difficulty { background: var(--lilac); }
+.step-difficulty .step-num { background: var(--lilac-key); }
+.step-card .muted {
+  color: var(--ink);
+  opacity: 0.75;
+}
+
+.move-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin: 14px 0;
+}
+.forward-group {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+.btn.btn-move {
+  background: var(--sky-key);
+}
+.stepper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 900;
+  font-size: 22px;
+  background: var(--paper, #fff);
+  border: var(--line);
+  border-radius: 999px;
+  padding: 4px;
+}
+.stepper .btn {
+  min-height: 40px;
+  min-width: 40px;
+  padding: 0;
+  box-shadow: none;
+}
+.stepper span {
+  min-width: 28px;
+  text-align: center;
+}
+.move-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  list-style: none;
+  padding: 0;
+  margin: 0 0 14px;
+  min-height: 40px;
+}
+.move-chip {
+  padding: 8px 16px;
+  border-radius: 999px;
+  font-weight: 800;
+  font-size: 17px;
+  color: white;
+  background: #4c97ff;
+  border: 2px solid var(--ink);
+}
+.move-left,
+.move-right {
+  background: #3d84e6;
+}
+.step-path .track {
+  background: var(--paper, #fff);
+}
+.problems {
+  margin: 14px 0 0;
+  padding: 12px 16px 12px 34px;
+  background: var(--rose);
+  color: var(--rose-deep);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm, 14px);
+  font-weight: 700;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 14px;
+  font-weight: 800;
+  font-size: 19px;
+  flex: 1;
+}
+.field .muted {
+  font-weight: 600;
+  font-size: 16px;
+}
+.field input:not([type="checkbox"]):not([type="range"]),
+.field textarea,
+.field select {
+  font: inherit;
+  font-weight: 600;
+  font-size: 19px;
+  padding: 12px 16px;
+  border: var(--line);
+  border-radius: var(--radius-sm, 14px);
+  background: var(--paper, #fff);
+  min-height: 52px;
+  box-shadow: inset 0 3px 0 rgba(31, 34, 64, 0.08);
+  color: var(--ink);
+}
+.field input:focus,
+.field textarea:focus,
+.field select:focus {
+  outline: 4px solid #4c8dff;
+  outline-offset: 2px;
+}
+.field input[type="range"] {
+  width: 100%;
+  accent-color: var(--lilac-deep);
+  min-height: 36px;
+}
+.field-row {
+  display: flex;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+.input-short {
+  width: 110px;
+}
+.block-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 10px;
+}
+.block-choice {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px 14px;
+  background: var(--paper, #fff);
+  border: 2px solid var(--ink);
+  border-radius: var(--radius-sm, 14px);
+  font-weight: 700;
+  font-size: 18px;
+  min-height: 52px;
+  cursor: pointer;
+}
+.block-choice input {
+  width: 24px;
+  height: 24px;
+  accent-color: var(--mint-deep);
+}
+.block-choice.required {
+  background: rgba(255, 255, 255, 0.55);
+  cursor: default;
+}
+
+/* teacher corner */
+.card.tint-peach { background: var(--peach); }
+.card.tint-sky { background: var(--sky); }
+.card.tint-butter { background: var(--butter); }
+.teacher-list {
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.teacher-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 16px 18px;
+  background: var(--paper, #fff);
+  border: var(--line);
+  border-radius: var(--radius-sm, 14px);
+  box-shadow: var(--sticker);
+}
+.teacher-item-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.teacher-item-text strong {
+  font-size: 21px;
+}
+.share-code {
+  width: 100%;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  font-size: 14px;
+  padding: 12px;
+  border: var(--line);
+  border-radius: var(--radius-sm, 14px);
+  background: var(--paper, #fff);
+  margin: 10px 0;
+}
+.share-code:focus {
+  outline: 4px solid #4c8dff;
+  outline-offset: 2px;
+}
+.tips ul {
+  margin: 10px 0 0;
+  padding-left: 24px;
+  color: var(--ink);
+  font-size: 19px;
+  line-height: 1.6;
+  font-weight: 600;
+}
+
+
+@media (max-width: 900px) {
+  .maker-grid {
+    grid-template-columns: 1fr;
+  }
+}

@@ -10,7 +10,7 @@ body,
 }
 
 body {
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  color: #0f172a;
-  background: white;
+  font-family: "Lexend Variable", "Lexend", system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #1f2240;
+  background: #f3f5fb;
 }

@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <title>Roomba camera</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: #0f172a;
+        color: #f8fafc;
+        font-family: system-ui, sans-serif;
+        overflow: hidden;
+      }
+      video {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        object-fit: cover;
+        background: #000;
+      }
+      #badge {
+        position: fixed;
+        top: 16px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 2;
+        padding: 12px 20px;
+        border-radius: 14px;
+        font-size: 22px;
+        font-weight: 700;
+        background: #dc2626;
+      }
+      #badge.ok {
+        background: #16a34a;
+      }
+      #err {
+        position: fixed;
+        left: 16px;
+        right: 16px;
+        bottom: 24px;
+        z-index: 2;
+        font-size: 18px;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <video id="video" playsinline muted autoplay></video>
+    <div id="badge">Disconnected</div>
+    <div id="err"></div>
+    <script type="module" src="./capture.ts"></script>
+  </body>
+</html>

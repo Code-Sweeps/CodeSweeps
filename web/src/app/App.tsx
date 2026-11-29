@@ -1,119 +1,110 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import type * as Blockly from "blockly";
-import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
-import { generateProgram } from "../blocks/blocks";
-import { ProgramRunner, type RunStatus } from "../runtime/runtime";
-import { createFakeRobot, type Pose } from "../robot/fakeRobot";
+import { useCallback, useEffect, useState } from "react";
+import HomePage from "./HomePage";
+import PlayPage from "./PlayPage";
+import TeacherCorner from "../levels/TeacherCorner";
+import LevelMaker from "../levels/LevelMaker";
+import { LEVELS } from "../levels/levels";
+import { loadCustomLevels } from "../levels/customLevels";
+import { loadProgress, type LevelProgress } from "../levels/progress";
+import type { Level } from "../levels/types";
+import { go, href, parseRoute, type Route } from "./routes";
+import "@fontsource-variable/lexend"; // fonts are bundled so they work offline in class
+import "@fontsource/lilita-one";
 import "./App.css";
 
-// Temporary page for the blocks + runtime. The app shell, simulator and real
-// robot connection replace the fake robot and the side panel later; they only
-// need to pass a different `Robot` into ProgramRunner.
-
-const STATUS_TEXT: Record<RunStatus, string> = {
-  idle: "Ready",
-  running: "Running…",
-  finished: "Done!",
-  stopped: "Stopped",
-  error: "Oops",
-};
+// The app shell: a slim top bar and one page at a time, picked from the URL hash.
 
 export default function App() {
-  const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
-  const [status, setStatus] = useState<RunStatus>("idle");
-  const [message, setMessage] = useState<string>("");
-  const [log, setLog] = useState<string[]>([]);
-  const [code, setCode] = useState<string>("");
-  const [pose, setPose] = useState<Pose>({ x: 0, y: 0, heading: 0 });
+  const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  const [customLevels, setCustomLevels] = useState<Level[]>(() => loadCustomLevels());
+  const [progress, setProgress] = useState<LevelProgress>(() => loadProgress());
 
-  // Created once per page. Swap createFakeRobot for the simulator or the
-  // real WebSocket robot when those exist; nothing else needs to change.
-  const [robot] = useState(() =>
-    createFakeRobot({ onCommand: (m) => setLog((l) => [...l.slice(-40), m]) }),
-  );
   useEffect(() => {
-    // The fake robot lives as long as the page, so it isn't disposed here
-    // (React StrictMode runs effects twice in dev and would kill it).
-    return robot.onTelemetry(() => setPose(robot.getPose()));
-  }, [robot]);
-
-  const [runner] = useState(
-    () =>
-      new ProgramRunner(robot, {
-        onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
-        onStatus: (s, m) => {
-          setStatus(s);
-          setMessage(m ?? "");
-        },
-      }),
-  );
-
-  const onReady = useCallback((ws: Blockly.WorkspaceSvg) => {
-    workspaceRef.current = ws;
+    const onHash = () => {
+      setRoute(parseRoute(window.location.hash));
+      window.scrollTo(0, 0);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
-  const run = () => {
-    if (!workspaceRef.current) return;
-    const program = generateProgram(workspaceRef.current);
-    setCode(program);
-    setLog([]);
-    runner.run(program);
-  };
+  const refreshCustom = useCallback(() => setCustomLevels(loadCustomLevels()), []);
+  const allLevels = [...LEVELS, ...customLevels];
 
-  const reset = () => {
-    runner.stop();
-    robot.reset();
-    setPose(robot.getPose());
-    setLog([]);
-  };
+  let page;
+  if (route.page === "home") {
+    page = <HomePage customLevels={customLevels} progress={progress} />;
+  } else if (route.page === "play" || route.page === "free") {
+    const level = route.page === "play" ? (allLevels.find((l) => l.id === route.levelId) ?? null) : null;
+    if (route.page === "play" && !level) {
+      page = <NotFound />;
+    } else {
+      // The next level in the same list (built-in or class levels).
+      const list = level?.custom ? customLevels : LEVELS;
+      const next = level ? (list[list.indexOf(level) + 1] ?? null) : null;
+      page = (
+        <PlayPage
+          key={level ? level.id : "free"}
+          level={level}
+          nextLevel={next}
+          onProgress={setProgress}
+        />
+      );
+    }
+  } else if (route.page === "teacher") {
+    page = <TeacherCorner levels={customLevels} onChange={refreshCustom} />;
+  } else {
+    const editing = route.editId === null ? null : (customLevels.find((l) => l.id === route.editId) ?? null);
+    page = (
+      <LevelMaker
+        key={route.editId ?? "new"}
+        editing={editing}
+        existing={customLevels}
+        onSaved={(lvl) => {
+          refreshCustom();
+          go({ page: "play", levelId: lvl.id });
+        }}
+        onCancel={() => go({ page: "teacher" })}
+      />
+    );
+  }
+
+  const active = route.page === "maker" ? "teacher" : route.page;
 
   return (
     <div className="app">
-      <header className="topbar">
-        <h1>Roomba Coder</h1>
-        <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
-        <div className="spacer" />
-        <button className="btn btn-run" onClick={run} disabled={status === "running"}>
-          ▶ Run
-        </button>
-        <button className="btn btn-stop" onClick={() => runner.stop()}>
-          ■ STOP
-        </button>
+      <header className="sitebar">
+        <a className="brand" href={href({ page: "home" })}>
+          <span className="brand-mark" aria-hidden="true">
+            ●
+          </span>
+          Roomba Coder
+        </a>
+        <nav className="sitenav" aria-label="Main">
+          <a className={active === "home" || active === "play" ? "active" : ""} href={href({ page: "home" })}>
+            Levels
+          </a>
+          <a className={active === "free" ? "active" : ""} href={href({ page: "free" })}>
+            Free play
+          </a>
+          <a className={active === "teacher" ? "active" : ""} href={href({ page: "teacher" })}>
+            Teacher corner
+          </a>
+        </nav>
       </header>
-
-      <main className="main">
-        <BlocklyWorkspace onReady={onReady} />
-
-        <aside className="panel">
-          {message && <p className="message">{message}</p>}
-
-          <h2>Pretend robot</h2>
-          <p className="pose">
-            x {(pose.x / 10).toFixed(0)} cm · y {(pose.y / 10).toFixed(0)} cm · facing{" "}
-            {(((pose.heading % 360) + 360) % 360).toFixed(0)}°
-          </p>
-          <div className="row">
-            <button className="btn btn-small" onClick={reset}>
-              Reset robot
-            </button>
-            <button className="btn btn-small" onClick={() => robot.bump("both")}>
-              Pretend bump
-            </button>
-          </div>
-
-          <h2>Commands sent</h2>
-          <ol className="log">
-            {log.map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ol>
-
-          <details>
-            <summary>Generated code</summary>
-            <pre className="code">{code || "(press Run)"}</pre>
-          </details>
-        </aside>
-      </main>
+      {page}
     </div>
+  );
+}
+
+function NotFound() {
+  return (
+    <main className="page narrow">
+      <h1>We can't find that level</h1>
+      <p>It may have been deleted, or it was made on another computer.</p>
+      <a className="btn btn-primary" href={href({ page: "home" })}>
+        Back to all levels
+      </a>
+    </main>
   );
 }
