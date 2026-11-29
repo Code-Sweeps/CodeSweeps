@@ -14,11 +14,9 @@
   "dependencies": {
     "@fontsource-variable/lexend": "^5.3.0",
     "@fontsource/lilita-one": "^5.3.0",
-    "@tensorflow-models/mobilenet": "^2.1.1",
-    "@tensorflow/tfjs": "^4.22.0",
+    "@mediapipe/tasks-vision": "^1.2.3",
     "blockly": "^13.5.0",
     "js-interpreter": "^6.0.2",
-    "onnxruntime-web": "^1.21.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },

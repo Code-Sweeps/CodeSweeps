@@ -11,6 +11,10 @@ export default defineConfig({
   test: {
     environment: 'happy-dom',
   },
+  // The vision worker is an ES module in dev and in the build alike.
+  worker: {
+    format: 'es',
+  },
   build: {
     rolldownOptions: {
       input: {
