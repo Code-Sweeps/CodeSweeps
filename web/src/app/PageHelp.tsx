@@ -33,7 +33,7 @@ export default function PageHelp() {
     askPlayView(step.view);
     let cancelled = false;
     const paint = () => {
-      if (!cancelled) setSpot(measure(step.target));
+      if (!cancelled) setSpot(step.target ? measure(step.target) : null);
     };
     // Wait for Free play + Code view to mount before measuring.
     const t1 = requestAnimationFrame(() => {

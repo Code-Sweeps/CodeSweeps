@@ -5,7 +5,8 @@ import { useState } from "react";
 
 const COLS = 5;
 const ROWS = 4;
-const START = { col: 0, row: 3, dir: 0 };
+// Inset from the edge so the robot isn't clipped by overflow:hidden.
+const START = { col: 2, row: 3, dir: 0 };
 const STEP: [number, number][] = [
   [0, -1],
   [1, 0],
@@ -76,7 +77,9 @@ export default function TutorialPreview() {
           }
           aria-hidden="true"
         >
-          <span className="tut-robot-body" />
+          <span className="tut-robot-body">
+            <span className="tut-robot-nose" />
+          </span>
         </span>
       </div>
 

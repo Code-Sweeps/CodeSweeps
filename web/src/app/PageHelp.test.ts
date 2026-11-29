@@ -9,7 +9,7 @@ describe("PAGE_HELP_STEPS", () => {
       "play-goal",
       "play-blocks",
       "play-arena",
-      "play-arena",
+      "",
       "play-run",
       "play-teach",
     ]);
@@ -20,7 +20,8 @@ describe("PAGE_HELP_STEPS", () => {
 describe("tutorial robot preview", () => {
   it("moves forward when a forward block is added", () => {
     const { robot, trail } = applyProgramForTest(["forward"]);
-    expect(robot.row).toBe(2);
+    expect(robot.row).toBe(2); // started at row 3, facing up
+    expect(robot.col).toBe(2);
     expect(trail).toHaveLength(2);
   });
 

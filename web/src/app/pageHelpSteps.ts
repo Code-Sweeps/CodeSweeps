@@ -6,6 +6,7 @@ export type PageHelpStep = {
   route: Route;
   /** Stay on Code (blocks + arena), not Teach. */
   view: View;
+  /** Spotlight selector; empty = full-screen dim (used for the blocks demo). */
   target: string;
   title: string;
   body: string;
@@ -41,9 +42,10 @@ export const PAGE_HELP_STEPS: PageHelpStep[] = [
   {
     route: FREE,
     view: "code",
-    target: "play-arena",
+    // No spotlight: full card so the preview isn't clipped behind the map hole.
+    target: "",
     title: "Change a block, see the move",
-    body: "Try adding or undoing a block below. The little robot shows how the path would change — same idea as the big map when you Run.",
+    body: "Tap forward, left, or right below. The little robot shows how the path would change — same idea as the big map when you press Run.",
     demo: "blocks",
   },
   {
