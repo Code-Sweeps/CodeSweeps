@@ -1,7 +1,19 @@
 /** A point in "steps" relative to where the robot starts. */
 export type StepPoint = [forward: number, left: number];
 
+export type RangeId = "starter" | "explorer" | "master";
+
+/** A group of levels for a grade band, shown together on the homepage. */
+export interface LevelRange {
+  id: RangeId;
+  name: string;
+  grades: string;
+  /** One line on what kids practise in this range. */
+  focus: string;
+}
+
 export interface Level {
+  /** Built-in levels use 1-99; teacher-made levels use larger ids. */
   id: number;
   title: string;
   instructions: string;
@@ -17,4 +29,9 @@ export interface Level {
   /** Bonus star for solving it with this many blocks or fewer. */
   bonusBlocks?: number;
   hint?: string;
+  range?: RangeId;
+  /** Short name of the idea the level teaches, e.g. "Loops". */
+  concept?: string;
+  /** True for levels a teacher made in the level maker. */
+  custom?: boolean;
 }

@@ -1,56 +1,35 @@
 import { describe, expect, it } from "vitest";
-import { createFakeRobot } from "../robot/fakeRobot";
-import { Odometry, withCommandTracking } from "./odometry";
-import { ProgramRunner } from "../runtime/runtime";
-import { LEVELS, pathMm, toleranceMm } from "./levels";
-import { PathTracker } from "./pathTracker";
+import { LEVELS, RANGES } from "./levels";
+import { attempt as attemptLevel } from "./testUtils";
 
-type Outcome = "goal" | "off" | "missed";
-
-/** Runs code on the fake robot exactly like the app does, and judges it. */
-function attempt(levelIndex: number, code: string): Promise<Outcome> {
-  const level = LEVELS[levelIndex];
-  const fake = createFakeRobot({ tickMs: 10, speedFactor: 5 });
-  const robot = withCommandTracking(fake);
-  const odo = new Odometry();
-  const tracker = new PathTracker(pathMm(level), toleranceMm(level));
-  return new Promise((resolve) => {
-    let running = true;
-    const done = (o: Outcome) => {
-      running = false;
-      off();
-      fake.dispose();
-      resolve(o);
-    };
-    const runner = new ProgramRunner(
-      robot,
-      {
-        onStatus: (s) => {
-          if (s === "finished") done(tracker.reachedGoal(odo.pose) ? "goal" : "missed");
-        },
-      },
-      { songMs: 10 },
-    );
-    const off = robot.onTelemetry((t) => {
-      const p = odo.update(t, robot.lastLeft, robot.lastRight);
-      if (running && tracker.update(p).state === "off") {
-        runner.stop();
-        done("off");
-      }
-    });
-    runner.run(code);
-  });
-}
+const attempt = (levelIndex: number, code: string) => attemptLevel(LEVELS[levelIndex], code);
 
 const SOLUTIONS = [
+  // Starter
   "moveSteps(6);",
   "moveSteps(5); turn(1); moveSteps(4);",
+  "moveSteps(3); turn(-1); moveSteps(4); turn(1); moveSteps(3);",
+  // Explorer
   "for (var i = 0; i < 2; i++) { moveSteps(3); turn(1); moveSteps(3); turn(-1); } moveSteps(3);",
   "for (var i = 0; i < 4; i++) { moveSteps(5); turn(1); }",
+  "for (var i = 0; i < 3; i++) { moveSteps(2); turn(-1); moveSteps(2); turn(1); }",
+  // Master
   "moveSteps(6); turn(-1); moveSteps(5); turn(-1); moveSteps(4); turn(-1); moveSteps(3); playSong(2);",
+  "for (var i = 0; i < 2; i++) { moveSteps(8); turn(1); moveSteps(4); turn(1); }",
+  "for (var i = 0; i < 3; i++) { moveSteps(2); turn(-1); moveSteps(2); turn(1); moveSteps(2); turn(1); moveSteps(2); turn(-1); }",
 ];
 
 describe("levels", () => {
+  it("every built-in level has a solution and a range", () => {
+    expect(SOLUTIONS).toHaveLength(LEVELS.length);
+    for (const l of LEVELS) expect(RANGES.map((r) => r.id)).toContain(l.range);
+  });
+
+  it("has three levels in every range, numbered in order", () => {
+    for (const r of RANGES) expect(LEVELS.filter((l) => l.range === r.id)).toHaveLength(3);
+    expect(LEVELS.map((l) => l.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+  });
+
   LEVELS.forEach((level, i) => {
     it(`level ${level.id} (${level.title}) is solvable`, async () => {
       expect(await attempt(i, SOLUTIONS[i])).toBe("goal");
@@ -70,10 +49,10 @@ describe("levels", () => {
   }, 20000);
 
   it("can't win the square by not moving (start = end)", async () => {
-    expect(await attempt(3, "playSong(0);")).toBe("missed");
+    expect(await attempt(4, "playSong(0);")).toBe("missed");
   }, 20000);
 
   it("can't win the square by going only partway", async () => {
-    expect(await attempt(3, "moveSteps(5); turn(1); moveSteps(5);")).toBe("missed");
+    expect(await attempt(4, "moveSteps(5); turn(1); moveSteps(5);")).toBe("missed");
   }, 20000);
 });

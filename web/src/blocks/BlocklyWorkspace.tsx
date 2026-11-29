@@ -6,9 +6,11 @@ import { starterProgram, toolbox } from "./toolbox";
 interface Props {
   /** Called once the workspace exists, so the parent can generate code from it. */
   onReady: (workspace: Blockly.WorkspaceSvg) => void;
+  /** Extra inject options from the app shell, e.g. a theme or zoom level. */
+  options?: Blockly.BlocklyOptions;
 }
 
-export default function BlocklyWorkspace({ onReady }: Props) {
+export default function BlocklyWorkspace({ onReady, options }: Props) {
   const divRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -22,11 +24,12 @@ export default function BlocklyWorkspace({ onReady }: Props) {
       zoom: { controls: true, wheel: true, startScale: 0.9, maxScale: 2, minScale: 0.5 },
       move: { scrollbars: true, drag: true, wheel: false },
       grid: { spacing: 32, length: 2, colour: "#e3e8ef", snap: true },
+      ...options,
     });
     Blockly.serialization.workspaces.load(starterProgram, workspace);
     onReady(workspace);
     return () => workspace.dispose();
-  }, [onReady]);
+  }, [onReady, options]);
 
   return <div ref={divRef} className="blockly-area" />;
 }

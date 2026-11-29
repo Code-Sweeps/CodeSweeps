@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import type { FakeRobot } from "../robot/fakeRobot";
 import { ROBOT_RADIUS_MM, type World } from "../robot/simWorld";
+import "./SimulatorView.css";
 
 // Top-down view of the simulated Roomba. Redraws every animation frame from
 // the fake robot's pose, so nothing here goes through React state.
@@ -28,7 +29,7 @@ const C = {
   arrow: "#ffffff",
 };
 
-export default function SimView({ robot, stepMm = 100 }: Props) {
+export default function SimulatorView({ robot, stepMm = 100 }: Props) {
   const wrapRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
 

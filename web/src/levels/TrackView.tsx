@@ -11,6 +11,8 @@ interface Props {
   pose: Pose;
   trail: Pt[];
   offTrack: boolean;
+  /** Hide the robot, e.g. in the level maker's preview. */
+  showRobot?: boolean;
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -19,7 +21,15 @@ const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
 const sx = (p: Pt) => -p.y;
 const sy = (p: Pt) => -p.x;
 
-export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offTrack }: Props) {
+export default function TrackView({
+  path,
+  toleranceMm,
+  stepMm,
+  pose,
+  trail,
+  offTrack,
+  showRobot = true,
+}: Props) {
   const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
   let minX = Math.min(...all.map(sx)) - pad;
@@ -39,7 +49,10 @@ export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offT
   const dots = path ? stepDots(path, stepMm) : [];
   const end = path?.[path.length - 1];
   const h = (pose.heading * Math.PI) / 180;
-  const nose = { x: pose.x + Math.cos(h) * ROBOT_RADIUS, y: pose.y + Math.sin(h) * ROBOT_RADIUS };
+  const nose = {
+    x: pose.x + Math.cos(h) * ROBOT_RADIUS,
+    y: pose.y + Math.sin(h) * ROBOT_RADIUS,
+  };
 
   return (
     <svg
@@ -54,7 +67,7 @@ export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offT
           <polyline
             points={toPts(path)}
             fill="none"
-            stroke="#dbeafe"
+            stroke="#dcebff"
             strokeWidth={toleranceMm * 2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -62,16 +75,21 @@ export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offT
           <polyline
             points={toPts(path)}
             fill="none"
-            stroke="#3b82f6"
+            stroke="#7aa2ec"
             strokeWidth={14}
             strokeDasharray="40 30"
             strokeLinejoin="round"
           />
           {dots.map((d, i) => (
-            <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#1d4ed8" />
+            <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#4f74c4" />
           ))}
           {end && (
-            <text x={sx(end)} y={sy(end) + 70} fontSize={200} textAnchor="middle">
+            <text
+              x={sx(end)}
+              y={sy(end) + 70}
+              fontSize={200}
+              textAnchor="middle"
+            >
               ⭐
             </text>
           )}
@@ -79,14 +97,21 @@ export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offT
       )}
 
       {/* start marker */}
-      <circle cx={0} cy={0} r={60} fill="none" stroke="#16a34a" strokeWidth={14} />
+      <circle
+        cx={0}
+        cy={0}
+        r={60}
+        fill="none"
+        stroke="#3fae6a"
+        strokeWidth={14}
+      />
 
       {/* where the robot has been */}
       {trail.length > 1 && (
         <polyline
           points={toPts(trail)}
           fill="none"
-          stroke={offTrack ? "#dc2626" : "#f97316"}
+          stroke={offTrack ? "#e07272" : "#f2a65a"}
           strokeWidth={22}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -94,24 +119,28 @@ export default function TrackView({ path, toleranceMm, stepMm, pose, trail, offT
       )}
 
       {/* the robot */}
-      <circle
-        cx={sx(pose)}
-        cy={sy(pose)}
-        r={ROBOT_RADIUS}
-        fill={offTrack ? "#fecaca" : "#e2e8f0"}
-        fillOpacity={0.5}
-        stroke={offTrack ? "#dc2626" : "#334155"}
-        strokeWidth={14}
-      />
-      <line
-        x1={sx(pose)}
-        y1={sy(pose)}
-        x2={sx(nose)}
-        y2={sy(nose)}
-        stroke={offTrack ? "#dc2626" : "#334155"}
-        strokeWidth={24}
-        strokeLinecap="round"
-      />
+      {showRobot && (
+        <>
+          <circle
+            cx={sx(pose)}
+            cy={sy(pose)}
+            r={ROBOT_RADIUS}
+            fill={offTrack ? "#ffe0e0" : "#e2e8f0"}
+            fillOpacity={0.5}
+            stroke={offTrack ? "#e07272" : "#334155"}
+            strokeWidth={14}
+          />
+          <line
+            x1={sx(pose)}
+            y1={sy(pose)}
+            x2={sx(nose)}
+            y2={sy(nose)}
+            stroke={offTrack ? "#e07272" : "#334155"}
+            strokeWidth={24}
+            strokeLinecap="round"
+          />
+        </>
+      )}
     </svg>
   );
 }
@@ -125,7 +154,10 @@ function stepDots(path: Pt[], stepMm: number): Pt[] {
     const len = Math.hypot(b.x - a.x, b.y - a.y);
     const n = Math.round(len / stepMm);
     for (let k = 1; k <= n; k++) {
-      out.push({ x: a.x + ((b.x - a.x) * k) / n, y: a.y + ((b.y - a.y) * k) / n });
+      out.push({
+        x: a.x + ((b.x - a.x) * k) / n,
+        y: a.y + ((b.y - a.y) * k) / n,
+      });
     }
   }
   return out;

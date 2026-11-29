@@ -1,13 +1,15 @@
 // ESP32-S3 -> Roomba 650 bring-up firmware (ESP-IDF).
 //
 // Type commands at the "roomba>" prompt in the serial monitor to drive the
-// Roomba. Every move is timed and stops on its own, and the robot also stops
-// if a bumper is hit.
+// Roomba. Every move is timed and stops on its own. With the RX wire connected,
+// the robot also stops if a bumper is hit or it drops out of Safe mode.
 //
 // Wiring (ESP32 -> Roomba mini-DIN):
-//   GPIO 17 (TX) -> pin 3 (RXD into Roomba)
-//   GPIO 18 (RX) <- pin 4 (TXD out of Roomba)  ** 5 V signal: use a divider **
+//   GPIO 21 (TX) -> pin 3 (RXD into Roomba)
+//   GPIO 42 (RX) <- pin 4 (TXD out of Roomba)  ** 5 V signal: 1k/2k divider, never direct **
 //   GND          -> pin 6 (GND)
+// RX is optional: without it, driving works but status and bump-stop don't.
+// Pins 17/18 from the first version aren't usable on this board.
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -20,8 +22,8 @@
 #include "roomba.h"
 
 #define ROOMBA_UART        UART_NUM_1
-#define ROOMBA_TX_PIN      17
-#define ROOMBA_RX_PIN      18
+#define ROOMBA_TX_PIN      21
+#define ROOMBA_RX_PIN      42
 
 #define DEFAULT_SPEED      150     // mm/s, slow enough for a classroom
 #define DEFAULT_MOVE_MS    1000
@@ -49,7 +51,7 @@ static const char *mode_name(roomba_mode_t m) {
 static void print_status(void) {
     roomba_status_t st;
     if (!roomba_read_status(&st, STATUS_TIMEOUT_MS)) {
-        printf("no reply from Roomba (check it is awake, and the RX wire on GPIO 18)\n");
+        printf("no reply from Roomba (check it is awake, and the RX wire on GPIO 42)\n");
         return;
     }
     printf("mode=%s bumpL=%d bumpR=%d dropL=%d dropR=%d\n",

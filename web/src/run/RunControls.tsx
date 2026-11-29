@@ -68,10 +68,10 @@ export default function RunControls({ target, status, link, onRun, onStop, onTar
         </span>
       )}
 
-      <button className="run-btn run-btn-go" onClick={onRun} disabled={!canRun} aria-description={reason || undefined}>
+      <button className="btn btn-run run-btn run-btn-go" onClick={onRun} disabled={!canRun} aria-description={reason || undefined}>
         <span aria-hidden>▶</span> {target === "real" ? "Run on robot" : "Run"}
       </button>
-      <button className="run-btn run-btn-stop" onClick={onStop}>
+      <button className="btn btn-stop run-btn run-btn-stop" onClick={onStop}>
         <span aria-hidden>■</span> STOP
       </button>
     </div>

@@ -61,12 +61,14 @@ Empty folders have a README saying which issues fill them.
 | `src/blocks/toolbox.ts` | The block menu and the starter program. |
 | `src/runtime/runtime.ts` | Runs generated code in JS-Interpreter: encoder-based moves, 200 ms drive heartbeat, highlighting, STOP, "robot not answering" timeout. |
 | `src/blocks/BlocklyWorkspace.tsx` | Mounts Blockly (zelos renderer, local media so it works offline). |
-| `src/app/App.tsx` | The app shell: wires the panels together. Temporary layout for now. |
+| `src/app/App.tsx` | The app shell: picks the page from the URL hash (home, play, free play, teacher corner, level maker). |
+| `src/app/PlayPage.tsx` | One level or free play: owns the simulator and real robot, the runners, the robot address form and the panels. |
 
 ### Plugging in the simulator or the real robot
 
-Implement `Robot` and pass it to `ProgramRunner` instead of `createFakeRobot()`
-in `src/app/App.tsx`. Nothing in the blocks or runtime needs to change.
+Both robots implement `Robot` and are created once in `src/app/PlayPage.tsx`
+(`getSession()`); the toolbar switch picks which one the program runs on.
+Nothing in the blocks or runtime needs to change.
 
 ### Adding a block
 
