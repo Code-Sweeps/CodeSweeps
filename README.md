@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/readme/hero.svg" alt="CodeSweep: code a retired Roomba with blocks, and teach it to see with an old phone" width="100%">
+<img src="docs/readme/hero.svg" alt="CodeSweep: code a retired Roomba with blocks, and teach it to see with a camera" width="100%">
 
 <br>
 
@@ -23,7 +23,7 @@
 ---
 
 > [!NOTE]
-> **The pitch in one line:** kids drag code blocks on a classroom smartboard, a retired Roomba drives their program across the floor, and an old phone on its back lets them *teach it to see*. Every object they teach becomes a variable they can code with.
+> **The pitch in one line:** kids drag code blocks in the web app, a retired Roomba drives their program across the floor, and a camera on its back lets them *teach it to see*. Every object they teach becomes a variable they can code with.
 
 **Status key used on this page:**
 <img alt="Built" src="https://img.shields.io/badge/-built%20%26%20merged-6fdcae?style=flat-square">
@@ -35,7 +35,7 @@
 
 <table>
 <tr><td><img alt="1" src="https://img.shields.io/badge/1-The%20idea-86c5ff?style=for-the-badge&labelColor=1f2240"></td><td><a href="#-the-problem">The problem</a> · <a href="#-what-it-does">What it does</a></td></tr>
-<tr><td><img alt="2" src="https://img.shields.io/badge/2-How%20it%20works-6fdcae?style=for-the-badge&labelColor=1f2240"></td><td><a href="#-how-it-works">Architecture</a> · <a href="#-hardware-and-wiring">Hardware and wiring</a> · <a href="#-firmware">Firmware</a> · <a href="#-the-smartboard-web-app">Web app</a></td></tr>
+<tr><td><img alt="2" src="https://img.shields.io/badge/2-How%20it%20works-6fdcae?style=for-the-badge&labelColor=1f2240"></td><td><a href="#-how-it-works">Architecture</a> · <a href="#-hardware-and-wiring">Hardware and wiring</a> · <a href="#-firmware">Firmware</a> · <a href="#-the-web-app">Web app</a></td></tr>
 <tr><td><img alt="3" src="https://img.shields.io/badge/3-What%20exists-ffd166?style=for-the-badge&labelColor=1f2240"></td><td><a href="#-what-we-built-so-far">What we built so far</a> · <a href="#-quickstart">Quickstart</a> · <a href="#-repo-map">Repo map</a></td></tr>
 <tr><td><img alt="4" src="https://img.shields.io/badge/4-Where%20it%20goes-b39cff?style=for-the-badge&labelColor=1f2240"></td><td><a href="#-plan-for-scaling">Plan for scaling</a> · <a href="#-accessibility">Accessibility</a> · <a href="#-the-team">Team</a> · <a href="#-license">License</a></td></tr>
 </table>
@@ -44,9 +44,9 @@
 
 ## 🧩 The problem
 
-Classrooms want kids to program *something real*, but new robot kits cost money, and screen-only coding never leaves the screen. Meanwhile, perfectly good robots sit in closets: a Roomba with a dead brush, a phone with a cracked screen, a spare microcontroller.
+Classrooms want kids to program *something real*, but new robot kits cost money, and screen-only coding never leaves the screen. Meanwhile, perfectly good robots sit in closets: a Roomba with a dead brush, a spare microcontroller.
 
-**CodeSweep gives that hardware a second life.** A retired Roomba 650, an old Android phone and an ESP32-S3 become a classroom robot that kids program with drag-and-drop blocks (or Python, once they're ready), on the smartboard the room already has.
+**CodeSweep gives that hardware a second life.** A retired Roomba 650, an ESP32-S3 and a camera become a classroom robot that kids program with drag-and-drop blocks (or Python, once they're ready), right in a browser.
 
 ## ✨ What it does
 
@@ -55,13 +55,13 @@ Classrooms want kids to program *something real*, but new robot kits cost money,
 <td width="33%" valign="top">
 
 ### 🟦 Code
-Scratch-style blocks on the smartboard: move, turn (90° and 45°), repeat, wait, play a song, *when I see* / *if I see*. Each block lights up while it runs, and a big **STOP** key (or <kbd>Esc</kbd> / <kbd>Space</kbd>) halts it mid-move.
+Scratch-style blocks in the web app: move, turn (90° and 45°), repeat, wait, play a song, *when I see* / *if I see*. Each block lights up while it runs, and a big **STOP** key (or <kbd>Esc</kbd> / <kbd>Space</kbd>) halts it mid-move.
 
 </td>
 <td width="33%" valign="top">
 
 ### 🟩 Teach
-Hold an object up to the webcam, give it a name like `water_bottle` and hold **Capture** while you turn it. Seconds later `water_bottle` is a new block, and the phone on the robot can recognise it.
+Hold an object up to the webcam, give it a name like `water_bottle` and hold **Capture** while you turn it. Seconds later `water_bottle` is a new block, and the camera on the robot can recognise it.
 
 </td>
 <td width="33%" valign="top">
@@ -77,7 +77,7 @@ Path-following **levels** in three ranges (Starter, Explorer, Master), a **level
 
 ## 🔧 How it works
 
-<img src="docs/readme/flow.svg" alt="Phone camera, then laptop relay, then smartboard tab, then ESP32-S3, then Roomba 650" width="100%">
+<img src="docs/readme/flow.svg" alt="Robot camera, then laptop relay, then web app tab, then ESP32-S3, then Roomba 650" width="100%">
 
 Everything runs on one local Wi-Fi network (a hotspot or travel router). **No cloud service, no accounts, and no camera images are stored.** The vision models run in the browser and keep only feature vectors, in memory.
 
@@ -85,11 +85,11 @@ Everything runs on one local Wi-Fi network (a hotspot or travel router). **No cl
 %%{init: {"theme":"base","themeVariables":{"primaryColor":"#dbeeff","primaryTextColor":"#1f2240","primaryBorderColor":"#1f2240","lineColor":"#1f2240","secondaryColor":"#d6f5e7","tertiaryColor":"#fff2cc","clusterBkg":"#f3f5fb","clusterBorder":"#1f2240"}}}%%
 flowchart TB
   subgraph ROBOT["On the Roomba"]
-    PHONE["Old Android phone<br/>capture page (HTTPS)"]
+    CAM["Camera<br/>capture page (HTTPS)"]
     ESP["ESP32-S3<br/>ESP-IDF firmware"]
     ROOMBA["Roomba 650<br/>Open Interface"]
   end
-  subgraph LAPTOP["Laptop + smartboard"]
+  subgraph LAPTOP["Laptop"]
     RELAY["Relay (Node)<br/>WSS :8443 → WS :8080"]
     subgraph TAB["One browser tab, all in memory"]
       TEACH["Teach panel"]
@@ -99,7 +99,7 @@ flowchart TB
     end
     REC["Run recorder (Go)<br/>ws://127.0.0.1:8090"]
   end
-  PHONE -- "JPEG frames" --> RELAY --> VISION
+  CAM -- "JPEG frames" --> RELAY --> VISION
   TEACH -- "name + captures" --> VISION
   VISION -- "{variable, confidence}" --> RUNTIME
   TEACH -- "new variable block" --> BLOCKS
@@ -115,7 +115,7 @@ flowchart TB
   classDef peach fill:#ffe6da,stroke:#1f2240,stroke-width:3px,color:#9a3d14
   classDef lilac fill:#ebe4ff,stroke:#1f2240,stroke-width:3px,color:#4a2ea0
   classDef butter fill:#fff2cc,stroke:#1f2240,stroke-width:3px,color:#7a5200
-  class PHONE peach
+  class CAM peach
   class ESP,ROOMBA mint
   class RELAY,REC butter
   class TEACH,VISION lilac
@@ -142,7 +142,7 @@ flowchart TB
 <td valign="top">
 
 1. The student builds a program, e.g. *when I see `water_bottle`: stop, play a song*, and presses **Run**.
-2. The **phone on the robot** streams frames through the relay.
+2. The **camera on the robot** streams frames through the relay.
 3. The vision module answers `{ "variable": "water_bottle", "confidence": 0.93 }`.
 4. The runtime fires the matching blocks and sends drive commands.
 5. The ESP32 forwards them to the Roomba; bumps and encoder counts flow back.
@@ -208,8 +208,7 @@ Source: [`web/src/runtime/runtime.ts`](web/src/runtime/runtime.ts), [`web/src/ro
 <p align="center">
 <img alt="Roomba 650: drive · bumpers · encoders · speaker" src="https://img.shields.io/badge/Roomba%20650-drive%20%C2%B7%20bumpers%20%C2%B7%20encoders%20%C2%B7%20speaker-6fdcae?style=for-the-badge&labelColor=1f2240">
 <img alt="ESP32-S3-WROOM-1: Wi-Fi ↔ serial bridge" src="https://img.shields.io/badge/ESP32--S3--WROOM--1-Wi--Fi%20%E2%86%94%20serial%20bridge-6fdcae?style=for-the-badge&labelColor=1f2240">
-<img alt="Old Android phone: camera on the robot" src="https://img.shields.io/badge/Old%20Android%20phone-camera%20on%20the%20robot-ffab86?style=for-the-badge&labelColor=1f2240">
-<img alt="Smartboard: touch display" src="https://img.shields.io/badge/Smartboard-touch%20display-b39cff?style=for-the-badge&labelColor=1f2240">
+<img alt="Camera: on the robot" src="https://img.shields.io/badge/Camera-on%20the%20robot-ffab86?style=for-the-badge&labelColor=1f2240">
 <img alt="Laptop: web app + relay" src="https://img.shields.io/badge/Laptop-web%20app%20%2B%20relay-ffd166?style=for-the-badge&labelColor=1f2240">
 </p>
 
@@ -250,7 +249,7 @@ The repo has two ESP-IDF v5 firmware trees for the ESP32-S3:
 <tr>
 <td width="50%" valign="top">
 
-**[`firmware/`](firmware/README.md): the smartboard bridge**
+**[`firmware/`](firmware/README.md): the web app bridge**
 <img alt="Built" src="https://img.shields.io/badge/-built-6fdcae?style=flat-square">
 
 - Joins Wi-Fi and serves the robot link at `ws://<ip>:81`
@@ -277,7 +276,7 @@ The repo has two ESP-IDF v5 firmware trees for the ESP32-S3:
 </tr>
 </table>
 
-## 💻 The smartboard web app
+## 💻 The web app
 
 Built for a touch screen at the front of a classroom, in a **"robot workshop sticker book"** style: the page is the classroom floor (graph-paper tiles), and everything on it is a sticker or a toy part with a thick indigo outline and a solid offset shadow. Buttons are chunky keys that press down.
 
@@ -329,7 +328,7 @@ Everything below is merged into `main` today. Six of us built it during the hack
 <tr><td><b>Simulator + robot link</b></td><td>In-browser simulator and real-robot link behind one interface; run controls; teacher chooses which one runs</td><td>#49 #69</td></tr>
 <tr><td><b>Levels</b></td><td>Path-following levels judged by odometry, level maker, ranges, bell spots, required repeats, star goal, hints, locked answers</td><td>#46 #47 #65 #68 #79 #82</td></tr>
 <tr><td><b>Rewind + run records</b></td><td>Rewind to the start along the path; run records over WebSocket to an in-memory Go recorder</td><td>#58 #64 #86</td></tr>
-<tr><td><b>Phone capture + vision</b></td><td>Phone capture page streams 224 px JPEG frames; Node relay; teach objects by showing them; <i>when I see</i> / <i>if I see</i> blocks</td><td>#44 #45 #75 #78</td></tr>
+<tr><td><b>Camera capture + vision</b></td><td>Camera capture page streams 224 px JPEG frames; Node relay; teach objects by showing them; <i>when I see</i> / <i>if I see</i> blocks</td><td>#44 #45 #75 #78</td></tr>
 <tr><td><b>App shell + UI</b></td><td>Code and teach modes, map / camera / both panel, connection pill, duotone icons, landing page, free play help, code logic replay, fit-to-screen play page, hint button, tutorial button in the play panel, CodeSweep name and robot brand mark</td><td>#67 #80 #83 #84 #85 #87 #88 #89 #92 #94 #95 #96 #100</td></tr>
 <tr><td><b>Agentic CI</b></td><td>Workstreams generated from the architecture diagram; a coding agent that builds queued issues into draft PRs; an AI reviewer that checks each PR against its issue's "Done when" list; diagram / docs / link checks</td><td>#1 #33</td></tr>
 </table>
@@ -341,9 +340,9 @@ Everything below is merged into `main` today. Six of us built it during the hack
 
 | | What | Where |
 |---|---|---|
-| <img alt="Open PR" src="https://img.shields.io/badge/-open%20PR-ffd166?style=flat-square"> | The smartboard plays songs 4–8 (Baby Shark, Clown Horn, Barbie, Celebrate, Tung Tung Tung Sahur) itself, in step with the robot, as chunks of 16 notes or fewer | [#91](https://github.com/KitheK/Roomba/pull/91) |
+| <img alt="Open PR" src="https://img.shields.io/badge/-open%20PR-ffd166?style=flat-square"> | The web app plays songs 4–8 (Baby Shark, Clown Horn, Barbie, Celebrate, Tung Tung Tung Sahur) itself, in step with the robot, as chunks of 16 notes or fewer | [#91](https://github.com/KitheK/Roomba/pull/91) |
 | <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square"> | *When bumped* block; rewind to a checkpoint; CI for the relay, schemas and firmware | [#34](https://github.com/KitheK/Roomba/issues/34) [#60](https://github.com/KitheK/Roomba/issues/60) [#29](https://github.com/KitheK/Roomba/issues/29) |
-| <img alt="Needs hardware" src="https://img.shields.io/badge/-needs%20hardware-ff8fa3?style=flat-square"> | Safe reversing on the robot, phone mount, ESP32 power, tuning on the demo floor | [#57](https://github.com/KitheK/Roomba/issues/57) [#25](https://github.com/KitheK/Roomba/issues/25) [#24](https://github.com/KitheK/Roomba/issues/24) [#36](https://github.com/KitheK/Roomba/issues/36) |
+| <img alt="Needs hardware" src="https://img.shields.io/badge/-needs%20hardware-ff8fa3?style=flat-square"> | Safe reversing on the robot, camera mount, ESP32 power, tuning on the demo floor | [#57](https://github.com/KitheK/Roomba/issues/57) [#25](https://github.com/KitheK/Roomba/issues/25) [#24](https://github.com/KitheK/Roomba/issues/24) [#36](https://github.com/KitheK/Roomba/issues/36) |
 
 </details>
 
@@ -394,7 +393,7 @@ Plug into the board's **USB** port (not "UART"). Take the Roomba off the dock, p
 </details>
 
 <details>
-<summary><b>4 · Phone camera + relay</b></summary>
+<summary><b>4 · Camera + relay</b></summary>
 
 ```bash
 cd relay && npm install && npm run cert   # one-time self-signed certificate
@@ -402,7 +401,7 @@ cd ../web && npm run build
 cd ../relay && npm start
 ```
 
-Laptop: `http://127.0.0.1:8080/`. Phone: `https://<laptop-ip>:8443/capture/` (accept the certificate once).
+Laptop: `http://127.0.0.1:8080/`. Robot camera: `https://<laptop-ip>:8443/capture/` (accept the certificate once).
 
 </details>
 
@@ -418,13 +417,13 @@ go test ./...
 </details>
 
 > [!IMPORTANT]
-> Put the laptop, phone and ESP32 on **your own 2.4 GHz hotspot or travel router**. Campus Wi-Fi usually blocks devices from talking to each other.
+> Put the laptop, camera and ESP32 on **your own 2.4 GHz hotspot or travel router**. Campus Wi-Fi usually blocks devices from talking to each other.
 
 ---
 
 ## 📈 Plan for scaling
 
-CodeSweep proved something bigger than a classroom toy: **a retired Roomba, an ESP32-S3 and a phone make a capable, low-cost mobile sensing platform.** Our plan grows it on two tracks.
+CodeSweep proved something bigger than a classroom toy: **a retired Roomba, an ESP32-S3 and a camera make a capable, low-cost mobile sensing platform.** Our plan grows it on two tracks.
 
 ### Track 1 · More classrooms
 
@@ -441,7 +440,7 @@ CodeSweep proved something bigger than a classroom toy: **a retired Roomba, an E
 
 **Make it repeatable** <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square">
 
-A documented serial cable, ESP32 power and phone mount (open hardware issues), so a teacher can build one from donated parts.
+A documented serial cable, ESP32 power and camera mount (open hardware issues), so a teacher can build one from donated parts.
 
 </td>
 <td width="33%" valign="top">
@@ -456,7 +455,7 @@ No cloud, no accounts and no stored images means no per-school servers or data a
 
 ### Track 2 · Same stack, harder missions
 
-What we built this weekend is a set of parts that work beyond a classroom: a robot runtime with encoder odometry, an ESP32-S3 Wi-Fi bridge with a dead-man watchdog, in-browser phone vision, and, from our sister hackathon project [**Ultrasense**](https://github.com/rinmeng/hackattack), a camera-free sonar that turns an old laptop or phone into a motion sensor. Track 2 points those parts at three harder jobs.
+What we built this weekend is a set of parts that work beyond a classroom: a robot runtime with encoder odometry, an ESP32-S3 Wi-Fi bridge with a dead-man watchdog, in-browser camera vision, and, from our sister hackathon project [**Ultrasense**](https://github.com/rinmeng/hackattack), a camera-free sonar that turns an old laptop or phone into a motion sensor. Track 2 points those parts at three harder jobs.
 
 > [!NOTE]
 > Everything in Track 2 is **planned**. None of it is in this repo yet. Ultrasense is a separate repo, and what it does today is described under [Mission C](#mission-c--3d-mold-risk-maps-of-walls).
@@ -499,13 +498,13 @@ Scan a wall with **sonar plus a camera** and build a 3D map that flags where moi
 |---|:---:|:---:|:---:|
 | CodeSweep runtime: programs, STOP, heartbeat, timeouts | ✅ | ✅ | ✅ |
 | ESP32-S3 Wi-Fi ↔ UART bridge with the 500 ms watchdog | ✅ | ✅ | ✅ |
-| Phone vision in the browser, frames through the relay | ✅ | ✅ | ✅ |
+| Camera vision in the browser, frames through the relay | ✅ | ✅ | ✅ |
 | Encoder odometry and the track map | ✅ | — <sub>(legs need GPS + visual landmarks)</sub> | ✅ |
 | [Ultrasense](https://github.com/rinmeng/hackattack) sonar: tone selection, FFT echo processing, baselines | — | — | ✅ |
 
 #### Mission A · UnderScan: under-car inspection
 
-The first mission reuses the same base, firmware patterns and phone-as-sensor idea for **under-car inspection**: drive a Roomba under a parked car and get a **3D rust and leak report** in minutes. Road salt on BC Interior roads corrodes brake lines, frame rails and exhausts, and almost nobody looks under the car. Design: *UnderScan PRD v1.0* and *UnderScan System Architecture v1.0* (separate documents).
+The first mission reuses the same base, firmware patterns and camera-as-sensor idea for **under-car inspection**: drive a Roomba under a parked car and get a **3D rust and leak report** in minutes. Road salt on BC Interior roads corrodes brake lines, frame rails and exhausts, and almost nobody looks under the car. Design: *UnderScan PRD v1.0* and *UnderScan System Architecture v1.0* (separate documents).
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"primaryColor":"#ebe4ff","primaryTextColor":"#1f2240","primaryBorderColor":"#1f2240","lineColor":"#1f2240","clusterBkg":"#f3f5fb","clusterBorder":"#1f2240"}}}%%
@@ -612,7 +611,7 @@ flowchart LR
 
 #### Mission B · Walking parking-lot patrol
 
-A legged robot walks the rows of a parking lot on a set route, reads each plate with its phone camera, checks it against the lot's permit list or paid sessions, and **drafts a ticket** with photo evidence and a map pin. A parking officer approves or rejects each draft before anything is issued, so the robot never tickets on its own.
+A legged robot walks the rows of a parking lot on a set route, reads each plate with its camera, checks it against the lot's permit list or paid sessions, and **drafts a ticket** with photo evidence and a map pin. A parking officer approves or rejects each draft before anything is issued, so the robot never tickets on its own.
 
 <table>
 <tr>
@@ -624,7 +623,7 @@ A legged robot walks the rows of a parking lot on a set route, reads each plate 
 
 - **Robot runtime:** routes written as programs, with STOP, a drive heartbeat and the "robot not answering" timeout
 - **Mapping:** the pose-from-odometry track map and path judge from the levels, reused as "did it walk the whole route"
-- **Phone vision:** frames from a phone on the robot through the relay, models running in the browser
+- **Camera vision:** frames from the camera on the robot through the relay, models running in the browser
 - **Bridge pattern:** an ESP32-S3 between Wi-Fi and the robot's own controller, with the 500 ms watchdog
 
 </td>
@@ -644,7 +643,7 @@ A legged robot walks the rows of a parking lot on a set route, reads each plate 
 
 #### Mission C · 3D mold-risk maps of walls
 
-A robot drives slowly along a wall with a phone pointed at it. A camera pass maps the wall in 3D and spots visible staining. A sonar pass adds echo data from the same spots. The map shades areas where the cues stack up: visible stains, damp-looking patches and changed echoes. Those are places where moisture, and so mold, is **likely**, so a person knows where to open the wall or take a moisture reading.
+A robot drives slowly along a wall with a camera pointed at it. A camera pass maps the wall in 3D and spots visible staining. A sonar pass adds echo data from the same spots. The map shades areas where the cues stack up: visible stains, damp-looking patches and changed echoes. Those are places where moisture, and so mold, is **likely**, so a person knows where to open the wall or take a moisture reading.
 
 <details open>
 <summary><b>🔊 What the Ultrasense sonar does today</b> <img alt="Built" src="https://img.shields.io/badge/-built%20in%20its%20own%20repo-6fdcae?style=flat-square"></summary>
@@ -677,7 +676,7 @@ A robot drives slowly along a wall with a phone pointed at it. A camera pass map
 
 - **Ultrasense:** tone selection, FFT echo processing, a still-baseline calibration with robust (median / MAD) statistics, and the dashboard pattern
 - **CodeSweep:** a Roomba driving slow, straight passes with encoder odometry, so every reading has a position
-- **Phone vision + relay:** camera frames from a phone on the robot, processed in the browser
+- **Camera vision + relay:** frames from the camera on the robot, processed in the browser
 - **Privacy by design:** no audio and no images stored, only derived numbers
 
 </td>
@@ -717,7 +716,7 @@ flowchart LR
 
 **In CodeSweep today** <img alt="Built" src="https://img.shields.io/badge/-built-6fdcae?style=flat-square">
 
-- Lexend type and big, finger-sized keys (≥ 54 px) for a smartboard
+- Lexend type and big, finger-sized keys (≥ 54 px) for touch screens
 - Keyboard STOP (<kbd>Esc</kbd> / <kbd>Space</kbd>) and visible 4 px focus rings
 - Blocks *or* Python, so the same lesson works across ages
 - Hints open one per failed try, then a locked answer, so nobody stays stuck
@@ -740,10 +739,10 @@ flowchart LR
 ## 📁 Repo map
 
 ```text
-web/            React 19 + Vite smartboard app: blocks, runtime, levels, teach, vision, simulator
-firmware/       ESP-IDF smartboard bridge (WebSocket :81, watchdog, sensor stream) + host tests
+web/            React 19 + Vite web app: blocks, runtime, levels, teach, vision, simulator
+firmware/       ESP-IDF web app bridge (WebSocket :81, watchdog, sensor stream) + host tests
 firmware-idf/   ESP-IDF bring-up firmware: console, Wi-Fi, roomba.local test page, long songs
-relay/          Node relay: phone HTTPS capture → loopback WebSocket for the tab
+relay/          Node relay: camera HTTPS capture → loopback WebSocket for the tab
 recorder/       Go run-record server (in memory only)
 shared/         Contracts and stubs, including a fake ESP32 + Roomba
 tools/, tests/  Architecture-diagram checks and the workstream generator (Python, stdlib only)
