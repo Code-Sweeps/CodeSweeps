@@ -1,4 +1,4 @@
-# Roomba Coder: web app
+# CodeSweep: web app
 
 Kids build programs with Scratch-style blocks; the runtime drives the Roomba.
 See [OVERVIEW.md](../OVERVIEW.md) for the design and the robot contract, and
