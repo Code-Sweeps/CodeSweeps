@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import RunControls, { type RunControlsProps } from "./RunControls";
-import { isStopKey, runState, type Target } from "./runControlsLogic";
+import { isStopKey, runLabel, runState, type Target } from "./runControlsLogic";
 import type { RunStatus } from "../runtime/runtime";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 
@@ -85,5 +85,24 @@ describe("isStopKey", () => {
   });
   it("ignores other keys", () => {
     expect(isStopKey({ key: "Enter", target: div })).toBe(false);
+  });
+});
+
+describe("the Run button shows the run's state", () => {
+  it("says what is happening, instead of a separate status label", () => {
+    expect(runLabel("idle", "sim").text).toBe("Run");
+    expect(runLabel("idle", "real").text).toBe("Run on robot");
+    expect(runLabel("running", "sim")).toMatchObject({ text: "Running…", tone: "busy" });
+    expect(runLabel("rewinding", "sim")).toMatchObject({ text: "Going back…", tone: "back" });
+    expect(runLabel("finished", "real")).toMatchObject({ text: "Done! Run again", tone: "done" });
+    expect(runLabel("stopped", "sim").tone).toBe("go");
+    expect(runLabel("error", "sim").tone).toBe("go");
+  });
+
+  it("puts the state on the button, and only screen readers get a status line", () => {
+    const html = render({ status: "running" });
+    expect(buttonTag(html, "Running…")).toContain("run-busy");
+    expect(html).not.toMatch(/class="status /);
+    expect(html).toMatch(/class="visually-hidden" role="status">Running…/);
   });
 });
