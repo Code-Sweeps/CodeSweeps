@@ -8,17 +8,19 @@ const COLOURS = ["#ff8fab", "#ffd166", "#7bdcb5", "#8ecaff", "#b8a1ff"];
 export default function Confetti({ burst }: { burst: number }) {
   const pieces = useMemo(() => {
     if (!burst) return [];
-    // Seeded from the burst count so a re-render doesn't reshuffle the pieces.
-    let seed = burst * 9301 + 49297;
-    const rand = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
+    // A fixed pseudo-random number per piece, so a re-render doesn't reshuffle them.
+    const rand = (i: number, k: number) => {
+      const x = Math.sin(burst * 127.1 + i * 311.7 + k * 74.7) * 43758.5453;
+      return x - Math.floor(x);
+    };
     return Array.from({ length: 36 }, (_, i) => ({
       id: `${burst}-${i}`,
-      dx: (rand() - 0.5) * 360,
-      dy: -120 - rand() * 160,
-      rot: (rand() - 0.5) * 720,
-      delay: rand() * 0.12,
+      dx: (rand(i, 1) - 0.5) * 360,
+      dy: -120 - rand(i, 2) * 160,
+      rot: (rand(i, 3) - 0.5) * 720,
+      delay: rand(i, 4) * 0.12,
       colour: COLOURS[i % COLOURS.length],
-      round: rand() > 0.6,
+      round: rand(i, 5) > 0.6,
     }));
   }, [burst]);
 
