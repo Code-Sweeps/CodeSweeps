@@ -16,11 +16,13 @@ npm run build    # typecheck + production build
 
 To test the real-robot path without hardware, start the network stub ESP32
 (`cd shared && npm install && npm run fake-esp32`, see `shared/README.md`),
-switch the app to **Real robot**, and connect to `localhost`.
+switch the app to **Real robot**, and connect to `localhost`. Opening
+`http://localhost:5173/?robot=<esp32-ip>` fills in the address; the app still
+starts on the simulator until you choose the real robot.
 
 Press **Run**: the starter program drives the pretend robot in a square, each
 block lights up while it runs, and the panel shows the commands sent.
-**STOP** halts it at any point.
+**STOP** halts it at any point; Escape and space press STOP too.
 
 ## Folders and who owns them
 
@@ -48,7 +50,8 @@ Empty folders have a README saying which issues fill them.
 | --- | --- |
 | `src/robot/types.ts` | The `Robot` interface. The fake robot, simulator and real ESP32 connection all implement it. |
 | `src/robot/fakeRobot.ts` | Pretend Roomba: turns `drive` into encoder counts and a pose. Use it until the real robot works. |
-| `src/robot/wsRobot.ts` | The real Roomba via the ESP32 WebSocket: contract messages, auto-reconnect, connection status (`connected` / `silent` / `reconnecting`). |
+| `src/robot/esp32Robot.ts` | The real Roomba via the ESP32 WebSocket (`createEsp32Robot(url)`): contract messages, auto-reconnect, connection status (`connected` / `silent` / `reconnecting`), stop on page close. |
+| `src/run/RunControls.tsx` | Run, STOP (also Escape and space), simulator / real robot switch and the connection light, for the top bar. |
 | `src/robot/simWorld.ts` | Simulator arena for the fake robot: walls, boxes, collisions and front-bumper sensing. |
 | `src/levels/odometry.ts` | Works out the robot's position from its wheel encoders; same for both robots. |
 | `src/robot/encoders.ts` | Roomba encoder maths (mm per count, turn counts, 16-bit wraparound). |

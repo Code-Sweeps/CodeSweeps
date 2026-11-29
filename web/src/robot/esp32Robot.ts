@@ -5,9 +5,13 @@ import type { Robot, Telemetry } from "./types";
 //   sends:    {"cmd":"drive","left":150,"right":150} | {"cmd":"stop"} | {"cmd":"sound","id":0}
 //   receives: {"bumpLeft":false,"bumpRight":true,"encLeft":1234,"encRight":1250} at 10-20 Hz
 //
-// It reconnects by itself if the link drops. While it's down, commands are
-// dropped: the runtime notices the missing telemetry and stops the program,
-// and the ESP32's 500 ms watchdog stops the wheels on its side.
+// It reconnects by itself if the link drops (after 0.5, 1, 2, then every 4 s).
+// While it's down, commands are dropped: the runtime notices the missing
+// telemetry and stops the program, and the ESP32's 500 ms watchdog stops the
+// wheels on its side.
+//
+// There is no drive heartbeat here: the runtime re-sends drive every 200 ms
+// while a move runs, so the link sends exactly what it is given.
 
 export type ConnectionStatus =
   /** Not trying to connect. */
@@ -21,7 +25,7 @@ export type ConnectionStatus =
   /** The link dropped; trying again. */
   | "reconnecting";
 
-export interface WsRobot extends Robot {
+export interface Esp32Robot extends Robot {
   /** Connect (or switch) to an ESP32, e.g. "ws://192.168.4.1:81". */
   connect(url: string): void;
   /** Stop the wheels and close the connection. */
@@ -44,27 +48,36 @@ export interface WebSocketLike {
   onmessage: ((ev: { data: unknown }) => void) | null;
 }
 
-export interface WsRobotOptions {
+export interface Esp32RobotOptions {
   WebSocketImpl?: new (url: string) => WebSocketLike;
-  /** First reconnect delay, ms; doubles up to `maxReconnectMs`. */
+  /** First reconnect delay, ms (default 500); doubles up to `maxReconnectMs` (default 4000). */
   reconnectMs?: number;
   maxReconnectMs?: number;
   /** No telemetry for this long while connected = "silent". */
   silentMs?: number;
   /** Called with a short description of each command sent. */
   onCommand?: (msg: string) => void;
+  /**
+   * Where to listen for `pagehide`, to send a last stop when the page closes.
+   * Defaults to `window` in the browser; pass null to turn it off.
+   */
+  pageEvents?: Pick<EventTarget, "addEventListener" | "removeEventListener"> | null;
 }
 
 const OPEN = 1;
 
-export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
+/**
+ * The real robot. Pass the ESP32's address to connect straight away, or null
+ * and call `connect(url)` later (from the teacher setup screen).
+ */
+export function createEsp32Robot(url: string | null = null, opts: Esp32RobotOptions = {}): Esp32Robot {
   const WS = opts.WebSocketImpl ?? (globalThis.WebSocket as unknown as new (url: string) => WebSocketLike);
-  const baseDelay = opts.reconnectMs ?? 1000;
-  const maxDelay = opts.maxReconnectMs ?? 5000;
+  const baseDelay = opts.reconnectMs ?? 500;
+  const maxDelay = opts.maxReconnectMs ?? 4000;
   const silentMs = opts.silentMs ?? 1000;
   const log = opts.onCommand ?? (() => {});
 
-  let url: string | null = null;
+  let currentUrl: string | null = null;
   let sock: WebSocketLike | null = null;
   let status: ConnectionStatus = "off";
   let everConnected = false;
@@ -103,11 +116,11 @@ export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
   };
 
   const open = () => {
-    if (!url) return;
+    if (!currentUrl) return;
     retryTimer = null;
     let s: WebSocketLike;
     try {
-      s = new WS(url);
+      s = new WS(currentUrl);
     } catch {
       scheduleRetry(); // bad address or blocked by the browser
       return;
@@ -132,7 +145,7 @@ export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
   };
 
   const scheduleRetry = () => {
-    if (!url) return;
+    if (!currentUrl) return;
     setStatus(everConnected ? "reconnecting" : "connecting");
     retryTimer = setTimeout(open, delay);
     delay = Math.min(delay * 2, maxDelay);
@@ -146,7 +159,13 @@ export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
     s?.close();
   };
 
-  return {
+  // Closing or leaving the page: best-effort stop. The firmware watchdog is the guarantee.
+  const pageEvents =
+    opts.pageEvents === undefined ? (typeof window === "undefined" ? null : window) : opts.pageEvents;
+  const onPageHide = () => send({ cmd: "stop" });
+  pageEvents?.addEventListener("pagehide", onPageHide);
+
+  const robot: Esp32Robot = {
     drive(left, right) {
       left = clampSpeed(left);
       right = clampSpeed(right);
@@ -173,7 +192,7 @@ export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
 
     connect(newUrl) {
       closeSocket();
-      url = newUrl.trim();
+      currentUrl = newUrl.trim();
       everConnected = false;
       delay = baseDelay;
       setStatus("connecting");
@@ -181,11 +200,11 @@ export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
     },
     disconnect() {
       send({ cmd: "stop" });
-      url = null;
+      currentUrl = null;
       closeSocket();
       setStatus("off");
     },
-    getUrl: () => url,
+    getUrl: () => currentUrl,
     getStatus: () => status,
     onStatus(cb) {
       statusSubs.add(cb);
@@ -194,12 +213,15 @@ export function createWsRobot(opts: WsRobotOptions = {}): WsRobot {
       };
     },
     dispose() {
-      this.disconnect();
+      robot.disconnect();
       clearInterval(silentCheck);
+      pageEvents?.removeEventListener("pagehide", onPageHide);
       telemetrySubs.clear();
       statusSubs.clear();
     },
   };
+  if (url) robot.connect(url);
+  return robot;
 }
 
 function clampSpeed(v: number): number {

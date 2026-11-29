@@ -3,9 +3,14 @@
 Owned by **WS5 Program runtime and run controls** (`stream:runtime`). In the diagram: the Run
 controls box and its start/stop and "robot sees" arrows.
 
-| Task               | Issue | Goes here                                                        |
-| ------------------ | ----- | ---------------------------------------------------------------- |
-| WS5-3 Run controls | #18   | `RunControls.tsx`: Run, STOP, "robot sees: ___", robot connected |
+| Task                   | Issue | Where                                                                  |
+| ---------------------- | ----- | ---------------------------------------------------------------------- |
+| WS5-3 Run controls     | #18   | `RunControls.tsx`: Run, STOP, simulator / real robot, connection light |
+| WS5-1 "Robot sees" box | #16   | `RobotSees.tsx` (not built yet)                                        |
 
-The Run and STOP buttons currently live in the top bar of `../app/App.tsx` (from PR #28). WS5-3
-moves them here and adds the readout. The runner itself stays in `../runtime/`.
+- `RunControls.tsx` is the component for the top bar. The app shell owns the robots and runners
+  and passes in the runner status, the connection status and the callbacks.
+- `runControlsLogic.ts` holds its rules, tested without a browser: Run is disabled while a program
+  runs or while the real robot is not connected; STOP is never disabled; switching robots stops a
+  running program first; Escape and space press STOP (space not while typing in a box).
+- The runner itself stays in `../runtime/`.

@@ -20,17 +20,6 @@
   flex: 1;
 }
 
-.status {
-  font-weight: 700;
-  padding: 6px 14px;
-  border-radius: 999px;
-  background: #334155;
-}
-.status-running { background: #2563eb; }
-.status-finished { background: #16a34a; }
-.status-stopped { background: #64748b; }
-.status-error { background: #dc2626; }
-
 .btn {
   font: inherit;
   font-weight: 700;
@@ -107,48 +96,6 @@
   display: block;
   touch-action: none;
 }
-
-.mode-switch {
-  display: flex;
-  background: #334155;
-  border-radius: 14px;
-  padding: 4px;
-  gap: 4px;
-}
-.mode-switch button {
-  font: inherit;
-  font-weight: 700;
-  font-size: 17px;
-  min-height: 44px;
-  padding: 0 16px;
-  border: none;
-  border-radius: 10px;
-  background: transparent;
-  color: #cbd5e1;
-  cursor: pointer;
-}
-.mode-switch button.on {
-  background: white;
-  color: #0f172a;
-}
-
-.link {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-weight: 700;
-}
-.link .dot {
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: #94a3b8;
-}
-.link-connected .dot { background: #22c55e; box-shadow: 0 0 0 4px rgba(34, 197, 94, 0.3); }
-.link-connecting .dot,
-.link-reconnecting .dot { background: #f59e0b; animation: pulse 1s ease-in-out infinite; }
-.link-silent .dot { background: #ef4444; }
-@keyframes pulse { 50% { opacity: 0.35; } }
 
 .connect {
   display: flex;

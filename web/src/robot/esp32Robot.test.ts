@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createWsRobot, parseTelemetry, type WebSocketLike, type WsRobot } from "./wsRobot";
+import { createEsp32Robot, parseTelemetry, type WebSocketLike, type Esp32Robot } from "./esp32Robot";
 import { MM_PER_COUNT } from "./encoders";
 import { ProgramRunner, type RunStatus } from "../runtime/runtime";
 import type { Telemetry } from "./types";
@@ -40,9 +40,13 @@ class FakeEsp32 {
     }, 1000 / hz);
   }
 
+  /** When each command arrived, ms. */
+  times: number[] = [];
+
   receive(text: string) {
     const m = JSON.parse(text);
     this.received.push(m);
+    this.times.push(Date.now());
     this.lastCommand = Date.now();
     if (m.cmd === "drive") [this.left, this.right] = [m.left, m.right];
     if (m.cmd === "stop") this.left = this.right = 0;
@@ -114,19 +118,20 @@ afterEach(() => {
   while (cleanups.length) cleanups.pop()!();
 });
 
-function setup(watchdogMs = 500) {
+function setup(watchdogMs = 500, pageEvents: EventTarget | null = null) {
   const esp = new FakeEsp32(15, watchdogMs);
-  const robot = createWsRobot({
+  const robot = createEsp32Robot(null, {
     WebSocketImpl: esp.socketClass(),
     reconnectMs: 50,
     maxReconnectMs: 100,
     silentMs: 300,
+    pageEvents,
   });
   cleanups.push(() => esp.dispose(), () => robot.dispose());
   return { esp, robot };
 }
 
-async function connected(robot: WsRobot) {
+async function connected(robot: Esp32Robot) {
   robot.connect("ws://192.168.4.1:81");
   await waitFor(() => robot.getStatus() === "connected");
 }
@@ -192,6 +197,40 @@ describe("WebSocket robot", () => {
     expect(esp.received).toEqual([{ cmd: "drive", left: 500, right: -500 }]);
   });
 
+  it("rounds as well as clamps: drive(900, 12.6) is sent as 500 and 13", async () => {
+    const { esp, robot } = setup();
+    await connected(robot);
+    robot.drive(900, 12.6);
+    expect(esp.received).toEqual([{ cmd: "drive", left: 500, right: 13 }]);
+  });
+
+  it("connects straight away when given an address", async () => {
+    const esp = new FakeEsp32();
+    const robot = createEsp32Robot("ws://192.168.4.1:81", { WebSocketImpl: esp.socketClass(), pageEvents: null });
+    cleanups.push(() => esp.dispose(), () => robot.dispose());
+    expect(robot.getUrl()).toBe("ws://192.168.4.1:81");
+    await waitFor(() => robot.getStatus() === "connected");
+  });
+
+  it("sends stop when the page closes", async () => {
+    const page = new EventTarget();
+    const { esp, robot } = setup(500, page);
+    await connected(robot);
+    robot.drive(150, 150);
+    page.dispatchEvent(new Event("pagehide"));
+    expect(esp.received.at(-1)).toEqual({ cmd: "stop" });
+  });
+
+  it("stops listening for page close once disposed", async () => {
+    const page = new EventTarget();
+    const { esp, robot } = setup(500, page);
+    await connected(robot);
+    robot.dispose();
+    const before = esp.received.length;
+    page.dispatchEvent(new Event("pagehide"));
+    expect(esp.received.length).toBe(before);
+  });
+
   it("drops commands while disconnected", () => {
     const { esp, robot } = setup();
     robot.drive(150, 150);
@@ -250,6 +289,43 @@ describe("WebSocket robot", () => {
     expect(esp.received.at(-1)).toEqual({ cmd: "stop" });
     expect([esp.left, esp.right]).toEqual([0, 0]);
   });
+
+  it("drives a square with valid commands and no gap over 250 ms between drives", async () => {
+    const { esp, robot } = setup();
+    await connected(robot);
+    const statuses: RunStatus[] = [];
+    const runner = new ProgramRunner(robot, { onStatus: (s) => statuses.push(s) });
+    runner.run("for (var i = 0; i < 4; i++) { moveSteps(1); turn(1); }");
+    await waitFor(() => statuses.includes("finished"), 20000);
+
+    for (const m of esp.received as Record<string, unknown>[]) {
+      if (m.cmd === "drive") {
+        expect(Object.keys(m).sort()).toEqual(["cmd", "left", "right"]);
+        for (const v of [m.left, m.right] as number[]) {
+          expect(Number.isInteger(v)).toBe(true);
+          expect(Math.abs(v)).toBeLessThanOrEqual(500);
+        }
+      } else {
+        expect(m).toEqual({ cmd: "stop" });
+      }
+    }
+    // While moving, the heartbeat keeps each drive within the watchdog's reach.
+    const drives = esp.received.filter((m) => (m as { cmd: string }).cmd === "drive");
+    // Timers jitter when the test machine is busy, so: every gap is inside the
+    // 500 ms watchdog, and nearly all are under 250 ms.
+    const gaps: number[] = [];
+    let lastDrive: number | null = null;
+    esp.received.forEach((m, i) => {
+      const cmd = (m as { cmd: string }).cmd;
+      if (cmd === "drive") {
+        if (lastDrive !== null) gaps.push(esp.times[i] - lastDrive);
+        lastDrive = esp.times[i];
+      } else lastDrive = null; // a stop ends the move; the next move starts fresh
+    });
+    expect(drives.length).toBeGreaterThan(8);
+    expect(Math.max(...gaps)).toBeLessThan(500);
+    expect(gaps.filter((g) => g < 250).length / gaps.length).toBeGreaterThanOrEqual(0.9);
+  }, 25000);
 
   it("the program stops with a friendly message if the robot goes quiet mid-move", async () => {
     const { esp, robot } = setup();

@@ -5,9 +5,10 @@ import { generateProgram } from "../blocks/blocks";
 import { starterProgram } from "../blocks/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import { createFakeRobot, type Pose } from "../robot/fakeRobot";
-import { createWsRobot, STATUS_LABEL, type ConnectionStatus } from "../robot/wsRobot";
+import { createEsp32Robot, type ConnectionStatus } from "../robot/esp32Robot";
+import RunControls, { type Target } from "../run/RunControls";
 import { DEFAULT_WORLD } from "../robot/simWorld";
-import SimView from "./SimView";
+import SimulatorView from "../sim/SimulatorView";
 import TrackView from "../levels/TrackView";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { Odometry, withCommandTracking } from "../levels/odometry";
@@ -22,18 +23,10 @@ import "./App.css";
 // Where the robot's position comes from:
 // - Levels (both modes) and free play on the real robot: odometry from the
 //   wheel encoders, drawn by TrackView. Same code for both robots.
-// - Free play in the simulator: the simulator's own pose, drawn by SimView in
-//   an arena with walls and a box to bump into.
+// - Free play in the simulator: the simulator's own pose, drawn by
+//   SimulatorView in an arena with walls and a box to bump into.
 
-const STATUS_TEXT: Record<RunStatus, string> = {
-  idle: "Ready",
-  running: "Running…",
-  finished: "Done!",
-  stopped: "Stopped",
-  error: "Oops",
-};
-
-type Mode = "sim" | "real";
+type Mode = Target;
 
 type Result =
   | { kind: "success"; bonus: boolean; blocks: number; bonusBlocks?: number }
@@ -48,7 +41,14 @@ const ASLEEP_MSG = "The robot is asleep. Ask your teacher to check it!";
 const DEFAULT_ESP32_URL = "ws://192.168.4.1:81";
 const URL_KEY = "roomba.esp32Url";
 
+/**
+ * The ESP32 address: `?robot=<ip>` in the page URL wins, then the last one
+ * used. It only fills the address box; the app never switches to the real
+ * robot by itself.
+ */
 function loadUrl(): string {
+  const fromPage = new URLSearchParams(window.location.search).get("robot");
+  if (fromPage) return normaliseUrl(fromPage);
   try {
     return localStorage.getItem(URL_KEY) || DEFAULT_ESP32_URL;
   } catch {
@@ -102,7 +102,7 @@ export default function App() {
   const [robots] = useState(() => {
     const onCommand = (m: string) => setLog((l) => [...l.slice(-40), m]);
     const sim = createFakeRobot({ onCommand });
-    const real = createWsRobot({ onCommand });
+    const real = createEsp32Robot(null, { onCommand });
     return { sim, real, tracked: { sim: withCommandTracking(sim), real: withCommandTracking(real) } };
   });
   const { sim, real } = robots;
@@ -169,13 +169,8 @@ export default function App() {
     };
   }, [robots, odometry, runners]);
 
+  // The real robot sends its own stop when the page closes (pagehide).
   useEffect(() => real.onStatus(setLink), [real]);
-  useEffect(() => {
-    // Leaving the page: tell the real robot to stop rather than wait for its watchdog.
-    const bye = () => real.disconnect();
-    window.addEventListener("beforeunload", bye);
-    return () => window.removeEventListener("beforeunload", bye);
-  }, [real]);
 
   const stopAll = useCallback(() => {
     runners.sim.stop();
@@ -280,39 +275,15 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <h1>Roomba Coder</h1>
-        <span className={`status status-${shownStatus}`}>{STATUS_TEXT[shownStatus]}</span>
         <div className="spacer" />
-
-        <div className="mode-switch" role="radiogroup" aria-label="Where the program runs">
-          <button
-            role="radio"
-            aria-checked={mode === "sim"}
-            className={mode === "sim" ? "on" : ""}
-            onClick={() => switchMode("sim")}
-          >
-            🖥 Simulator
-          </button>
-          <button
-            role="radio"
-            aria-checked={mode === "real"}
-            className={mode === "real" ? "on" : ""}
-            onClick={() => switchMode("real")}
-          >
-            🤖 Real robot
-          </button>
-        </div>
-        {mode === "real" && (
-          <span className={`link link-${link}`} title={real.getUrl() ?? ""}>
-            <span className="dot" aria-hidden /> {STATUS_LABEL[link]}
-          </span>
-        )}
-
-        <button className="btn btn-run" onClick={run} disabled={status === "running"}>
-          ▶ Run
-        </button>
-        <button className="btn btn-stop" onClick={stopAll}>
-          ■ STOP
-        </button>
+        <RunControls
+          target={mode}
+          status={shownStatus}
+          link={link}
+          onRun={run}
+          onStop={stopAll}
+          onTargetChange={switchMode}
+        />
       </header>
 
       <nav className="levelbar" aria-label="Levels">
@@ -390,7 +361,7 @@ export default function App() {
 
           {showArena ? (
             <>
-              <SimView robot={sim} />
+              <SimulatorView robot={sim} />
               <div className="row">
                 <button className="btn btn-small" onClick={resetAttempt}>
                   ↺ Reset robot
