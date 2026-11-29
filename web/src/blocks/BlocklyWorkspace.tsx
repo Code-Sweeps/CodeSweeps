@@ -29,7 +29,16 @@ export default function BlocklyWorkspace({ onReady, options }: Props) {
     playClickOnDrop(workspace);
     Blockly.serialization.workspaces.load(starterProgram, workspace);
     onReady(workspace);
-    return () => workspace.dispose();
+    // Blockly sizes each block for the font it has when it draws. If the
+    // rounded font arrives later (slow first load, some browsers), the text
+    // would spill past its block, so measure and draw again once it's in.
+    const fonts = typeof document !== "undefined" ? document.fonts : undefined;
+    const redraw = () => remeasure(workspace);
+    fonts?.addEventListener("loadingdone", redraw);
+    return () => {
+      fonts?.removeEventListener("loadingdone", redraw);
+      workspace.dispose();
+    };
   }, [onReady, options]);
 
   return <div ref={divRef} className="blockly-area" />;
@@ -45,4 +54,13 @@ function playClickOnDrop(workspace: Blockly.WorkspaceSvg) {
   const audio = workspace.getAudioManager();
   const play = audio.play.bind(audio);
   audio.play = (name, volume) => play(name === "drop" ? "click" : name, volume);
+}
+
+/** Measure every block's text again and redraw, and rebuild the open toolbox menu. */
+function remeasure(workspace: Blockly.WorkspaceSvg) {
+  if (!workspace.rendered) return;
+  for (const block of workspace.getAllBlocks(false)) {
+    for (const input of block.inputList) for (const field of input.fieldRow) field.forceRerender();
+  }
+  workspace.refreshToolboxSelection();
 }

@@ -1,11 +1,13 @@
 import { useEffect } from "react";
 import type { RunStatus } from "../runtime/runtime";
-import { isStopKey, runState, type Target } from "./runControlsLogic";
+import { isStopKey, runLabel, runState, type Target } from "./runControlsLogic";
 import { STATUS_LABEL, type ConnectionStatus } from "../robot/esp32Robot";
 import "./RunControls.css";
 
 // The Run controls for the top bar: a big green Run, a big red STOP that is
-// never disabled, and which robot the program runs on.
+// never disabled, and which robot the program runs on. The Run button shows the
+// run's state itself (running, going back, done), so there's no status label;
+// a hidden live region still announces it to screen readers.
 //
 // - The simulator is the default, and Run works there whenever no program is running.
 // - Only the teacher picks the real robot (Teacher corner, #41); kids see which
@@ -38,6 +40,7 @@ export interface RunControlsProps {
 
 export default function RunControls({ target, status, link, blocked = false, onRun, onStop }: RunControlsProps) {
   const { canRun, reason } = runState(target, status, link, blocked);
+  const label = runLabel(status, target);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -51,7 +54,7 @@ export default function RunControls({ target, status, link, blocked = false, onR
 
   return (
     <div className="run-controls">
-      <span className={`status status-${status}`} role="status">
+      <span className="visually-hidden" role="status">
         {STATUS_TEXT[status]}
       </span>
 
@@ -66,8 +69,13 @@ export default function RunControls({ target, status, link, blocked = false, onR
         </span>
       )}
 
-      <button className="btn btn-run run-btn run-btn-go" onClick={onRun} disabled={!canRun} aria-description={reason || undefined}>
-        <span aria-hidden>▶</span> {target === "real" ? "Run on robot" : "Run"}
+      <button
+        className={`btn btn-run run-btn run-btn-go run-${label.tone}`}
+        onClick={onRun}
+        disabled={!canRun}
+        aria-description={reason || undefined}
+      >
+        <span aria-hidden>{label.icon}</span> {label.text}
       </button>
       <button className="btn btn-stop run-btn run-btn-stop" onClick={onStop}>
         <span aria-hidden>■</span> STOP

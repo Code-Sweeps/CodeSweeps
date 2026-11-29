@@ -38,3 +38,21 @@ export function isStopKey(e: Pick<KeyboardEvent, "key" | "target">): boolean {
   const tag = el?.tagName?.toUpperCase();
   return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable);
 }
+
+export interface RunLabel {
+  icon: string;
+  text: string;
+  /** Picks the button's look: ready to run, busy, driving back, or just finished. */
+  tone: "go" | "busy" | "back" | "done";
+}
+
+/**
+ * What the Run button says. It shows the run's state itself (there is no
+ * separate status label): running, driving back, done, or ready.
+ */
+export function runLabel(status: RunStatus, target: Target): RunLabel {
+  if (status === "running") return { icon: "⏳", text: "Running…", tone: "busy" };
+  if (status === "rewinding") return { icon: "↺", text: "Going back…", tone: "back" };
+  if (status === "finished") return { icon: "✓", text: "Done! Run again", tone: "done" };
+  return { icon: "▶", text: target === "real" ? "Run on robot" : "Run", tone: "go" };
+}
