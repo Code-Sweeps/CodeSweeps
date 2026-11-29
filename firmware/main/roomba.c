@@ -7,16 +7,9 @@
 #include "freertos/task.h"
 #include "stream.h"
 
-// Opcodes from the Roomba 600 OI spec.
-#define OP_START         128
-#define OP_SAFE          131
-#define OP_SONG          140
-#define OP_PLAY          141
-#define OP_DRIVE_DIRECT  145
-#define OP_STREAM        148
-#define OP_PAUSE_STREAM  150  // data byte 0 stops the stream, 1 restarts it
+// The command bytes themselves are built in oi.c, where they are tested.
 
-#define BEEP_SONG 0
+#define BEEP_SONG 1  // "beep beep"
 
 // The spec asks for a short pause after a mode change before the next command.
 #define MODE_CHANGE_DELAY_MS 20
@@ -45,8 +38,8 @@ static void send(const uint8_t *bytes, size_t len) {
 }
 
 static void send_safe_locked(void) {
-    const uint8_t cmd = OP_SAFE;
-    send(&cmd, 1);
+    uint8_t cmd[OI_MAX_COMMAND];
+    send(cmd, oi_safe(cmd));
     vTaskDelay(pdMS_TO_TICKS(MODE_CHANGE_DELAY_MS));
 }
 
@@ -111,28 +104,28 @@ esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
 }
 
 void roomba_start_safe(void) {
+    uint8_t cmd[OI_MAX_COMMAND];
     lock();
-    const uint8_t start = OP_START;
-    send(&start, 1);
+    send(cmd, oi_start(cmd));
     vTaskDelay(pdMS_TO_TICKS(MODE_CHANGE_DELAY_MS));
     send_safe_locked();
 
-    // One-note song in slot 0 for roomba_beep(): note 72 (C5), 16/64 s long.
-    const uint8_t song[] = {OP_SONG, BEEP_SONG, 1, 72, 16};
-    send(song, sizeof(song));
+    // Store the web app's songs in slots 0 to 3.
+    for (int i = 0; i < ROOMBA_SONG_COUNT; i++) {
+        send(cmd, oi_song(cmd, i, OI_SONGS[i].notes, OI_SONGS[i].count));
+    }
 
     // Start the sensor stream. Stop the old one first: this also runs when a
     // tab reconnects. [assumed] Issue #21 warns that two streams would
     // otherwise interleave; the spec doesn't say.
-    const uint8_t pause[] = {OP_PAUSE_STREAM, 0};
-    send(pause, sizeof(pause));
+    send(cmd, oi_pause_stream(cmd));
     portENTER_CRITICAL(&s_sensor_mux);
     s_have_sensors = false;  // wait for a frame from the new stream
     portEXIT_CRITICAL(&s_sensor_mux);
-    const uint8_t stream[] = {
-        OP_STREAM, 4, OI_PKT_BUMPS_WHEELDROPS, OI_PKT_OI_MODE, OI_PKT_ENC_LEFT, OI_PKT_ENC_RIGHT,
+    static const uint8_t packets[] = {
+        OI_PKT_BUMPS_WHEELDROPS, OI_PKT_OI_MODE, OI_PKT_ENC_LEFT, OI_PKT_ENC_RIGHT,
     };
-    send(stream, sizeof(stream));
+    send(cmd, oi_stream(cmd, packets, sizeof(packets)));
     unlock();
 }
 
@@ -142,25 +135,11 @@ void roomba_safe(void) {
     unlock();
 }
 
-static int clamp_speed(int v) {
-    if (v > ROOMBA_MAX_SPEED) return ROOMBA_MAX_SPEED;
-    if (v < -ROOMBA_MAX_SPEED) return -ROOMBA_MAX_SPEED;
-    return v;
-}
-
 void roomba_drive_direct(int left_mm_s, int right_mm_s) {
-    const uint16_t left  = (uint16_t)(int16_t)clamp_speed(left_mm_s);
-    const uint16_t right = (uint16_t)(int16_t)clamp_speed(right_mm_s);
-
-    // Drive Direct: [145][right hi][right lo][left hi][left lo], signed 16-bit
-    // big-endian. Note the RIGHT wheel comes first.
-    const uint8_t cmd[] = {
-        OP_DRIVE_DIRECT,
-        (uint8_t)(right >> 8), (uint8_t)(right & 0xFF),
-        (uint8_t)(left >> 8),  (uint8_t)(left & 0xFF),
-    };
+    uint8_t cmd[OI_MAX_COMMAND];
+    const size_t len = oi_drive_direct(cmd, left_mm_s, right_mm_s);
     lock();
-    send(cmd, sizeof(cmd));
+    send(cmd, len);
     unlock();
 }
 
@@ -168,11 +147,18 @@ void roomba_stop(void) {
     roomba_drive_direct(0, 0);
 }
 
-void roomba_beep(void) {
-    const uint8_t cmd[] = {OP_PLAY, BEEP_SONG};
+bool roomba_play(int song) {
+    if (song < 0 || song >= ROOMBA_SONG_COUNT) return false;
+    uint8_t cmd[OI_MAX_COMMAND];
+    const size_t len = oi_play(cmd, song);
     lock();
-    send(cmd, sizeof(cmd));
+    send(cmd, len);
     unlock();
+    return true;
+}
+
+void roomba_beep(void) {
+    roomba_play(BEEP_SONG);
 }
 
 bool roomba_read_status(roomba_status_t *out, uint32_t timeout_ms) {

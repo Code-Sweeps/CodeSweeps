@@ -19,7 +19,9 @@
 #include <stdint.h>
 
 #define PROTOCOL_MAX_SPEED     500   // mm/s, the Roomba's own limit
-#define PROTOCOL_MAX_SOUND_ID  255   // [suggested] until the command schema (WS0-1) fixes the range
+// [suggested] until the command schema (WS0-1) fixes the range. Only songs
+// 0 to 3 exist; main.c ignores the other numbers.
+#define PROTOCOL_MAX_SOUND_ID  255
 
 typedef enum {
     CMD_INVALID = 0,

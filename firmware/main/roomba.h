@@ -8,8 +8,10 @@
 #include <stdint.h>
 #include "driver/uart.h"
 #include "esp_err.h"
+#include "oi.h"
 
 #define ROOMBA_MAX_SPEED      500     // mm/s, OI limit
+#define ROOMBA_SONG_COUNT     OI_SONG_COUNT  // songs 0..3: happy, beep beep, victory, oh no
 #define ROOMBA_WHEEL_BASE_MM  235.0f  // distance between the drive wheels
 
 // OI modes, as reported by sensor packet 35.
@@ -35,9 +37,10 @@ typedef struct {
 // that reads the sensor stream.
 esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin);
 
-// Send Start (128) then Safe (131), store the beep song, and start the sensor
-// stream (148) for bumps and wheel drops, OI mode and both encoders. Safe mode
-// keeps cliff and wheel-drop protection on. Call once the Roomba is awake.
+// Send Start (128) then Safe (131), store the web app's four songs, and start
+// the sensor stream (148) for bumps and wheel drops, OI mode and both
+// encoders. Safe mode keeps cliff and wheel-drop protection on. Call once the
+// Roomba is awake.
 void roomba_start_safe(void);
 
 // Re-enter Safe mode. After a cliff or wheel drop the Roomba falls back to
@@ -48,7 +51,13 @@ void roomba_safe(void);
 void roomba_drive_direct(int left_mm_s, int right_mm_s);
 void roomba_stop(void);
 
-// Short beep. Checks the TX wire without moving the robot.
+// Play one of the songs stored by roomba_start_safe(): 0 happy, 1 beep beep,
+// 2 victory, 3 oh no, as in the web app's play-song block. Returns false for
+// any other number. The Roomba only plays in Safe mode, so after a cliff or
+// wheel drop it stays quiet until the next move.
+bool roomba_play(int song);
+
+// Two short beeps (song 1). Checks the TX wire without moving the robot.
 void roomba_beep(void);
 
 // The newest bumpers, wheel drops, OI mode and encoder counts from the sensor

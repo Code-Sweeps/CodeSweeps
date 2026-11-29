@@ -128,6 +128,7 @@ static void link_on_text(const char *text, size_t len) {
         return;
     }
 
+    bool no_such_song = false;
     xSemaphoreTake(s_move_lock, portMAX_DELAY);
     watchdog_feed(&s_watchdog, now_ms());
     switch (c.kind) {
@@ -148,12 +149,15 @@ static void link_on_text(const char *text, size_t len) {
             s_link_driving = false;
             break;
         case CMD_SOUND:
-            roomba_beep();  // [suggested] one sound until the OI driver (WS6-2) adds songs
+            // Songs 0 to 3 exist. The parser lets 0..255 through until the
+            // command schema (WS0-1) fixes the range.
+            no_such_song = !roomba_play(c.sound_id);
             break;
         default:
             break;
     }
     xSemaphoreGive(s_move_lock);
+    if (no_such_song) printf("link: no song %d (there are 0 to %d)\n", c.sound_id, ROOMBA_SONG_COUNT - 1);
 }
 
 static void link_on_disconnect(void) {
@@ -299,6 +303,16 @@ static int cmd_beep(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_song(int argc, char **argv) {
+    char *end = NULL;
+    const long n = argc > 1 ? strtol(argv[1], &end, 10) : -1;
+    if (argc < 2 || *end != '\0' || !roomba_play((int)n)) {
+        printf("usage: song <0-%d>   (0 happy, 1 beep beep, 2 victory, 3 oh no)\n", ROOMBA_SONG_COUNT - 1);
+        return 1;
+    }
+    return 0;
+}
+
 static int cmd_status(int argc, char **argv) {
     print_status();
     return 0;
@@ -357,7 +371,8 @@ void app_main(void) {
     add_command("r",      "[deg]",   "Turn right in place (default 90)", cmd_right);
     add_command("s",      NULL,      "Stop", cmd_stop);
     add_command("speed",  "<1-500>", "Set speed in mm/s (default 150)", cmd_speed);
-    add_command("beep",   NULL,      "Play a beep (tests the TX wire)", cmd_beep);
+    add_command("beep",   NULL,      "Play two beeps (tests the TX wire)", cmd_beep);
+    add_command("song",   "<0-3>",   "Play a song: 0 happy, 1 beep beep, 2 victory, 3 oh no", cmd_song);
     add_command("status", NULL,      "Show OI mode, bumpers, wheel drops, encoders (tests the RX wire)", cmd_status);
     add_command("wifi",   NULL,      "Show the Wi-Fi connection and the robot's address", cmd_wifi);
 

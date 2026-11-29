@@ -52,6 +52,8 @@ Command line equivalent: `idf.py set-target esp32s3 && idf.py build && idf.py -p
 
 The tab sends `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}` and `{"cmd":"sound","id":0}` (OVERVIEW.md, Interfaces). Anything else is ignored and counted on the console. Only one tab is in control: a new connection replaces the old one.
 
+`sound` plays one of four songs, numbered as in the web app's play-song block (`SONGS` in `web/src/blocks/blocks.ts`): 0 happy, 1 beep beep, 2 victory, 3 oh no. The ESP32 stores them on the Roomba when the tab connects. Other numbers are ignored with a note on the console. The Roomba only plays in Safe mode, so after a cliff or wheel drop it stays quiet until the next move.
+
 The wheels stop when:
 
 - **No command arrives for 500 ms** (the watchdog). The tab resends drive every 200 ms while a move runs, so this only fires when the laptop lid closes, the Wi-Fi drops or the tab crashes. The console prints `watchdog stop`.
@@ -65,7 +67,7 @@ About 17 times a second the ESP32 sends the tab the bumpers and wheel encoder co
 ## Using the console
 
 1. Take the Roomba off the dock and press **CLEAN** once so the lights come on.
-2. At `roomba>`, type `init`. The Roomba beeps and prints `mode=safe`.
+2. At `roomba>`, type `init`. The Roomba beeps twice and prints `mode=safe`.
 3. Drive:
 
 | Command | Does |
@@ -76,7 +78,8 @@ About 17 times a second the ESP32 sends the tab the bumpers and wheel encoder co
 | `r` / `r 180` | turn right in place |
 | `s` | stop |
 | `speed 100` | set speed in mm/s (default 150, max 500) |
-| `beep` | test the TX wire without moving |
+| `beep` | two beeps: test the TX wire without moving |
+| `song 2` | play a song: 0 happy, 1 beep beep, 2 victory, 3 oh no |
 | `status` | OI mode, bumpers, wheel drops, encoder counts (needs the RX wire) |
 | `wifi` | Wi-Fi connection, signal, and the robot's address |
 | `help` | list commands |
@@ -102,7 +105,7 @@ Every move is timed and stops on its own. With the RX wire connected, a bumper h
 
 ## Tests
 
-The message parser, the watchdog and the sensor stream reader are plain C, so they're tested on the laptop with no ESP32:
+The message parser, the watchdog, the sensor stream reader and the Open Interface command bytes are plain C, so they're tested on the laptop with no ESP32:
 
 ```sh
 make -C firmware/test
@@ -116,9 +119,10 @@ make -C firmware/test
 - `main/protocol.c`, `main/protocol.h`: strict parser for the command messages; writes the sensor updates.
 - `main/stream.c`, `main/stream.h`: reads the Roomba's sensor stream: finds frames, checks the checksum, decodes bumps and encoders.
 - `main/watchdog.c`, `main/watchdog.h`: stops the wheels after 500 ms without a command.
-- `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, beep, sensor stream).
+- `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, songs, sensor stream).
+- `main/oi.c`, `main/oi.h`: the exact bytes of each Open Interface command, and the four songs.
 - `main/secrets.example.h`: template for `main/secrets.h` (Wi-Fi name and password, not committed).
-- `test/`: host tests for the parser, the watchdog and the stream reader.
+- `test/`: host tests for the parser, the watchdog, the stream reader and the command bytes.
 - `sdkconfig.defaults`: runs the console over the USB-JTAG port and turns on WebSocket support.
 
 ## Where this fits
@@ -128,7 +132,7 @@ This folder is **WS6 ESP32 firmware** (`stream:firmware`, [docs/workstreams.md](
 | Task                             | Issue | Builds on                                               |
 | -------------------------------- | ----- | ------------------------------------------------------- |
 | WS6-1 Wi-Fi and WebSocket server | #19   | done: `wifi.c`, `ws_server.c`, `protocol.c`             |
-| WS6-2 Open Interface driver      | #20   | the existing driver: add Song/Play, keep Safe mode      |
+| WS6-2 Open Interface driver      | #20   | done except the BRC wake pin, which waits on WS7-1      |
 | WS6-3 Sensor stream              | #21   | done: `stream.c`, the reader task in `roomba.c`         |
 | WS6-4 Watchdog                   | #22   | done: `watchdog.c`                                      |
 
