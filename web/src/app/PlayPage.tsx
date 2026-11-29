@@ -14,7 +14,7 @@ import type { Pose } from "../robot/fakeRobot";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry } from "../levels/odometry";
-import { GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
+import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import type { Pt } from "../levels/pathTracker";
 import { LevelJudge, overBlockLimit, type StopState } from "../levels/judge";
 import { CheckpointTracker, moveResult } from "../levels/checkpoints";
@@ -498,7 +498,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 trail={trail}
                 offTrack={offTrack}
                 rewinding={status === "rewinding" && backingUp}
-                goalRadiusMm={GOAL_RADIUS_MM}
                 stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
               />
             )}

@@ -15,8 +15,6 @@ interface Props {
   showRobot?: boolean;
   /** The robot is backing up: tint it and draw arrows behind it. */
   rewinding?: boolean;
-  /** Draw the star's target ring: the robot's centre must stop inside it. */
-  goalRadiusMm?: number;
   /** 🔔 spots: where the robot must stop and play a song. */
   stops?: { at: Pt; label: string; done: boolean }[];
 }
@@ -36,7 +34,6 @@ export default function TrackView({
   offTrack,
   showRobot = true,
   rewinding = false,
-  goalRadiusMm,
   stops = [],
 }: Props) {
   const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
@@ -137,23 +134,10 @@ export default function TrackView({
                 >
                   {st.label}
                 </text>
-                {goalRadiusMm !== undefined && !onEnd && (
-                  <circle cx={sx(st.at)} cy={sy(st.at)} r={goalRadiusMm} fill="none" stroke="#1f2240" strokeWidth={10} />
-                )}
               </g>
             );
           })}
-          {end && goalRadiusMm !== undefined && (
-            <circle
-              className="goal-ring"
-              cx={sx(end)}
-              cy={sy(end)}
-              r={goalRadiusMm}
-              fill="none"
-              stroke="#1f2240"
-              strokeWidth={10}
-            />
-          )}
+
         </>
       )}
 
@@ -228,8 +212,8 @@ function stepDots(path: Pt[], stepMm: number): Pt[] {
   for (let i = 0; i < path.length - 1; i++) {
     const a = path[i];
     const b = path[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const n = Math.round(len / stepMm);
+    // Straight or 45°: one dot per grid step, so a diagonal step is corner to corner.
+    const n = Math.round(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / stepMm);
     for (let k = 1; k <= n; k++) {
       out.push({
         x: a.x + ((b.x - a.x) * k) / n,

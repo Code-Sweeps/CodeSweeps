@@ -22,14 +22,7 @@ const SOLUTIONS = [
     "move_forward(3)",
   ),
   py("for count in range(4):", "    move_forward(5)", "    turn_right()"),
-  py(
-    "for count in range(3):",
-    "    move_forward(2)",
-    "    turn_left()",
-    "    move_forward(2)",
-    "    turn_right()",
-    'play_song("happy")',
-  ),
+  py("move_forward(2)", "turn_left(45)", "move_forward(4)", "turn_right(45)", "move_forward(2)", 'play_song("happy")'),
   // Master
   py(
     "move_forward(4)",
@@ -40,17 +33,14 @@ const SOLUTIONS = [
     "turn_left()",
     "move_forward(4)",
   ),
-  py("for count in range(2):", "    move_forward(8)", "    turn_right()", "    move_forward(4)", "    turn_right()"),
+  py("turn_left(45)", "for count in range(4):", "    move_forward(3)", "    turn_right()"),
   py(
     "for count in range(3):",
-    "    move_forward(2)",
-    "    turn_left()",
-    "    move_forward(2)",
-    "    turn_right()",
+    "    turn_left(45)",
     "    move_forward(2)",
     "    turn_right()",
     "    move_forward(2)",
-    "    turn_left()",
+    "    turn_left(45)",
     'play_song("victory")',
   ),
 ];
@@ -106,7 +96,7 @@ describe("levels", () => {
   it("every level offers at least one block its solution doesn't use", () => {
     LEVELS.forEach((level, i) => {
       const used = new Set(
-        [...SOLUTIONS[i].matchAll(/(move_forward|move_backward|turn_left|turn_right|play_song|for |wait)/g)].map((m) => m[1]),
+        [...SOLUTIONS[i].matchAll(/(move_forward|move_backward|turn|play_song|for |wait)/g)].map((m) => m[1]),
       );
       expect(level.blocks.length, `level ${level.id}`).toBeGreaterThan(used.size);
     });
