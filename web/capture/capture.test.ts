@@ -1,19 +1,22 @@
 import { describe, expect, it } from "vitest";
 import { centreCropRect, shouldSkipFrame } from "./crop";
 
-describe("centreCropRect", () => {
-  it("crops 640x480 to a centred 480 square", () => {
-    expect(centreCropRect(640, 480)).toEqual({ sx: 80, sy: 0, s: 480 });
+describe("centreCropRect (handheld FOV)", () => {
+  it("crops a tighter square from 640x480, biased downward", () => {
+    const r = centreCropRect(640, 480);
+    expect(r.s).toBeCloseTo(264);
+    expect(r.sx).toBeCloseTo(188);
+    expect(r.sy).toBeCloseTo(118.8);
   });
 
-  it("crops 480x640 to a centred 480 square", () => {
-    expect(centreCropRect(480, 640)).toEqual({ sx: 0, sy: 80, s: 480 });
-  });
-
-  it("crops 1280x720 to a centred 720 square", () => {
-    expect(centreCropRect(1280, 720)).toEqual({ sx: 280, sy: 0, s: 720 });
+  it("crops a tighter square from 480x640, biased downward", () => {
+    const r = centreCropRect(480, 640);
+    expect(r.s).toBeCloseTo(264);
+    expect(r.sx).toBeCloseTo(108);
+    expect(r.sy).toBeCloseTo(206.8);
   });
 });
+
 
 describe("shouldSkipFrame", () => {
   it("skips when bufferedAmount is over 64 KB", () => {

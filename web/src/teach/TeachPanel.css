@@ -1,0 +1,192 @@
+/* Teach mode. Uses the sticker-book tokens from app/App.css.
+   Orange is the Teach colour of the architecture diagram. */
+
+.teach-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.25fr) minmax(320px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.teach-camera {
+  background: var(--paper);
+  border: var(--line);
+  border-radius: var(--radius);
+  box-shadow: var(--sticker);
+  padding: 14px;
+}
+.teach-camera .camera {
+  max-width: min(100%, 68vh);
+  margin: 0 auto;
+}
+
+/* Says which camera is showing: orange for the screen (Teach), blue for the robot (Run). */
+.teach-source {
+  display: inline-block;
+  margin: 0 0 10px;
+  padding: 4px 14px;
+  border: 2px solid var(--ink);
+  border-radius: 999px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.teach-source-screen {
+  background: var(--peach);
+  color: var(--peach-deep);
+}
+.teach-source-robot {
+  background: var(--sky);
+  color: var(--sky-deep);
+}
+
+.teach-guide {
+  margin: 14px 4px 2px;
+  min-height: 2.6em;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.teach-side {
+  display: grid;
+  gap: 20px;
+}
+.teach-card {
+  display: grid;
+  gap: 14px;
+}
+.teach-card h2 {
+  margin: 0;
+  font-size: 22px;
+}
+.teach-card p {
+  margin: 0;
+}
+
+.teach-label {
+  font-family: var(--display);
+  font-size: 26px;
+}
+.teach-input {
+  font: inherit;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-size: 24px;
+  font-weight: 700;
+  min-height: 60px;
+  padding: 0 18px;
+  border: var(--line);
+  border-radius: var(--radius-sm);
+  background: #fbfcff;
+  color: var(--ink);
+  width: 100%;
+  box-sizing: border-box;
+}
+.teach-input:focus-visible {
+  outline: 4px solid var(--peach-key);
+  outline-offset: 2px;
+}
+
+.btn.teach-capture {
+  min-height: 84px;
+  font-size: 26px;
+  background: var(--peach-key);
+  /* A long press must capture, not select text or scroll the page. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.btn.teach-capture.is-down {
+  background: #c2410c;
+  color: #fff;
+  transform: translateY(4px);
+  box-shadow: 0 2px 0 var(--ink);
+}
+
+.teach-progress {
+  display: grid;
+  gap: 6px;
+  font-weight: 700;
+}
+.teach-progress progress {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 100%;
+  height: 22px;
+  border: var(--line);
+  border-radius: 999px;
+  overflow: hidden;
+  background: var(--peach);
+}
+.teach-progress progress::-webkit-progress-bar {
+  background: var(--peach);
+}
+.teach-progress progress::-webkit-progress-value {
+  background: #c2410c;
+  transition: width 0.15s;
+}
+.teach-progress progress::-moz-progress-bar {
+  background: #c2410c;
+}
+
+.teach-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 10px;
+}
+.teach-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.teach-pill {
+  font: inherit;
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+  font-weight: 700;
+  font-size: 18px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: var(--line);
+  border-radius: 999px;
+  background: var(--peach);
+  color: var(--peach-deep);
+  cursor: pointer;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.teach-pill:disabled {
+  cursor: default;
+}
+.teach-count {
+  margin-right: auto;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.teach-card .btn-small {
+  min-height: 48px; /* smartboard touch target */
+}
+.btn.teach-test[aria-pressed="true"] {
+  background: var(--sky-key);
+}
+.btn.teach-code {
+  background: var(--sky-key);
+}
+.teach-note {
+  color: var(--rose-deep);
+  font-weight: 600;
+}
+
+@media (max-width: 980px) {
+  .teach-grid {
+    grid-template-columns: 1fr;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .teach-progress progress::-webkit-progress-value {
+    transition: none;
+  }
+}

@@ -15,8 +15,8 @@ interface Props {
   showRobot?: boolean;
   /** The robot is backing up: tint it and draw arrows behind it. */
   rewinding?: boolean;
-  /** Draw the star's target ring: the robot's centre must stop inside it. */
-  goalRadiusMm?: number;
+  /** 🔔 spots: where the robot must stop and play a song. */
+  stops?: { at: Pt; label: string; done: boolean }[];
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -34,7 +34,7 @@ export default function TrackView({
   offTrack,
   showRobot = true,
   rewinding = false,
-  goalRadiusMm,
+  stops = [],
 }: Props) {
   const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
@@ -108,17 +108,36 @@ export default function TrackView({
               ⭐
             </text>
           )}
-          {end && goalRadiusMm !== undefined && (
-            <circle
-              className="goal-ring"
-              cx={sx(end)}
-              cy={sy(end)}
-              r={goalRadiusMm}
-              fill="none"
-              stroke="#1f2240"
-              strokeWidth={10}
-            />
-          )}
+          {stops.map((st, i) => {
+            // A bell on the star sits beside it, so both stay visible.
+            const onEnd = end && Math.hypot(st.at.x - end.x, st.at.y - end.y) < 1;
+            const bx = sx(st.at) + (onEnd ? 190 : 0);
+            const by = sy(st.at) + (onEnd ? -40 : 0);
+            return (
+              <g key={i} className={`sound-stop ${st.done ? "is-done" : ""}`}>
+                {!onEnd && (
+                  <circle cx={sx(st.at)} cy={sy(st.at)} r={110} fill={st.done ? "#c9f2dc" : "#fff3c4"} stroke="#1f2240" strokeWidth={10} />
+                )}
+                <text x={bx} y={by + 50} fontSize={onEnd ? 130 : 150} textAnchor="middle">
+                  {st.done ? "✅" : "🔔"}
+                </text>
+                <text
+                  x={bx}
+                  y={by + (onEnd ? 150 : 185)}
+                  fontSize={70}
+                  fontWeight={700}
+                  textAnchor="middle"
+                  fill="#1f2240"
+                  stroke="#ffffff"
+                  strokeWidth={18}
+                  paintOrder="stroke"
+                >
+                  {st.label}
+                </text>
+              </g>
+            );
+          })}
+
         </>
       )}
 
@@ -193,8 +212,8 @@ function stepDots(path: Pt[], stepMm: number): Pt[] {
   for (let i = 0; i < path.length - 1; i++) {
     const a = path[i];
     const b = path[i + 1];
-    const len = Math.hypot(b.x - a.x, b.y - a.y);
-    const n = Math.round(len / stepMm);
+    // Straight or 45°: one dot per grid step, so a diagonal step is corner to corner.
+    const n = Math.round(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y)) / stepMm);
     for (let k = 1; k <= n; k++) {
       out.push({
         x: a.x + ((b.x - a.x) * k) / n,

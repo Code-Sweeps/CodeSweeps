@@ -1,13 +1,19 @@
 /** A point in "steps" relative to where the robot starts. */
 export type StepPoint = [forward: number, left: number];
 
+/** A 🔔 on the map: the robot has to stop on it and play this song. */
+export interface SoundStop {
+  at: StepPoint;
+  /** Song id, as in SONGS (blocks/blocks.ts). */
+  song: number;
+}
+
 export type RangeId = "starter" | "explorer" | "master";
 
-/** A group of levels for a grade band, shown together on the homepage. */
+/** A difficulty band of levels (Starter, Explorer, Master), shown together on the homepage. */
 export interface LevelRange {
   id: RangeId;
   name: string;
-  grades: string;
   /** One line on what kids practise in this range. */
   focus: string;
 }
@@ -28,6 +34,13 @@ export interface Level {
   toleranceCm?: number;
   /** Bonus star for solving it with this many blocks or fewer. */
   bonusBlocks?: number;
+  /**
+   * A must, not a bonus: the program may use at most this many blocks
+   * (the start block counts). Set it so only a repeat fits.
+   */
+  maxBlocks?: number;
+  /** 🔔 spots, in the order the path reaches them. */
+  soundStops?: SoundStop[];
   hint?: string;
   range?: RangeId;
   /** Short name of the idea the level teaches, e.g. "Loops". */

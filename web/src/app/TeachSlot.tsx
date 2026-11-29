@@ -1,20 +1,18 @@
-import CameraView from "../frames/CameraView";
+import TeachPanel from "../teach/TeachPanel";
 
-// Teach mode's full-width space (WS9-1). The Teach panel itself (#12, in
-// ../teach/) mounts here; until it exists, this shows the live camera and
-// what is coming, so the layout can be tried now.
+// Teach mode's full-width space (WS9-1): the Teach panel (#12, in ../teach/)
+// mounts here. The block editor stays mounted behind it, so the kid's program
+// is still there when they go back to Code.
 
-export default function TeachSlot() {
+interface Props {
+  /** Back to Code mode. */
+  onBack?: () => void;
+}
+
+export default function TeachSlot({ onBack }: Props) {
   return (
     <section className="teach-slot" aria-label="Teach the robot">
-      <div className="teach-camera">
-        <CameraView />
-      </div>
-      <div className="teach-side">
-        <h2>Teach the robot to see</h2>
-        <p>Hold an object in front of the robot's camera, give it a name, and the robot learns to spot it.</p>
-        <p className="teach-soon">Coming soon: name it and press Capture.</p>
-      </div>
+      <TeachPanel onBack={onBack} />
     </section>
   );
 }

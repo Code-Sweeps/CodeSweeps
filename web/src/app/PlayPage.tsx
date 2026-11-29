@@ -7,22 +7,25 @@ import { describeAll, UNKNOWN_BLOCK, type BlockInfo } from "../blocks/describeBl
 import { compilePython, lineOfBlockId, pythonToBlocks } from "../blocks/pythonToBlocks";
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
-import { generateProgram } from "../blocks/blocks";
-import { starterProgram } from "../blocks/toolbox";
+import { generateProgram, SONGS } from "../blocks/blocks";
+import { TEACH_BUTTON, starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import type { Pose } from "../robot/fakeRobot";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry } from "../levels/odometry";
-import { GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
-import { PathTracker, type Pt } from "../levels/pathTracker";
+import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
+import type { Pt } from "../levels/pathTracker";
+import { LevelJudge, overBlockLimit, type StopState } from "../levels/judge";
 import { CheckpointTracker, moveResult } from "../levels/checkpoints";
 import { endRunOnStatus } from "../levels/runRecorder";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import RunControls, { type Target } from "../run/RunControls";
 import RobotSees from "../run/RobotSees";
+import { linkBlocks } from "../teach/linkBlocks";
+import { onPrediction, runOverlay, useLabels, useVisionView } from "../vision";
 import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
 import { getSession, logListeners, useTarget } from "./robotSession";
@@ -45,9 +48,16 @@ type Result =
   | { kind: "success"; bonus: boolean; blocks: number; bonusBlocks?: number }
   | { kind: "off" }
   | { kind: "missed"; past: boolean }
+  | { kind: "silent"; song: number }
+  | { kind: "wrong-song"; song: number; played: number }
+  | { kind: "too-many"; blocks: number; max: number }
   | null;
 
+const songName = (id: number) => SONGS.find(([, v]) => Number(v) === id)?.[0] ?? `song ${id}`;
+
 const ORIGIN: Pose = { x: 0, y: 0, heading: 0 };
+/** What the robot sees, for the Seeing blocks and the "Robot sees" readout. */
+const VISION = { onPrediction };
 const ASLEEP_MSG = "The robot is asleep. Ask your teacher to check it!";
 
 // Bigger blocks and the kids' theme. Defined once so the workspace isn't rebuilt.
@@ -95,6 +105,14 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   // free play only: levels don't use vision.
   const [view, setView] = useState<View>("code");
   const showTeach = !level && view === "teach";
+  // Objects taught in Teach mode. While some exist, the robot looks for them
+  // through its camera in free play, and boxes them on the camera view.
+  const labels = useLabels();
+  const looking = !level && !showTeach && labels.length > 0;
+  const seeing = useVisionView("run", looking);
+  /** Stops the block menu following the taught objects, for the workspace that is going away. */
+  const unlinkRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => unlinkRef.current?.(), []);
   const [activeLine, setActiveLine] = useState<number | null>(null);
   const blockCountRef = useRef(0); // blocks in the program that is running
   const allowed = level ? level.blocks : null;
@@ -121,7 +139,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }, []);
 
   const [odometry] = useState(() => new Odometry());
-  const [tracker] = useState(() => (level ? new PathTracker(pathMm(level), toleranceMm(level), GOAL_RADIUS_MM) : null));
+  // The judge checks the path (its tracker), the 🔔 spots and the star.
+  const [judge] = useState(() => (level ? new LevelJudge(level) : null));
+  const tracker = judge?.tracker ?? null;
+  const [stops, setStops] = useState<StopState[]>(() => judge?.stops ?? []);
+  const [blocksUsed, setBlocksUsed] = useState(0); // live count, for levels with a block limit
   const runningRef = useRef(false);
   const rewindingRef = useRef(false);
 
@@ -157,24 +179,30 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       },
     };
     return {
-      sim: new ProgramRunner(s.tracked.sim, events, RUNTIME_OPTIONS.sim),
-      real: new ProgramRunner(s.tracked.real, events, RUNTIME_OPTIONS.real),
+      sim: new ProgramRunner(s.tracked.sim, events, RUNTIME_OPTIONS.sim, VISION),
+      real: new ProgramRunner(s.tracked.real, events, RUNTIME_OPTIONS.real, VISION),
     };
   });
   const runner = runners[target];
 
   function judgeFinish() {
-    if (!level || !tracker || tracker.state === "off") return;
-    if (tracker.reachedGoal(odometry.pose)) {
+    if (!level || !judge || judge.state === "off") return;
+    const v = judge.finish(odometry.pose);
+    if (v.kind === "goal") {
       const blocks = blockCountRef.current;
       const bonus = level.bonusBlocks !== undefined && blocks <= level.bonusBlocks;
       setResult({ kind: "success", bonus, blocks, bonusBlocks: level.bonusBlocks });
       setWins((w) => w + 1);
       onProgress(recordProgress(level.id, bonus));
-    } else {
-      setResult({ kind: "missed", past: tracker.miss(odometry.pose) === "past" });
+    } else if (v.kind === "short" || v.kind === "past") {
+      setResult({ kind: "missed", past: v.kind === "past" });
+    } else if (v.kind === "silent") {
+      setResult({ kind: "silent", song: v.song });
+    } else if (v.kind === "wrong-song") {
+      setResult({ kind: "wrong-song", song: v.song, played: v.played });
     }
   }
+
 
   // Command log for the grown-ups panel.
   useEffect(() => {
@@ -239,10 +267,21 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     });
   }, [s, robot, odometry, runner, tracker, checkpoints]);
 
+  // Listen for songs: a song played while the robot sits on a 🔔 rings it.
+  useEffect(() => {
+    if (!judge) return;
+    return robot.onSound((id) => {
+      if (!runningRef.current) return;
+      judge.heard(id, odometry.pose);
+      setStops(judge.stops);
+    });
+  }, [robot, odometry, judge]);
+
   /** Clear the last attempt. The robot is at the start. */
   const clearAttempt = useCallback(() => {
     odometry.reset();
-    tracker?.reset();
+    judge?.reset(); // resets its path tracker too
+    setStops(judge?.stops ?? []);
     checkpoints.reset();
     offTrackRef.current = false;
     lastBlockRef.current = null;
@@ -251,7 +290,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     setOffTrack(false);
     setResult(null);
     setNeedsPlacing(false);
-  }, [odometry, tracker, checkpoints]);
+  }, [odometry, judge, checkpoints]);
 
   /** The robot was put on the start by hand (or a new level opened). */
   const placedOnStart = useCallback(() => {
@@ -289,9 +328,20 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         });
       }
       placedOnStart();
-      ws.updateToolbox(toolboxFor(level ? level.blocks : null));
       ws.clear();
       Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
+      // The Seeing menu's button opens Teach mode.
+      ws.registerButtonCallback(TEACH_BUTTON, () => setView("teach"));
+      // The block menu, with a ready-made "when I see" for each taught object,
+      // kept up to date as objects are taught or forgotten.
+      unlinkRef.current?.();
+      unlinkRef.current = linkBlocks(ws, { toolbox: (taught) => toolboxFor(level ? level.blocks : null, taught) });
+      // Keep the block counter up to date while kids build.
+      const count = () => setBlocksUsed(ws.getAllBlocks(false).length);
+      count();
+      ws.addChangeListener((e) => {
+        if (!e.isUiEvent) count();
+      });
     },
     [level, placedOnStart],
   );
@@ -320,6 +370,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       runBlocksRef.current = describeAll(ws);
     }
     setCode(program);
+    // Levels with a block limit: check before the robot moves.
+    const max = level ? overBlockLimit(level, blockCountRef.current) : null;
+    if (level && max !== null) {
+      setResult({ kind: "too-many", blocks: blockCountRef.current, max });
+      return;
+    }
     const start = () => {
       s.recorder.start(level ? level.id : null, target, level ? pathMm(level) : []);
       runner.run(program);
@@ -429,7 +485,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         </div>
       </div>
 
-      {showTeach && <TeachSlot />}
+      {showTeach && <TeachSlot onBack={() => changeView("code")} />}
       <main className="main" hidden={showTeach}>
         <div className="editor-slot" hidden={mode === "code"}>
           {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
@@ -440,7 +496,19 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
         <aside className="panel">
           <div className="panel-goal">
-            <p className="instructions">{level ? level.instructions : "Build anything you like, then press Run!"}</p>
+            <p className="instructions">
+              {level
+                ? level.instructions
+                : labels.length > 0
+                  ? "Build anything you like, then press Run!"
+                  : "Build anything you like, then press Run! To use the Seeing blocks, teach the robot an object first."}
+            </p>
+            {level?.maxBlocks !== undefined && (
+              <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
+                🧱 Use {level.maxBlocks} blocks or fewer
+                {mode === "blocks" && <span className="block-count"> (you have {blocksUsed})</span>}
+              </p>
+            )}
             {level?.bonusBlocks !== undefined && (
               <p className="bonus-goal">⭐ Bonus: use {level.bonusBlocks} blocks or fewer</p>
             )}
@@ -458,13 +526,23 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 trail={trail}
                 offTrack={offTrack}
                 rewinding={status === "rewinding" && backingUp}
-                goalRadiusMm={GOAL_RADIUS_MM}
+                stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
               />
             )}
-            <CameraView />
+            <CameraView overlay={looking ? runOverlay(seeing) : undefined} />
           </div>
-          {/* Vision is for free play only. The vision module (WS2-3) plugs in here as the source. */}
-          {!level && <RobotSees source={null} />}
+          {/* Vision is for free play only. The models stay off until an object has been taught. */}
+          {!level &&
+            (labels.length > 0 ? (
+              <RobotSees source={looking ? VISION : null} />
+            ) : (
+              <p className="vision-readout">
+                The robot hasn&apos;t learned any objects yet.{" "}
+                <button className="btn btn-small" onClick={() => changeView("teach")}>
+                  Teach it one
+                </button>
+              </p>
+            ))}
 
           {result && (
             <div className="result-wrap">
@@ -569,6 +647,35 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
       <div className="result result-fail">
         <strong>Oops! The robot left the path.</strong>
         <span>Look at where the robot's line turned red, then fix your code.</span>
+      </div>
+    );
+  }
+  if (result.kind === "too-many") {
+    return (
+      <div className="result result-fail">
+        <strong>Too many blocks!</strong>
+        <span>
+          This level lets you use {result.max} blocks, and you have {result.blocks}. Which moves happen again and again?
+          Try a repeat block.
+        </span>
+      </div>
+    );
+  }
+  if (result.kind === "silent") {
+    return (
+      <div className="result result-fail">
+        <strong>The 🔔 didn't ring!</strong>
+        <span>Stop right on the 🔔, then play “{songName(result.song)}”.</span>
+      </div>
+    );
+  }
+  if (result.kind === "wrong-song") {
+    return (
+      <div className="result result-fail">
+        <strong>Wrong tune!</strong>
+        <span>
+          You played “{songName(result.played)}”, but this 🔔 needs “{songName(result.song)}”.
+        </span>
       </div>
     );
   }

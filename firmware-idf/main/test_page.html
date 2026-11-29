@@ -1,0 +1,508 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Roomba test</title>
+<!--
+  Served by the ESP32 at http://roomba.local/ (embedded from main/test_page.html).
+  Drive the robot and measure Wi-Fi latency, over the same WebSocket the web app uses.
+-->
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f6f6f4; --card: #fff; --ink: #1d1d1b; --muted: #6b6b66; --line: #e2e2dd;
+    --accent: #2f6fde; --ok: #1f8a4c; --warn: #b5541c; --key: #f0f0ec;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --bg: #151514; --card: #1f1f1d; --ink: #ecece8; --muted: #9a9a93; --line: #33332f;
+            --accent: #6b9cf0; --ok: #4cc283; --warn: #e48a55; --key: #2a2a27; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 16px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 820px; margin: 0 auto; padding: 28px 18px 60px; }
+  h1 { font-size: 1.5rem; margin: 0 0 14px; }
+  h2 { font-size: 1.05rem; margin: 0 0 4px; }
+  .hint { color: var(--muted); margin: 0 0 14px; font-size: .9rem; }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-top: 16px; }
+  @media (max-width: 680px) { .grid { grid-template-columns: 1fr; } }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; }
+  .wide { grid-column: 1 / -1; }
+  input { font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px;
+          background: var(--card); color: var(--ink); width: 170px; }
+  button { font: inherit; padding: 8px 16px; border-radius: 8px; border: 1px solid var(--line);
+           background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button:disabled { opacity: .45; cursor: default; }
+  .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--warn); display: inline-block; }
+  .dot.on { background: var(--ok); }
+
+  /* Drive pad */
+  .pad { display: grid; grid-template-columns: repeat(3, 72px); grid-template-rows: repeat(3, 64px);
+         gap: 8px; justify-content: center; margin: 6px 0 14px; touch-action: none; user-select: none; }
+  .pad button { padding: 0; font-size: 1.5rem; background: var(--key); }
+  .pad button.held { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pad .stop { font-size: .95rem; font-weight: 600; color: var(--warn); }
+  .speed { display: flex; gap: 10px; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
+  .speed input { width: 160px; padding: 0; }
+  .tele { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; font-variant-numeric: tabular-nums; margin-top: 4px; }
+  .tele dt { color: var(--muted); }
+  .tele dd { margin: 0; }
+  .bump { color: var(--warn); font-weight: 600; }
+
+  /* Latency */
+  .big { font-size: 2rem; font-weight: 650; font-variant-numeric: tabular-nums; letter-spacing: -.01em; }
+  .big small { font-size: .9rem; font-weight: 500; color: var(--muted); margin-left: 6px; }
+  .stats { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 12px; }
+  .stat { border-top: 1px solid var(--line); padding-top: 6px; }
+  .stat b { display: block; font-variant-numeric: tabular-nums; }
+  .stat span { color: var(--muted); font-size: .78rem; }
+  .flash { transition: background-color .6s; }
+  .flash.hit { background-color: color-mix(in srgb, var(--ok) 22%, var(--card)); transition: none; }
+  #led { min-width: 120px; }
+  #led.lit { background: #f2c230; border-color: #f2c230; color: #1d1d1b; }
+
+  /* Web app monitor */
+  .tag { font-size: .75rem; font-weight: 650; vertical-align: middle; margin-left: 10px; padding: 3px 9px;
+         border-radius: 999px; background: #f2c230; color: #1d1d1b; }
+  .switch { display: flex; gap: 8px; align-items: center; font-weight: 600; cursor: pointer; }
+  .switch input { width: 18px; height: 18px; margin: 0; padding: 0; }
+  .dry-note { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px;
+              background: color-mix(in srgb, #f2c230 28%, var(--card)); }
+  .expect { margin: 0 0 12px; }
+  .expect summary { cursor: pointer; color: var(--accent); }
+  .expect table { border-collapse: collapse; margin: 8px 0; font-size: .92rem; }
+  .expect td { padding: 4px 18px 4px 0; border-bottom: 1px solid var(--line); }
+  .log { list-style: none; margin: 14px 0 0; padding: 0; max-height: 380px; overflow-y: auto;
+         border-top: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  .log li { display: grid; grid-template-columns: 58px 1fr; gap: 1px 12px; padding: 7px 2px;
+            border-bottom: 1px solid var(--line); }
+  .log .t { color: var(--muted); font-size: .85rem; padding-top: 2px; }
+  .log .what { font-weight: 600; }
+  .log .more { grid-column: 2; color: var(--muted); font-size: .85rem; }
+  .log .warn .what, .log .warn .more { color: var(--warn); }
+  .log .note .what { font-weight: 500; color: var(--muted); }
+  .log .empty { display: block; color: var(--muted); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Roomba test<span class="tag" id="dryTag" hidden>DRY RUN</span></h1>
+  <div class="row">
+    <input id="host" aria-label="ESP32 address" spellcheck="false">
+    <button id="connect" class="primary">Connect</button>
+    <span class="dot" id="dot"></span><span id="status">not connected</span>
+  </div>
+
+  <div class="grid">
+    <section class="wide">
+      <div class="row" style="justify-content:space-between">
+        <h2>Web app monitor</h2>
+        <label class="switch"><input type="checkbox" id="dry" disabled> Dry run</label>
+      </div>
+      <p class="hint">Every command the ESP32 gets from the web app (or this page's drive pad), as it arrives,
+        so you can check each block sends the right thing. Driving now: <b id="driver">–</b></p>
+      <p class="dry-note" id="dryNote" hidden><b>Dry run is on.</b> Nothing is sent to the Roomba, so it can stay
+        on the charger. The ESP32 pretends the wheels turn, so the web app's Run still works.</p>
+      <details class="expect">
+        <summary>What each block should send</summary>
+        <table>
+          <tr><td>⬆ move forward 1 step</td><td>↑ forward 150 mm/s, ≈ 100 mm (1.0 steps)</td></tr>
+          <tr><td>⬇ move back 1 step</td><td>↓ backward 150 mm/s, ≈ 100 mm</td></tr>
+          <tr><td>↶ turn left</td><td>↺ turn left in place, 100 mm/s, ≈ 90°</td></tr>
+          <tr><td>↷ turn right</td><td>↻ turn right in place, 100 mm/s, ≈ 90°</td></tr>
+          <tr><td>♪ play …</td><td>♪ song 0 happy, 1 beep beep, 2 victory, 3 oh no</td></tr>
+          <tr><td>⏱ wait</td><td>nothing: the robot just sits still</td></tr>
+        </table>
+        <p class="hint">Each move repeats its drive about every 200 ms and ends with a stop. A little over the
+          distance is normal: the web app stops once the wheel counts say it's far enough. A gap over 500 ms
+          means the ESP32's watchdog stopped the wheels.</p>
+      </details>
+      <div class="stats" id="cmdStats"></div>
+      <ol class="log" id="log"></ol>
+      <div class="row" style="margin-top:10px"><button id="clearLog">Clear</button></div>
+    </section>
+
+    <section>
+      <h2>Drive</h2>
+      <p class="hint">Hold a button, or the arrow keys / WASD. Let go to stop. Space stops too.</p>
+      <div class="pad" id="pad">
+        <span></span><button data-dir="f" aria-label="forward">↑</button><span></span>
+        <button data-dir="l" aria-label="turn left">←</button>
+        <button class="stop" id="stop">STOP</button>
+        <button data-dir="r" aria-label="turn right">→</button>
+        <span></span><button data-dir="b" aria-label="backward">↓</button><span></span>
+      </div>
+      <div class="speed"><label for="speed">Speed</label>
+        <input type="range" id="speed" min="50" max="300" step="10" value="150">
+        <span id="speedVal">150 mm/s</span></div>
+      <div class="row" style="justify-content:center;margin-top:12px">
+        <button data-song="0">♪ Happy</button>
+        <button data-song="1">♪ Beep beep</button>
+        <button data-song="2">♪ Victory</button>
+        <button data-song="3">♪ Oh no</button></div>
+      <p class="hint" style="text-align:center;margin:8px 0 0">The web app's songs, loaded onto the Roomba when
+        this page connects. Silent? Wake the Roomba (press CLEAN), then Connect again.</p>
+    </section>
+
+    <section>
+      <h2>Robot sensors</h2>
+      <p class="hint">Sent by the ESP32 about 15 times a second. Needs the RX wire, or dry run (made-up counts).</p>
+      <dl class="tele">
+        <dt>Bumpers</dt><dd id="tBump">–</dd>
+        <dt>Left wheel</dt><dd id="tEncL">–</dd>
+        <dt>Right wheel</dt><dd id="tEncR">–</dd>
+        <dt>Updates</dt><dd id="tRate">–</dd>
+      </dl>
+    </section>
+
+    <section id="btnCard" class="flash">
+      <h2>ESP32 → laptop: press BOOT</h2>
+      <p class="hint">The ESP32 times press → this page → reply back.</p>
+      <div class="big" id="btnLast">–</div>
+      <div class="stats" id="btnStats"></div>
+    </section>
+
+    <section>
+      <h2>Laptop → ESP32: LED</h2>
+      <p class="hint">This page times click → LED changes → reply back.</p>
+      <div class="row" style="gap:16px">
+        <button id="led" disabled>LED off</button>
+        <div class="big" id="ledLast">–</div>
+      </div>
+      <div class="stats" id="ledStats"></div>
+    </section>
+
+    <section class="wide">
+      <h2>Ping test</h2>
+      <p class="hint">100 pings, 50 ms apart: how steady the link is, not just how fast.
+        Round trips are timed on one clock; one way is about half.</p>
+      <button id="ping" disabled>Run 100 pings</button>
+      <div class="stats" id="pingStats"></div>
+    </section>
+  </div>
+</main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const REPLACED = 4001;   // close code: another page took control
+
+// Served by the ESP32: talk to it. Opened from a laptop: default to roomba.local.
+const local = !location.host || /^(localhost|127\.)/.test(location.hostname);
+$("host").value = local ? "roomba.local" : location.host;
+
+let ws = null, retry = null, seq = 0;
+const pending = new Map();                   // seq -> performance.now() when sent
+const samples = { btn: [], led: [], ping: [] };
+const open = () => ws && ws.readyState === 1;
+const raw = (o) => open() && ws.send(JSON.stringify(o));
+
+function setStatus(text, ok) { $("status").textContent = text; $("dot").classList.toggle("on", ok); }
+function setEnabled(on) { $("led").disabled = $("ping").disabled = !on; }
+
+function connect() {
+  clearTimeout(retry);
+  if (ws) { ws.onclose = null; ws.close(); }
+  const host = $("host").value.trim();
+  setStatus("connecting to " + host + "…", false);
+  ws = new WebSocket("ws://" + host + "/ws");
+  ws.onopen = () => { setStatus("connected to " + host, true); setEnabled(true); showDriver(); };
+  ws.onclose = (e) => {
+    setEnabled(false); stopDriving(false); showDriver();
+    if (e.code === REPLACED) { setStatus("another page took control. Click Connect to take it back", false); return; }
+    setStatus("disconnected, retrying…", false);
+    retry = setTimeout(connect, 1000);
+  };
+  ws.onmessage = (e) => {
+    const m = JSON.parse(e.data);
+    if (m.type === "button") {
+      raw({ cmd: "ack", seq: m.seq });       // reply first, before any drawing
+      const c = $("btnCard"); c.classList.add("hit"); requestAnimationFrame(() => c.classList.remove("hit"));
+    } else if (m.type === "buttonRtt") {
+      record("btn", m.ms);
+    } else if (m.type === "led" || m.type === "pong") {
+      const sent = pending.get(m.seq);
+      if (sent === undefined) return;
+      pending.delete(m.seq);
+      record(m.type === "led" ? "led" : "ping", performance.now() - sent);
+    } else if ("encLeft" in m) {
+      telemetry(m);
+    }
+  };
+}
+// Connect = drive from this page (taking over from the web app), and watch that address.
+$("connect").onclick = () => { connect(); watchConnect(); };
+$("host").onkeydown = (e) => { if (e.key === "Enter") { connect(); watchConnect(); } };
+
+// ---- Drive ---------------------------------------------------------------
+// Repeat the command every 200 ms like the web app; the ESP32 stops on its own
+// 500 ms after the last one, so a closed tab or dropped Wi-Fi can't run away.
+let speed = 150, driveTimer = null, heldDir = null;
+const wheels = { f: [1, 1], b: [-1, -1], l: [-1, 1], r: [1, -1] };
+
+function drive(dir) {
+  if (heldDir === dir) return;
+  heldDir = dir;
+  document.querySelectorAll("[data-dir]").forEach((b) => b.classList.toggle("held", b.dataset.dir === dir));
+  const send = () => { const [l, r] = wheels[dir]; raw({ cmd: "drive", left: l * speed, right: r * speed }); };
+  clearInterval(driveTimer); send(); driveTimer = setInterval(send, 200);
+}
+function stopDriving(sendStop = true) {
+  clearInterval(driveTimer); driveTimer = null; heldDir = null;
+  document.querySelectorAll("[data-dir]").forEach((b) => b.classList.remove("held"));
+  if (sendStop) raw({ cmd: "stop" });
+}
+document.querySelectorAll("[data-dir]").forEach((b) => {
+  b.onpointerdown = (e) => { b.setPointerCapture(e.pointerId); drive(b.dataset.dir); };
+  b.onpointerup = b.onpointercancel = () => stopDriving();
+});
+$("stop").onclick = () => stopDriving();
+document.querySelectorAll("[data-song]").forEach((b) => {
+  b.onclick = () => raw({ cmd: "sound", id: +b.dataset.song });   // same message as the play-song block
+});
+$("speed").oninput = (e) => { speed = +e.target.value; $("speedVal").textContent = speed + " mm/s"; };
+
+const keys = { ArrowUp: "f", w: "f", ArrowDown: "b", s: "b", ArrowLeft: "l", a: "l", ArrowRight: "r", d: "r" };
+addEventListener("keydown", (e) => {
+  if (e.target.tagName === "INPUT" && e.target.type !== "range") return;
+  if (e.key === " ") { e.preventDefault(); stopDriving(); return; }
+  const dir = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (dir) { e.preventDefault(); drive(dir); }
+});
+addEventListener("keyup", (e) => {
+  const dir = keys[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+  if (dir && dir === heldDir) stopDriving();
+});
+addEventListener("blur", () => heldDir && stopDriving());
+
+// ---- Sensors -------------------------------------------------------------
+let teleCount = 0, lastTele = 0;
+function telemetry(m) {
+  teleCount++; lastTele = performance.now();
+  const hit = [m.bumpLeft && "left", m.bumpRight && "right"].filter(Boolean);
+  $("tBump").innerHTML = hit.length ? `<span class="bump">${hit.join(" + ")} pressed</span>` : "clear";
+  $("tEncL").textContent = m.encLeft + " counts";
+  $("tEncR").textContent = m.encRight + " counts";
+}
+setInterval(() => {
+  const stale = performance.now() - lastTele > 2000;
+  const linked = open() || (watch && watch.readyState === 1);
+  $("tRate").textContent = !linked ? "–" : stale ? "none: Roomba asleep, or RX not wired" : teleCount + " per second";
+  teleCount = 0;
+}, 1000);
+
+// ---- Latency -------------------------------------------------------------
+function timed(obj) {
+  obj.seq = ++seq;
+  pending.set(obj.seq, performance.now());
+  raw(obj);
+}
+function record(kind, ms) {
+  samples[kind].push(ms);
+  if (kind !== "ping") $(kind + "Last").innerHTML = ms.toFixed(1) + "<small>ms round trip · ~" + (ms / 2).toFixed(1) + " one way</small>";
+  const s = [...samples[kind]].sort((a, b) => a - b);
+  const pick = (p) => s[Math.min(s.length - 1, Math.floor(p * s.length))];
+  const cells = [["tries", s.length], ["fastest", s[0]], ["typical", pick(0.5)], ["slow (95%)", pick(0.95)], ["slowest", s[s.length - 1]]];
+  $(kind + "Stats").innerHTML = cells.map(([label, v], i) =>
+    `<div class="stat"><b>${i ? v.toFixed(1) : v}</b><span>${label}</span></div>`).join("");
+}
+
+let ledOn = false;
+$("led").onclick = () => {
+  ledOn = !ledOn;
+  $("led").textContent = ledOn ? "LED on" : "LED off";
+  $("led").classList.toggle("lit", ledOn);
+  timed({ cmd: "led", on: ledOn });
+};
+$("ping").onclick = async () => {
+  $("ping").disabled = true;
+  samples.ping = [];
+  for (let i = 0; i < 100 && open(); i++) {
+    timed({ cmd: "ping" });
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  setTimeout(() => { $("ping").disabled = !open(); }, 500);
+};
+
+// ---- Web app monitor -----------------------------------------------------
+// A second connection, to /watch. It can't drive: the ESP32 copies every
+// command its controller sends here, so this keeps working while the web app
+// is the one driving. Times ("t") come from the ESP32's clock.
+const STEP_MM = 100, WHEEL_BASE_MM = 235;                  // web/src/runtime/runtime.ts, robot/encoders.ts
+const SONGS = ["happy", "beep beep", "victory", "oh no"];   // web/src/blocks/blocks.ts
+const WATCHDOG_MS = 500, MAX_ROWS = 200;
+let watch = null, watchRetry = null, everHello = false, controllerOn = false;
+let t0 = null, move = null, stats;
+
+function watchConnect() {
+  clearTimeout(watchRetry);
+  if (watch) { watch.onclose = null; watch.close(); }
+  const w = new WebSocket("ws://" + $("host").value.trim() + "/watch");
+  watch = w;
+  w.onmessage = (e) => onWatch(JSON.parse(e.data));
+  w.onclose = () => {
+    if (watch !== w) return;
+    $("dry").disabled = true;
+    controllerOn = false; showDriver();
+    if (!everHello && !ws) connect();   // firmware without /watch: just drive, as before
+    watchRetry = setTimeout(watchConnect, 1000);
+  };
+}
+
+function showDriver() {
+  $("driver").textContent = !controllerOn ? "nobody" : open() ? "this page" : "another screen (the web app?)";
+}
+
+function setDry(on) {
+  $("dry").checked = on;
+  $("dryNote").hidden = $("dryTag").hidden = !on;
+}
+$("dry").onchange = () => {
+  if (watch && watch.readyState === 1) watch.send(JSON.stringify({ cmd: "dryRun", on: $("dry").checked }));
+};
+
+function onWatch(m) {
+  if ("encLeft" in m) { if (!open()) telemetry(m); return; }   // this page's own link already shows them
+  if (m.type === "hello") {
+    const first = !everHello;
+    everHello = true;
+    $("dry").disabled = false;
+    setDry(m.dryRun);
+    controllerOn = m.controller; showDriver();
+    // Opening this page shouldn't take the robot away from the web app.
+    if (first && !ws) {
+      if (m.controller) setStatus("watching: the web app has the robot. Click Connect to drive from here", false);
+      else connect();
+    }
+    return;
+  }
+  if (t0 === null && m.t !== undefined) t0 = m.t;
+  if (m.type === "cmd") onCmd(m);
+  else if (m.type === "watchdog") {
+    endMove(m.t, "");
+    addRow(m.t, "⚠ watchdog stop", "no command for 500 ms, so the ESP32 stopped the wheels", "warn");
+  } else if (m.type === "ignored") {
+    addRow(m.t, "⚠ ignored a message", m.why, "warn");
+  } else if (m.type === "controller") {
+    controllerOn = m.on; showDriver();
+    if (!m.on) endMove(m.t, "then the controller disconnected");
+    addRow(m.t, m.on ? "Controller connected" : "Controller disconnected",
+           m.on ? "the web app or a test page took control" : "the wheels stop", "note");
+  } else if (m.type === "dryRun") {
+    setDry(m.on);
+    addRow(null, "Dry run " + (m.on ? "on" : "off"),
+           m.on ? "commands stop at the ESP32, the Roomba keeps charging" : "commands go to the Roomba again", "note");
+  }
+}
+
+function onCmd(m) {
+  stats.cmds++;
+  if (m.cmd === "drive") {
+    if (move && move.left === m.left && move.right === m.right) {
+      // The same drive again: the web app repeats it while a move runs.
+      const gap = m.t - move.last;
+      stats.gaps.push(gap);
+      move.gapMax = Math.max(move.gapMax, gap);
+      move.last = m.t; move.n++;
+      drawMove(move);
+    } else {
+      endMove(m.t, "");
+      stats.moves++;
+      move = { left: m.left, right: m.right, start: m.t, last: m.t, n: 1, gapMax: 0, end: null, how: "" };
+      move.row = addRow(m.t, "", "", "");
+      drawMove(move);
+    }
+  } else if (m.cmd === "stop") {
+    if (move) endMove(m.t, "then stop");
+    else addRow(m.t, "■ stop", "", "note");
+  } else if (m.cmd === "sound") {
+    endMove(m.t, "");
+    stats.songs++;
+    const name = SONGS[m.id];
+    addRow(m.t, "♪ song " + m.id + (name ? ": " + name : ""),
+           name ? "" : "not one of the web app's songs (0 to 3), so the Roomba plays nothing", name ? "" : "warn");
+  }
+  drawStats();
+}
+
+function endMove(t, how) {
+  if (!move) return;
+  move.end = t; move.how = how;
+  drawMove(move);
+  move = null;
+}
+
+function describe(l, r) {
+  if (l === 0 && r === 0) return "■ wheels at 0";
+  if (l === r) return (l > 0 ? "↑ forward " : "↓ backward ") + Math.abs(l) + " mm/s";
+  if (l === -r) return (l < 0 ? "↺ turn left" : "↻ turn right") + " in place, " + Math.abs(l) + " mm/s";
+  return "↗ curve: left wheel " + l + ", right wheel " + r + " mm/s";
+}
+
+// How far a move went, from how long it ran at its speeds.
+function amount(mv, end) {
+  const s = Math.max(0, end - mv.start) / 1000, l = mv.left, r = mv.right;
+  let text = s.toFixed(1) + " s";
+  if (l === r && l !== 0) {
+    const mm = Math.abs(l) * s;
+    text += " ≈ " + Math.round(mm) + " mm (" + (mm / STEP_MM).toFixed(1) + " steps)";
+  } else if (l === -r && l !== 0) {
+    text += " ≈ " + Math.round(Math.abs(l) * s * 360 / (Math.PI * WHEEL_BASE_MM)) + "°";
+  }
+  return text;
+}
+
+function drawMove(mv) {
+  const parts = [mv.end === null ? "going… " + amount(mv, mv.last) : amount(mv, mv.end), "sent " + mv.n + "×"];
+  if (mv.n > 1) parts.push("every ~" + Math.round((mv.last - mv.start) / (mv.n - 1)) + " ms");
+  if (mv.gapMax > WATCHDOG_MS) parts.push("⚠ one gap was " + mv.gapMax + " ms: over 500 stops the wheels");
+  if (mv.how) parts.push(mv.how);
+  setRow(mv.row, describe(mv.left, mv.right), parts.join(" · "), mv.gapMax > WATCHDOG_MS ? "warn" : "");
+}
+
+function addRow(t, what, more, cls) {
+  const log = $("log");
+  const empty = log.querySelector(".empty");
+  if (empty) empty.remove();
+  const li = document.createElement("li");
+  li.innerHTML = '<span class="t"></span><span class="what"></span><span class="more"></span>';
+  li.querySelector(".t").textContent = t === null || t0 === null ? "" : ((t - t0) / 1000).toFixed(1) + " s";
+  setRow(li, what, more, cls);
+  log.prepend(li);
+  while (log.children.length > MAX_ROWS) log.lastChild.remove();
+  return li;
+}
+
+function setRow(li, what, more, cls) {
+  li.className = cls;
+  li.querySelector(".what").textContent = what;
+  const m = li.querySelector(".more");
+  m.textContent = more;
+  m.hidden = !more;
+}
+
+function drawStats() {
+  const g = [...stats.gaps].sort((a, b) => a - b);
+  const cells = [["commands", stats.cmds], ["moves", stats.moves], ["songs", stats.songs],
+    ["typical repeat", g.length ? g[Math.floor(g.length / 2)] + " ms" : "–"],
+    ["longest gap", g.length ? g[g.length - 1] + " ms" : "–"]];
+  $("cmdStats").innerHTML = cells.map(([label, v]) =>
+    `<div class="stat"><b>${v}</b><span>${label}</span></div>`).join("");
+}
+
+function clearLog() {
+  stats = { cmds: 0, moves: 0, songs: 0, gaps: [] };
+  t0 = null; move = null;
+  $("log").innerHTML = '<li class="empty">Nothing yet. In the web app, pick Real robot, connect to ' +
+    'roomba.local and press Run. Or use the drive pad on this page.</li>';
+  drawStats();
+}
+$("clearLog").onclick = clearLog;
+
+clearLog();
+watchConnect();
+</script>
+</body>
+</html>

@@ -738,6 +738,13 @@ body {
   color: var(--muted);
   font-size: 16px;
 }
+.level-badges {
+  display: flex;
+  gap: 8px;
+  margin-top: 4px;
+  font-size: 15px;
+  font-weight: 700;
+}
 .mini-path {
   flex: none;
   width: 58px;
@@ -823,7 +830,7 @@ body {
   display: flex;
   align-items: center;
   gap: 12px;
-  flex: 1;
+  flex: 1 1 300px;
   min-width: 0;
 }
 .toolbar-title strong {
@@ -908,48 +915,12 @@ body {
   display: none;
 }
 
-/* Teach mode: big camera on the left, the Teach panel (#12) on the right. */
+/* Teach mode: the Teach panel (#12, ../teach/) fills the space, and scrolls if it is tall. */
 .teach-slot {
   flex: 1;
   min-height: 0;
-  display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr);
-  gap: 24px;
-  padding: 24px;
+  padding: 24px 28px 48px;
   overflow-y: auto;
-}
-.teach-camera {
-  /* square camera, but never taller than the screen below the toolbar */
-  width: min(100%, calc(100vh - 330px));
-  justify-self: center;
-  background: var(--paper);
-  border: var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--sticker);
-  padding: 12px;
-  align-self: start;
-}
-.teach-side {
-  background: var(--lilac);
-  border: var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--sticker);
-  padding: 20px 24px;
-  align-self: start;
-}
-.teach-side h2 {
-  font-family: var(--display);
-  font-weight: 400;
-  font-size: 32px;
-  margin: 0 0 10px;
-}
-.teach-side p {
-  font-size: 20px;
-  margin: 0 0 12px;
-}
-.teach-soon {
-  font-weight: 800;
-  color: var(--lilac-deep);
 }
 .blockly-area {
   flex: 1;
@@ -997,6 +968,22 @@ body {
   padding: 3px 12px;
   border-radius: 999px;
 }
+.block-limit {
+  display: inline-block;
+  margin: 12px 10px 0 0;
+  font-weight: 800;
+  font-size: 16px;
+  background: var(--peach-key, #ffb38a);
+  border: 2px solid var(--ink);
+  padding: 3px 12px;
+  border-radius: 999px;
+}
+.block-limit.is-over {
+  background: var(--rose-key);
+}
+.block-count {
+  font-weight: 700;
+}
 .panel-views {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -1027,6 +1014,14 @@ body {
   object-fit: contain;
   background: #2c3050;
 }
+.vision-readout {
+  margin: 8px 0 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: #1e293b;
+  min-height: 2.4em;
+}
+
 .camera-empty {
   position: absolute;
   inset: 0;
