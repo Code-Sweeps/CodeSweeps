@@ -11,6 +11,7 @@ import {
   vision,
   type CaptureResult,
 } from "../vision";
+import { href } from "../app/routes";
 import { checkName, normalizeName } from "./validate";
 import "./TeachPanel.css";
 
@@ -241,6 +242,11 @@ export default function TeachPanel() {
             >
               {testing ? "Stop testing" : "Test it on the robot"}
             </button>
+            {labels.length > 0 && (
+              <a className="btn btn-small teach-code" href={href({ page: "free" })}>
+                Code with it →
+              </a>
+            )}
           </div>
         </section>
       </div>

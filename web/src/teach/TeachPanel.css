@@ -172,6 +172,9 @@
 .btn.teach-test[aria-pressed="true"] {
   background: var(--sky-key);
 }
+.btn.teach-code {
+  background: var(--sky-key);
+}
 .teach-note {
   color: var(--rose-deep);
   font-weight: 600;

@@ -75,7 +75,8 @@ off(); // the models stop running when nobody listens
 - **Receives:** ImageBitmap frames from `../frames/` (WS1): the webcam for teaching, the phone for
   running. `captureNothing` and `addExample` take whatever frames the caller passes.
 - **Sends:** vision results to the runtime (`../runtime/`, WS5), and the list of variables to the
-  Teach panel (`../teach/`) and the blocks (`../blocks/`).
+  Teach panel (`../teach/`) and the blocks (`../blocks/`). In a program, "when I see" fires after
+  the same variable is reported 3 frames in a row (`STABLE_FRAMES` in `../runtime/runtime.ts`).
 
 ## Rules
 

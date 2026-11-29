@@ -1,7 +1,13 @@
-import { COLOURS, START_BLOCK } from "./blocks";
+import { COLOURS, IF_I_SEE, START_BLOCK, WHEN_I_SEE } from "./blocks";
 
-// The block menu on the left. Add the Sensing and Seeing groups here later.
-export const toolbox = {
+type ToolboxBlock = { kind: "block"; type: string; fields?: Record<string, string> };
+type ToolboxCategory = { kind: "category"; name: string; colour: string; contents: ToolboxBlock[] };
+export type Toolbox = { kind: "categoryToolbox"; contents: ToolboxCategory[] };
+
+const SEEING = "Seeing";
+
+// The block menu on the left. Add the Sensing group here later.
+export const toolbox: Toolbox = {
   kind: "categoryToolbox",
   contents: [
     {
@@ -36,8 +42,31 @@ export const toolbox = {
         { kind: "block", type: "wait_seconds" },
       ],
     },
+    {
+      kind: "category",
+      name: SEEING,
+      colour: COLOURS.see,
+      contents: [
+        { kind: "block", type: WHEN_I_SEE },
+        { kind: "block", type: IF_I_SEE },
+      ],
+    },
   ],
 };
+
+/**
+ * The block menu with one ready-made "when I see" for each taught object, so a
+ * kid can drag out their own object without opening a dropdown.
+ */
+export function toolboxWith(taught: string[]): Toolbox {
+  const chips: ToolboxBlock[] = taught.map((name) => ({ kind: "block", type: WHEN_I_SEE, fields: { OBJECT: name } }));
+  return {
+    ...toolbox,
+    contents: toolbox.contents.map((cat) =>
+      cat.name === SEEING ? { ...cat, contents: [...cat.contents, ...chips] } : cat,
+    ),
+  };
+}
 
 /** The program kids see when the page opens: drive in a square. */
 export const starterProgram = {

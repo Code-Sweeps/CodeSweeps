@@ -13,7 +13,8 @@ import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import { PathTracker, type Pt } from "../levels/pathTracker";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
-import { runOverlay, useLabels, useVisionStatus, useVisionView } from "../vision";
+import { onPrediction, runOverlay, useLabels, useVisionStatus, useVisionView } from "../vision";
+import { linkBlocks } from "../teach/linkBlocks";
 import { href } from "./routes";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
@@ -76,6 +77,8 @@ interface Props {
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const { fake, robot } = getSession();
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
+  /** Stops the block menu following the taught objects, for the workspace that is going away. */
+  const unlinkRef = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState<RunStatus>("idle");
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<string[]>([]);
@@ -107,15 +110,21 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
   const [runner] = useState(
     () =>
-      new ProgramRunner(robot, {
-        onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
-        onStatus: (s, m) => {
-          setStatus(s);
-          setMessage(m ?? "");
-          runningRef.current = s === "running";
-          if (s === "finished") judgeFinish();
+      new ProgramRunner(
+        robot,
+        {
+          onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
+          onStatus: (s, m) => {
+            setStatus(s);
+            setMessage(m ?? "");
+            runningRef.current = s === "running";
+            if (s === "finished") judgeFinish();
+          },
         },
-      }),
+        {},
+        // What the robot sees, for the "when I see" and "if I see" blocks.
+        { onPrediction },
+      ),
   );
 
   function judgeFinish() {
@@ -142,6 +151,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
   // Stop the robot when leaving the page.
   useEffect(() => () => runner.stop(), [runner]);
+  useEffect(() => () => unlinkRef.current?.(), []);
 
   // Follow the robot: update the pose, the trail, and check the path.
   useEffect(() => {
@@ -185,7 +195,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         });
       }
       resetAttempt();
-      ws.updateToolbox(toolboxFor(level ? level.blocks : null));
+      // The block menu, with a ready-made "when I see" for each object taught
+      // on the Teach page, kept up to date as objects are taught or forgotten.
+      unlinkRef.current?.();
+      unlinkRef.current = linkBlocks(ws, { toolbox: (taught) => toolboxFor(level ? level.blocks : null, taught) });
       ws.clear();
       Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
     },
