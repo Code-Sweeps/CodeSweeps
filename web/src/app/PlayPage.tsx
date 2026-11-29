@@ -83,6 +83,10 @@ const fontsReady: Promise<unknown> =
 // allows. The real robot keeps the runtime's lower reverse-speed cap.
 const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { rewindMaxSpeed: 500 }, real: {} };
 
+// The camera view is optional, so the map can use the whole width. The choice
+// lasts for the visit (across levels); nothing is saved.
+let cameraShown = false;
+
 interface Props {
   /** null = free play */
   level: Level | null;
@@ -108,6 +112,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   // free play only: levels don't use vision.
   const [view, setView] = useState<View>("code");
   const showTeach = !level && view === "teach";
+  const [showCamera, setShowCamera] = useState(cameraShown);
+  const toggleCamera = () => {
+    cameraShown = !showCamera;
+    setShowCamera(cameraShown);
+  };
   // Objects taught in Teach mode. While some exist, the robot looks for them
   // through its camera in free play, and boxes them on the camera view.
   const labels = useLabels();
@@ -535,7 +544,15 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             )}
           </div>
 
-          <div className="panel-views">
+          <div className={`panel-views ${showCamera ? "" : "map-only"}`}>
+            <button
+              type="button"
+              className="btn btn-small camera-toggle"
+              aria-pressed={showCamera}
+              onClick={toggleCamera}
+            >
+              {showCamera ? "Hide camera" : "📷 Show camera"}
+            </button>
             <TrackView
               path={level ? pathMm(level) : null}
               star={level ? null : star}
@@ -549,7 +566,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               rewinding={status === "rewinding" && backingUp}
               stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
             />
-            <CameraView overlay={looking ? runOverlay(seeing) : undefined} />
+            {showCamera && <CameraView overlay={looking ? runOverlay(seeing) : undefined} />}
           </div>
           {/* Vision is for free play only. The models stay off until an object has been taught. */}
           {!level &&
