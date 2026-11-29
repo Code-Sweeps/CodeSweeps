@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import LandingPage from "./LandingPage";
 import { href, parseRoute } from "./routes";
-import { endPitch, popPitch, startSweepSound } from "./sweepSound";
+import { endPitch, chimePitch, startSweepSound } from "./sweepSound";
 import { gulp, itemPose, pull, robotX, sweepDuration, type SweepItem, type SweepLayout } from "./sweep";
 
 // No DOM library in this project, so the page is checked as server-rendered
@@ -98,7 +98,7 @@ describe("sweep", () => {
 
 describe("sweep sound", () => {
   it("plays each letter a note higher than the last", () => {
-    const notes = Array.from({ length: 9 }, (_, i) => popPitch(i));
+    const notes = Array.from({ length: 9 }, (_, i) => chimePitch(i));
     for (let i = 1; i < notes.length; i++) expect(notes[i]).toBeGreaterThan(notes[i - 1]);
     expect(notes[0]).toBeCloseTo(523.25);
     expect(notes[5]).toBeCloseTo(1046.5); // an octave up after five notes
@@ -106,7 +106,7 @@ describe("sweep sound", () => {
 
   it("ends on a higher note than any letter before it", () => {
     expect(endPitch(8)).toBeCloseTo(2093); // the C above the ninth letter's note
-    for (let i = 0; i < 9; i++) expect(endPitch(8)).toBeGreaterThan(popPitch(i));
+    for (let i = 0; i < 9; i++) expect(endPitch(8)).toBeGreaterThan(chimePitch(i));
   });
 
   it("does without sound where there is no audio", () => {

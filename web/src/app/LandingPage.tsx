@@ -86,8 +86,8 @@ export default function LandingPage({ onDone }: Props) {
     });
     const total = WAKE_MS + sweepDuration(layout);
     const began = performance.now();
-    // The motor spins up now; each letter pops as it goes in, one note higher than the
-    // last, and the final letter ends the tune on a high note.
+    // The motor spins up now; each letter strikes a note as it goes in, one higher than
+    // the last, and the final letter ends the tune on a high note.
     const sound = startSweepSound(total);
     soundRef.current = sound;
     const swallowed = things.map(() => false);
@@ -105,7 +105,7 @@ export default function LandingPage({ onDone }: Props) {
         if (pose.swallowed && !swallowed[i]) {
           swallowed[i] = true;
           if (el.classList.contains("landing-letter")) {
-            sound?.pop(lettersIn, lettersIn === TITLE.length - 1);
+            sound?.chime(lettersIn, lettersIn === TITLE.length - 1);
             lettersIn++;
           }
         }

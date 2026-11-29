@@ -1,14 +1,14 @@
 // The landing page's sound: a clunk as the Go block goes down, a vacuum motor
-// that spins up and runs for the drive, and a rising "pop" for each letter the
-// robot swallows. Made with the Web Audio API, so there are no sound files to
+// that spins up and runs for the drive, and a xylophone note for each letter
+// the robot swallows, climbing a scale. Made with the Web Audio API, so there are no sound files to
 // load and it works offline in class.
 
 export interface SweepSound {
   /**
-   * Play the pop for the `step`-th letter swallowed (0 is the first). Each one
-   * is a note higher. The `last` one jumps up to a high note and rings, to finish the tune.
+   * Strike the note for the `step`-th letter swallowed (0 is the first). Each one
+   * is a note higher. The `last` one jumps up to a high note and rings longer, to finish the tune.
    */
-  pop(step: number, last?: boolean): void;
+  chime(step: number, last?: boolean): void;
   /** Fade out and let go of the audio device. Safe to call more than once. */
   stop(): void;
 }
@@ -17,8 +17,8 @@ export interface SweepSound {
 const SCALE = [0, 2, 4, 7, 9];
 const C5 = 523.25;
 
-/** The pitch of the `step`-th pop, in Hz. It climbs the scale so the title plays as a little run. */
-export function popPitch(step: number): number {
+/** The pitch of the `step`-th note, in Hz. It climbs the scale so the title plays as a little run. */
+export function chimePitch(step: number): number {
   const n = Math.max(0, Math.floor(step));
   const semitones = 12 * Math.floor(n / SCALE.length) + SCALE[n % SCALE.length];
   return C5 * Math.pow(2, semitones / 12);
@@ -34,7 +34,7 @@ export function endPitch(step: number): number {
  * Build the sound on an audio context and start it now. `driveMs` is how long
  * the robot will be moving: the motor fades out as it leaves.
  */
-export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<SweepSound, "pop"> & { out: GainNode } {
+export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<SweepSound, "chime"> & { out: GainNode } {
   const t0 = ctx.currentTime;
   const end = t0 + driveMs / 1000;
   const out = ctx.createGain();
@@ -57,7 +57,7 @@ export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<Sw
   air.frequency.setValueAtTime(260, t0);
   air.frequency.exponentialRampToValueAtTime(1100, t0 + 0.4);
   const airLevel = ctx.createGain();
-  hold(airLevel.gain, 0.15, t0, end);
+  hold(airLevel.gain, 0.1, t0, end);
   hiss.connect(air).connect(airLevel).connect(out);
   hiss.start(t0);
   hiss.stop(end + 0.05);
@@ -71,24 +71,17 @@ export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<Sw
   soften.type = "lowpass";
   soften.frequency.value = 420;
   const humLevel = ctx.createGain();
-  hold(humLevel.gain, 0.06, t0, end);
+  hold(humLevel.gain, 0.04, t0, end);
   hum.connect(soften).connect(humLevel).connect(out);
   hum.start(t0);
   hum.stop(end + 0.05);
 
   return {
     out,
-    pop(step, last = false) {
-      const now = ctx.currentTime;
-      if (last) {
-        // The last letter: slide up from where the run was to a high note, and let it ring.
-        blip(ctx, out, now, { from: popPitch(step), to: endPitch(step), glide: 0.06, length: 0.55, level: 0.3, type: "triangle" });
-        return;
-      }
-      const pitch = popPitch(step);
-      // The pitch slides up a little as the letter goes in, like a slurp. It stays
-      // well under the note the tune ends on.
-      blip(ctx, out, now, { from: pitch, to: pitch * 1.26, glide: 0.08, length: 0.16, level: 0.3, type: "triangle" });
+    chime(step, last = false) {
+      // The last letter lands on a high note and rings longer; the rest are short and bright.
+      if (last) strike(ctx, out, ctx.currentTime, endPitch(step), 1.1);
+      else strike(ctx, out, ctx.currentTime, chimePitch(step), 0.4);
     },
   };
 }
@@ -110,8 +103,8 @@ export function startSweepSound(driveMs: number): SweepSound | null {
   const sound = buildSweepSound(ctx, driveMs);
   let stopped = false;
   return {
-    pop(step, last) {
-      if (!stopped) sound.pop(step, last);
+    chime(step, last) {
+      if (!stopped) sound.chime(step, last);
     },
     stop() {
       if (stopped) return;
@@ -119,8 +112,8 @@ export function startSweepSound(driveMs: number): SweepSound | null {
       const now = ctx.currentTime;
       sound.out.gain.cancelScheduledValues(now);
       sound.out.gain.setValueAtTime(sound.out.gain.value, now);
-      sound.out.gain.linearRampToValueAtTime(0, now + 0.3); // long enough for the last note to ring out
-      setTimeout(() => void ctx.close().catch(() => {}), 400);
+      sound.out.gain.linearRampToValueAtTime(0, now + 0.6); // long enough for the last note to ring out
+      setTimeout(() => void ctx.close().catch(() => {}), 750);
     },
   };
 }
@@ -152,4 +145,27 @@ function blip(
   osc.connect(level).connect(out);
   osc.start(at);
   osc.stop(at + note.length + 0.02);
+}
+
+/**
+ * One struck bar, like a xylophone. The pitch does not slide: it starts at
+ * once and dies away over `ring` seconds. A bar also sounds a bright overtone
+ * three times higher that fades fast, and the mallet makes a tiny tick.
+ */
+function strike(ctx: BaseAudioContext, out: AudioNode, at: number, pitch: number, ring: number) {
+  const partial = (frequency: number, peak: number, length: number, type: OscillatorType = "sine") => {
+    const osc = ctx.createOscillator();
+    osc.type = type;
+    osc.frequency.setValueAtTime(frequency, at);
+    const level = ctx.createGain();
+    level.gain.setValueAtTime(0, at);
+    level.gain.linearRampToValueAtTime(peak, at + 0.002);
+    level.gain.exponentialRampToValueAtTime(0.0001, at + length);
+    osc.connect(level).connect(out);
+    osc.start(at);
+    osc.stop(at + length + 0.02);
+  };
+  partial(pitch, 0.28, ring); // the note itself
+  partial(pitch * 3, 0.08, ring * 0.3); // the bar's overtone
+  partial(pitch * 4, 0.06, 0.025, "triangle"); // the mallet
 }
