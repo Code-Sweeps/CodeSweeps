@@ -48,12 +48,15 @@ export class Odometry {
 export interface TrackedRobot extends Robot {
   readonly lastLeft: number;
   readonly lastRight: number;
+  /** Hear every song played, e.g. to check 🔔 spots. Returns an unsubscribe function. */
+  onSound(cb: (id: number) => void): () => void;
 }
 
 /** Wraps a robot to remember the last wheel speeds sent (for Odometry). */
 export function withCommandTracking(robot: Robot): TrackedRobot {
   let left = 0;
   let right = 0;
+  const soundListeners = new Set<(id: number) => void>();
   return {
     drive(l, r) {
       left = l;
@@ -64,7 +67,16 @@ export function withCommandTracking(robot: Robot): TrackedRobot {
       left = right = 0;
       robot.stop();
     },
-    sound: (id) => robot.sound(id),
+    sound: (id) => {
+      robot.sound(id);
+      soundListeners.forEach((cb) => cb(id));
+    },
+    onSound(cb) {
+      soundListeners.add(cb);
+      return () => {
+        soundListeners.delete(cb);
+      };
+    },
     onTelemetry: (cb) => robot.onTelemetry(cb),
     get lastLeft() {
       return left;
