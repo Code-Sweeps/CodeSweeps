@@ -4,6 +4,7 @@ import fs from "node:fs";
 import https from "node:https";
 import os from "node:os";
 import path from "node:path";
+import tls from "node:tls";
 import { after, before, describe, it } from "node:test";
 import { fileURLToPath } from "node:url";
 import { WebSocket } from "ws";
@@ -122,7 +123,51 @@ describe("relay server", () => {
     const body = await httpsGet(`${baseWss.replace("wss", "https")}/capture/index.html`);
     assert.match(body, /cap/);
   });
+
+  it("answers 400 to a URL it can't decode and keeps running", async () => {
+    const res = await httpsRequest(`${baseWss.replace("wss", "https")}/%ZZ`);
+    assert.equal(res.status, 400);
+    const body = await httpsGet(`${baseWss.replace("wss", "https")}/capture/index.html`);
+    assert.match(body, /cap/);
+  });
+
+  it("survives a broken WebSocket frame from the phone", async () => {
+    await sendBrokenFrame(18443);
+    const body = await httpsGet(`${baseWss.replace("wss", "https")}/capture/index.html`);
+    assert.match(body, /cap/);
+  });
 });
+
+/** Open /phone by hand and send a frame with an opcode that doesn't exist. */
+function sendBrokenFrame(port) {
+  return new Promise((resolve, reject) => {
+    const s = tls.connect(port, "127.0.0.1", { rejectUnauthorized: false }, () => {
+      s.write(
+        "GET /phone HTTP/1.1\r\nHost: localhost\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+          "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n",
+      );
+      s.once("data", () => {
+        s.write(Buffer.from([0x83, 0x80, 0, 0, 0, 0])); // FIN + opcode 3, masked, empty
+        setTimeout(() => {
+          s.destroy();
+          resolve();
+        }, 300);
+      });
+    });
+    s.on("error", reject);
+  });
+}
+
+function httpsRequest(url) {
+  return new Promise((resolve, reject) => {
+    https
+      .get(url, { rejectUnauthorized: false }, (res) => {
+        res.resume();
+        res.on("end", () => resolve({ status: res.statusCode }));
+      })
+      .on("error", reject);
+  });
+}
 
 function walkFiles(dir) {
   const out = [];
