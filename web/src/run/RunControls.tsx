@@ -16,6 +16,7 @@ export type { Target };
 const STATUS_TEXT: Record<RunStatus, string> = {
   idle: "Ready",
   running: "Running…",
+  rewinding: "Going back…",
   finished: "Done!",
   stopped: "Stopped",
   error: "Oops",
@@ -27,13 +28,15 @@ export interface RunControlsProps {
   status: RunStatus;
   /** The real robot's connection. Only matters when `target` is "real". */
   link: ConnectionStatus;
+  /** Run is off until the robot is carried back to the start. */
+  blocked?: boolean;
   onRun(): void;
   onStop(): void;
   onTargetChange(target: Target): void;
 }
 
-export default function RunControls({ target, status, link, onRun, onStop, onTargetChange }: RunControlsProps) {
-  const { canRun, reason } = runState(target, status, link);
+export default function RunControls({ target, status, link, blocked = false, onRun, onStop, onTargetChange }: RunControlsProps) {
+  const { canRun, reason } = runState(target, status, link, blocked);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {

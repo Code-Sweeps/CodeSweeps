@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
+import CodeEditor from "../blocks/CodeEditor";
+import { generatePython } from "../blocks/python";
+import { compilePython, lineOfBlockId, pythonToBlocks } from "../blocks/pythonToBlocks";
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
 import { generateProgram } from "../blocks/blocks";
@@ -24,7 +27,7 @@ import Confetti from "./Confetti";
 
 // One level (or free play): blocks on the left, the track, camera and results
 // on the right. Programs run on the simulator by default; the real robot is a
-// deliberate switch in the toolbar.
+// deliberate switch in the toolbar (RunControls).
 //
 // Where the robot's position comes from:
 // - Levels (both robots) and free play on the real robot: odometry from the
@@ -56,6 +59,10 @@ const fontsReady: Promise<unknown> =
         new Promise((r) => setTimeout(r, 1500)),
       ])
     : Promise.resolve();
+
+// The fake robot drives at real speed, so it can rewind as fast as the runtime
+// allows. The real robot keeps the runtime's lower reverse-speed cap.
+const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { rewindMaxSpeed: 500 }, real: {} };
 
 /** ESP32 in access-point mode is 192.168.4.1; on our router it gets another address. */
 const DEFAULT_ESP32_URL = "ws://192.168.4.1:81";
@@ -127,10 +134,21 @@ interface Props {
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const s = getSession();
   const { fake, real } = s;
-  const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
   const [target, setTarget] = useState<Target>(s.target);
+  const robot = s.tracked[target];
   const [link, setLink] = useState<ConnectionStatus>(() => real.getStatus());
   const [url, setUrl] = useState<string>(() => real.getUrl() ?? loadUrl());
+  const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
+  // Advanced mode: kids type Python instead of using blocks.
+  const [mode, setMode] = useState<"blocks" | "code">("blocks");
+  const modeRef = useRef(mode); // for the runner's highlight callback
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+  const [pythonCode, setPythonCode] = useState("");
+  const [activeLine, setActiveLine] = useState<number | null>(null);
+  const blockCountRef = useRef(0); // blocks in the program that is running
+  const allowed = level ? level.blocks : null;
   const [status, setStatus] = useState<RunStatus>("idle");
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<string[]>([]);
@@ -142,6 +160,8 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [showHint, setShowHint] = useState(false);
   const [fontLoaded, setFontLoaded] = useState(false);
   const [wins, setWins] = useState(0); // replays the confetti on each win
+  const [needsPlacing, setNeedsPlacing] = useState(false); // a rewind couldn't finish
+  const [backingUp, setBackingUp] = useState(false); // both wheels in reverse
 
   useEffect(() => {
     let alive = true;
@@ -154,27 +174,35 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [odometry] = useState(() => new Odometry());
   const [tracker] = useState(() => (level ? new PathTracker(pathMm(level), toleranceMm(level)) : null));
   const runningRef = useRef(false);
-  const targetRef = useRef<Target>(target);
+  const rewindingRef = useRef(false);
 
   // One runner per robot; the active one follows the toolbar switch.
   const [runners] = useState(() => {
     const events: RuntimeEvents = {
-      onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
+      onHighlight: (id) => {
+        if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
+        else workspaceRef.current?.highlightBlock(id);
+      },
       onStatus: (st, m) => {
+        if (st === "error" && rewindingRef.current) setNeedsPlacing(true);
         setStatus(st);
         setMessage(m ?? "");
         runningRef.current = st === "running";
+        rewindingRef.current = st === "rewinding";
         if (st === "finished") judgeFinish();
       },
     };
-    return { sim: new ProgramRunner(s.tracked.sim, events), real: new ProgramRunner(s.tracked.real, events) };
+    return {
+      sim: new ProgramRunner(s.tracked.sim, events, RUNTIME_OPTIONS.sim),
+      real: new ProgramRunner(s.tracked.real, events, RUNTIME_OPTIONS.real),
+    };
   });
   const runner = runners[target];
 
   function judgeFinish() {
     if (!level || !tracker || tracker.state === "off") return;
     if (tracker.reachedGoal(odometry.pose)) {
-      const blocks = workspaceRef.current?.getAllBlocks(false).length ?? 0;
+      const blocks = blockCountRef.current;
       const bonus = level.bonusBlocks !== undefined && blocks <= level.bonusBlocks;
       setResult({ kind: "success", bonus, blocks, bonusBlocks: level.bonusBlocks });
       setWins((w) => w + 1);
@@ -210,12 +238,21 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     fake.setWorld(level ? null : DEFAULT_WORLD);
   }, [fake, level]);
 
-  // Follow the active robot: update the pose, the trail, and check the path.
+  // Follow the robot: update the pose, the trail, and check the path.
   useEffect(() => {
-    const robot = s.tracked[target];
     return robot.onTelemetry((t) => {
       const p = odometry.update(t, robot.lastLeft, robot.lastRight);
       setPose({ ...p });
+      setBackingUp(robot.lastLeft < 0 && robot.lastRight < 0);
+      if (rewindingRef.current) {
+        // Rub out the line behind the robot as it backs along it.
+        setTrail((tr) => {
+          let n = tr.length;
+          while (n > 0 && Math.hypot(tr[n - 1].x - p.x, tr[n - 1].y - p.y) < 25) n--;
+          return n === tr.length ? tr : tr.slice(0, n);
+        });
+        return;
+      }
       if (!runningRef.current) return;
       setTrail((tr) => {
         const last = tr[tr.length - 1];
@@ -224,23 +261,46 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       if (tracker && tracker.state === "on" && tracker.update(p).state === "off") {
         setOffTrack(true);
         setResult({ kind: "off" });
-        runners[target].stop();
+        runner.stop();
       }
     });
-  }, [s, target, odometry, runners, tracker]);
+  }, [robot, odometry, runner, tracker]);
 
-  /** Put the robot back at the start and clear the last attempt. */
-  const resetAttempt = useCallback(() => {
-    stopAll();
-    if (targetRef.current === "sim") fake.reset(); // the real robot gets carried back to the start instead
+  /** Clear the last attempt. The robot is at the start. */
+  const clearAttempt = useCallback(() => {
     odometry.reset();
     tracker?.reset();
     setPose(ORIGIN);
     setTrail([]);
     setOffTrack(false);
     setResult(null);
+    setNeedsPlacing(false);
+  }, [odometry, tracker]);
+
+  /** The robot was put on the start by hand (or a new level opened). */
+  const placedOnStart = useCallback(() => {
+    stopAll();
+    runners.sim.clearHistory();
+    runners.real.clearHistory();
+    fake.reset(); // the pretend robot "gets carried"; the real one is moved by hand
+    clearAttempt();
     setLog([]);
-  }, [stopAll, fake, odometry, tracker]);
+  }, [stopAll, runners, fake, clearAttempt]);
+
+  /** Drive back along the path to the start, then maybe do something. */
+  const goBack = useCallback(
+    (then?: () => void) => {
+      setResult(null);
+      setOffTrack(false);
+      setNeedsPlacing(false);
+      runner.rewind(() => {
+        if (runner === runners.sim) fake.reset(); // the pretend robot ends within a few mm; snap away the rounding
+        clearAttempt();
+        then?.();
+      });
+    },
+    [runner, runners, fake, clearAttempt],
+  );
 
   const onReady = useCallback(
     (ws: Blockly.WorkspaceSvg) => {
@@ -252,12 +312,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           loadProgram: (json: object) => Blockly.serialization.workspaces.load(json, ws),
         });
       }
-      resetAttempt();
+      placedOnStart();
       ws.updateToolbox(toolboxFor(level ? level.blocks : null));
       ws.clear();
       Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
     },
-    [level, resetAttempt],
+    [level, placedOnStart],
   );
 
   const run = () => {
@@ -268,21 +328,62 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       setMessage(ASLEEP_MSG);
       return;
     }
-    resetAttempt();
-    const program = generateProgram(ws);
+    let program: string;
+    if (mode === "code") {
+      const compiled = compilePython(pythonCode, allowed);
+      if (compiled.errors.length > 0) {
+        setMessage(compiled.errors[0].message);
+        return;
+      }
+      blockCountRef.current = compiled.blockCount;
+      program = compiled.program;
+    } else {
+      program = generateProgram(ws);
+      blockCountRef.current = ws.getAllBlocks(false).length;
+    }
     setCode(program);
-    runner.run(program);
+    // Every try starts from the start: if the robot isn't there, drive back first.
+    if (runner.canRewind) {
+      goBack(() => runner.run(program));
+    } else {
+      clearAttempt();
+      setLog([]);
+      runner.run(program);
+    }
+  };
+
+  /** Blocks -> Python, or Python -> blocks. */
+  const toggleMode = () => {
+    const ws = workspaceRef.current;
+    if (!ws) return;
+    runner.stop();
+    if (mode === "blocks") {
+      setPythonCode(generatePython(ws));
+      setMode("code");
+      return;
+    }
+    const { json, errors } = pythonToBlocks(pythonCode, allowed);
+    if (errors.length > 0) {
+      const ok = window.confirm(
+        `${errors[0].message}\n\nYour code can't turn into blocks until that's fixed. Go back to the blocks you had before?`,
+      );
+      if (!ok) return;
+    } else {
+      ws.clear();
+      Blockly.serialization.workspaces.load(json, ws);
+    }
+    setMode("blocks");
+    // Blockly was hidden; let it measure its area again once it's visible.
+    requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
   const switchTarget = (t: Target) => {
     if (t === target) return;
-    stopAll();
     rememberTarget(t);
-    targetRef.current = t;
     setTarget(t);
     setStatus("idle");
     setMessage("");
-    resetAttempt();
+    placedOnStart(); // stops both robots; the other robot's path doesn't apply
   };
 
   const connect = () => {
@@ -298,6 +399,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const shownStatus: RunStatus = stale ? "idle" : status;
   const shownMessage = stale ? "" : message;
   const showArena = target === "sim" && !level;
+
+  const busy = status === "running" || status === "rewinding";
+  const canGoBack = !busy && !needsPlacing && runner.canRewind;
+
   const range = rangeOf(level?.range);
 
   return (
@@ -317,10 +422,23 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             <strong>Free play</strong>
           )}
         </div>
+        <button
+          className="btn btn-small"
+          aria-pressed={mode === "code"}
+          onClick={toggleMode}
+          disabled={!fontLoaded}
+          title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
+        >
+          {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
+        </button>
+        <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
+          ↺ Back to start
+        </button>
         <RunControls
           target={target}
           status={shownStatus}
           link={link}
+          blocked={needsPlacing}
           onRun={run}
           onStop={stopAll}
           onTargetChange={switchTarget}
@@ -328,7 +446,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </div>
 
       <main className="main">
-        {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        <div className="editor-slot" hidden={mode === "code"}>
+          {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        </div>
+        {mode === "code" && (
+          <CodeEditor value={pythonCode} onChange={setPythonCode} allowed={allowed} activeLine={activeLine} />
+        )}
 
         <aside className="panel">
           {target === "real" && (
@@ -386,6 +509,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                 pose={pose}
                 trail={trail}
                 offTrack={offTrack}
+                rewinding={status === "rewinding" && backingUp}
               />
             )}
             <CameraView />
@@ -399,9 +523,18 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               {result.kind === "success" && <Confetti burst={wins} />}
             </div>
           )}
+          {needsPlacing && (
+            <div className="result result-fail">
+              <strong>The robot stopped on the way back.</strong>
+              <span>Carry it to the start, facing the same way, then press the button.</span>
+              <button className="btn btn-small" onClick={placedOnStart}>
+                It's on the start
+              </button>
+            </div>
+          )}
           {result && result.kind !== "success" && (
             <div className="row">
-              <button className="btn btn-small" onClick={resetAttempt}>
+              <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
                 ↺ Try again
               </button>
               {level?.hint && !showHint && (
@@ -412,6 +545,13 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             </div>
           )}
           {showHint && level?.hint && <p className="hint">Hint: {level.hint}</p>}
+          {result?.kind === "success" && (
+            <div className="row">
+              <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
+                ↺ Do it again
+              </button>
+            </div>
+          )}
           {result?.kind === "success" &&
             (nextLevel ? (
               <a className="btn btn-run btn-next" href={href({ page: "play", levelId: nextLevel.id })}>
@@ -423,16 +563,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </a>
             ))}
           {shownMessage && <p className="message">{shownMessage}</p>}
-          {level && target === "real" && (
-            <p className="reset-note">Put the robot back on the start, facing the same way, before each try.</p>
-          )}
-          {showArena && (
-            <div className="row">
-              <button className="btn btn-small" onClick={resetAttempt}>
-                ↺ Reset robot
-              </button>
-            </div>
-          )}
+          <p className="reset-note">
+            The robot drives itself back to the start along its path. Keep the space behind it clear: it can't see
+            backwards.
+          </p>
 
           <details className="debug">
             <summary>For grown-ups: commands and code</summary>

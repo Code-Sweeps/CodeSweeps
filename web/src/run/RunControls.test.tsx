@@ -22,7 +22,7 @@ const buttonTag = (html: string, text: string) => {
 const isDisabled = (html: string, text: string) => /<button[^>]*disabled/.test(buttonTag(html, text));
 
 const targets: Target[] = ["sim", "real"];
-const statuses: RunStatus[] = ["idle", "running", "finished", "stopped", "error"];
+const statuses: RunStatus[] = ["idle", "running", "rewinding", "finished", "stopped", "error"];
 const links: ConnectionStatus[] = ["off", "connecting", "connected", "silent", "reconnecting"];
 
 describe("runState", () => {
@@ -32,6 +32,11 @@ describe("runState", () => {
       expect(runState("sim", "finished", link).canRun).toBe(true);
       expect(runState("sim", "running", link).canRun).toBe(false);
     }
+  });
+
+  it("can't run while the robot drives back to the start, or must be carried there", () => {
+    expect(runState("sim", "rewinding", "off").canRun).toBe(false);
+    expect(runState("sim", "idle", "off", true)).toEqual({ canRun: false, reason: "Put the robot back on the start first." });
   });
 
   it("only runs on the real robot when it is connected", () => {
@@ -88,6 +93,9 @@ describe("chooseTarget", () => {
   }
   it("stops a running program before switching robots", () => {
     expect(choose("running", "sim", "real")).toEqual(["stop", "target:real"]);
+  });
+  it("stops a rewind before switching robots", () => {
+    expect(choose("rewinding", "real", "sim")).toEqual(["stop", "target:sim"]);
   });
   it("just switches when nothing is running", () => {
     expect(choose("idle", "real", "sim")).toEqual(["target:sim"]);

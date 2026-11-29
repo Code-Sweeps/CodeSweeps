@@ -1,0 +1,42 @@
+.code-area {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  background: #fbfcff;
+}
+.code-editor {
+  flex: 1;
+  min-height: 0;
+  font-size: 22px; /* read from across the room on the smartboard */
+}
+.code-editor .cm-editor {
+  height: 100%;
+}
+.code-editor .cm-scroller {
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+  line-height: 1.6;
+}
+.code-editor .cm-running-line {
+  background: #fff3b0;
+  box-shadow: inset 6px 0 0 #ffbf00;
+}
+.code-editor .cm-tooltip-lint {
+  font-size: 17px;
+}
+.code-help {
+  margin: 0;
+  padding: 10px 16px;
+  border-top: 2px solid #dfe5f2;
+  font-size: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+.code-help code {
+  background: #eef1f8;
+  border-radius: 8px;
+  padding: 2px 8px;
+  font-family: ui-monospace, Menlo, Consolas, monospace;
+}

@@ -195,6 +195,9 @@ body {
 .btn-primary {
   background: var(--sky-key);
 }
+.btn-back {
+  background: var(--sky-key);
+}
 .btn-quiet {
   background: var(--paper);
 }
@@ -826,6 +829,9 @@ body {
 .status-running {
   background: var(--sky-key);
 }
+.status-rewinding {
+  background: var(--butter-key, #ffd166);
+}
 .status-finished {
   background: var(--mint-key);
 }
@@ -844,6 +850,15 @@ body {
 .blockly-area {
   flex: 1;
   min-width: 0;
+}
+/* Holds the block editor; hidden (but kept) while advanced mode shows code. */
+.editor-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.editor-slot[hidden] {
+  display: none;
 }
 .panel {
   width: clamp(460px, 46vw, 900px);
@@ -1111,4 +1126,20 @@ body {
   font-size: 15px;
   color: var(--muted);
   margin: 0;
+}
+
+/* ---- rewind: the robot backs along its path to the start ---- */
+@keyframes rewind-nudge {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.rewind-chevron {
+  animation: rewind-nudge 0.5s ease-in-out infinite alternate;
+}
+.result .btn {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rewind-chevron { animation: none; }
 }
