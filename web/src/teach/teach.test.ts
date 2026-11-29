@@ -1,24 +1,24 @@
 import { describe, expect, it } from "vitest";
-import { MAX_NAME_LENGTH, checkName, normalizeName } from "./validate";
+import { MAX_NAME_LENGTH, checkName, normaliseName } from "./validate";
 
-describe("normalizeName", () => {
+describe("normaliseName", () => {
   it("turns spaces into underscores as the kid types", () => {
-    expect(normalizeName("water bottle")).toBe("water_bottle");
-    expect(normalizeName("water ")).toBe("water_");
+    expect(normaliseName("water bottle")).toBe("water_bottle");
+    expect(normaliseName("water ")).toBe("water_");
   });
 
   it("lower-cases and drops anything but letters, digits and underscores", () => {
-    expect(normalizeName("My Apple #2!")).toBe("my_apple_2");
-    expect(normalizeName("teddy-bear")).toBe("teddy_bear");
+    expect(normaliseName("My Apple #2!")).toBe("my_apple_2");
+    expect(normaliseName("teddy-bear")).toBe("teddy_bear");
   });
 
   it("never starts with an underscore or doubles one", () => {
-    expect(normalizeName("  red   ball")).toBe("red_ball");
-    expect(normalizeName("__nothing__")).toBe("nothing_");
+    expect(normaliseName("  red   ball")).toBe("red_ball");
+    expect(normaliseName("__nothing__")).toBe("nothing_");
   });
 
   it("stops at the longest allowed name", () => {
-    expect(normalizeName("a".repeat(40))).toHaveLength(MAX_NAME_LENGTH);
+    expect(normaliseName("a".repeat(40))).toHaveLength(MAX_NAME_LENGTH);
   });
 });
 
@@ -38,7 +38,7 @@ describe("checkName", () => {
 
   it("rejects the robot's own word for an empty room", () => {
     expect(checkName("nothing")).toMatchObject({ ok: false });
-    expect(checkName(normalizeName("__nothing__"))).toMatchObject({ ok: false });
+    expect(checkName(normaliseName("__nothing__"))).toMatchObject({ ok: false });
   });
 
   it("needs at least one letter", () => {

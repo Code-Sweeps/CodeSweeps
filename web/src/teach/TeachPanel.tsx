@@ -12,7 +12,7 @@ import {
   vision,
   type CaptureResult,
 } from "../vision";
-import { checkName, normalizeName } from "./validate";
+import { checkName, normaliseName } from "./validate";
 import "./TeachPanel.css";
 
 // Teach mode (Flow A). A student holds an object up to the screen's own
@@ -178,7 +178,7 @@ export default function TeachPanel({ onBack }: Props) {
                 id="teach-name"
                 className="teach-input"
                 value={typed}
-                onChange={(e) => setTyped(normalizeName(e.target.value))}
+                onChange={(e) => setTyped(normaliseName(e.target.value))}
                 placeholder="water_bottle"
                 autoComplete="off"
                 autoCapitalize="none"
