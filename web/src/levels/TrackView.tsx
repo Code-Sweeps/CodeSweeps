@@ -15,6 +15,8 @@ interface Props {
   showRobot?: boolean;
   /** The robot is backing up: tint it and draw arrows behind it. */
   rewinding?: boolean;
+  /** Draw the star's target ring: the robot's centre must stop inside it. */
+  goalRadiusMm?: number;
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -32,6 +34,7 @@ export default function TrackView({
   offTrack,
   showRobot = true,
   rewinding = false,
+  goalRadiusMm,
 }: Props) {
   const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
@@ -105,6 +108,17 @@ export default function TrackView({
               ⭐
             </text>
           )}
+          {end && goalRadiusMm !== undefined && (
+            <circle
+              className="goal-ring"
+              cx={sx(end)}
+              cy={sy(end)}
+              r={goalRadiusMm}
+              fill="none"
+              stroke="#1f2240"
+              strokeWidth={10}
+            />
+          )}
         </>
       )}
 
@@ -165,6 +179,8 @@ export default function TrackView({
             strokeWidth={24}
             strokeLinecap="round"
           />
+          {/* the robot's centre: this is what has to land on the star */}
+          <circle cx={sx(pose)} cy={sy(pose)} r={26} fill={ink} />
         </>
       )}
     </svg>
