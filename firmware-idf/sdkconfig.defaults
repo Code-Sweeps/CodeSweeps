@@ -12,3 +12,9 @@ CONFIG_HTTPD_WS_SUPPORT=y
 # bigger than the default 1 MB app partition, so use the 1.5 MB one.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Skip re-calibrating the PLL at start-up. The PLL also clocks the USB port,
+# and with it on, the console went silent after a reset from USB (flash,
+# monitor). ESP-IDF says to turn it off when the bootloader is v5.2 or newer.
+# [suggested] Found on one board; not yet confirmed as the cause.
+CONFIG_ESP_SYSTEM_BBPLL_RECALIB=n
