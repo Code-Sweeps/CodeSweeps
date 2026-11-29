@@ -76,6 +76,7 @@ How the link behaves:
 
 - **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, the same order as the web app's play-song block). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
 - **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
+- **After a cliff or wheel drop it stays stopped.** The Roomba drops to Passive and the wheels stop. The web app keeps repeating the same drive, but a repeat never puts the Roomba back in Safe mode, so it can't drive on from a stair edge. Only a different move (or a `stop` and then a move) does. The rule is in `main/link.c`.
 - **One controller at a time.** A new connection takes over and the old one is dropped.
 - **No `init` needed.** Connecting sends Start + Safe automatically.
 - The password is stored unencrypted in the ESP32's flash, so use a hotspot or router just for the kit.
@@ -112,6 +113,8 @@ How it works:
 - `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, the web app's four songs, sensor query).
 - `main/main.c`: the command console and start-up.
 - `main/motion.c`, `main/motion.h`: owns the wheels. Ends timed moves, stops on bumps and cliffs, reads the sensors.
+- `main/link.c`, `main/link.h`: decides when a Wi-Fi drive may re-enter Safe mode (only for a new move). Plain C, tested on a laptop.
+- `test/`: host tests for `link.c`. Run `make -C firmware-idf/test`; it needs only a C compiler.
 - `main/wifi.c`, `main/wifi.h`: joins the saved network, reconnects, and announces `roomba.local`.
 - `main/ws_server.c`, `main/ws_server.h`: the WebSocket robot link, the watch link and dry run, and the test page.
 - `main/idf_component.yml`: pulls in the `espressif/mdns` component (downloaded on the first build, needs internet once).

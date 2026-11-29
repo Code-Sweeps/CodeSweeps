@@ -79,14 +79,14 @@ static int cmd_init(int argc, char **argv) {
 static int cmd_forward(int argc, char **argv) {
     const uint32_t ms = arg_ms(argc, argv);
     printf("forward %d mm/s for %lu ms\n", s_speed, (unsigned long)ms);
-    motion_drive(s_speed, s_speed, ms, "done");
+    motion_drive(s_speed, s_speed, true, ms, "done");
     return 0;
 }
 
 static int cmd_backward(int argc, char **argv) {
     const uint32_t ms = arg_ms(argc, argv);
     printf("backward %d mm/s for %lu ms\n", s_speed, (unsigned long)ms);
-    motion_drive(-s_speed, -s_speed, ms, "done");
+    motion_drive(-s_speed, -s_speed, true, ms, "done");
     return 0;
 }
 
@@ -94,7 +94,7 @@ static int cmd_left(int argc, char **argv) {
     const float deg = arg_deg(argc, argv);
     const uint32_t ms = roomba_spin_time_ms(deg, s_speed);
     printf("turn left %.0f deg (%lu ms)\n", deg, (unsigned long)ms);
-    motion_drive(-s_speed, s_speed, ms, "done");
+    motion_drive(-s_speed, s_speed, true, ms, "done");
     return 0;
 }
 
@@ -102,7 +102,7 @@ static int cmd_right(int argc, char **argv) {
     const float deg = arg_deg(argc, argv);
     const uint32_t ms = roomba_spin_time_ms(deg, s_speed);
     printf("turn right %.0f deg (%lu ms)\n", deg, (unsigned long)ms);
-    motion_drive(s_speed, -s_speed, ms, "done");
+    motion_drive(s_speed, -s_speed, true, ms, "done");
     return 0;
 }
 

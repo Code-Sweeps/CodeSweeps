@@ -9,6 +9,7 @@
 #include <sys/socket.h>
 #include <unistd.h>
 #include "cJSON.h"
+#include "link.h"
 #include "board_io.h"
 #include "esp_http_server.h"
 #include "esp_timer.h"
@@ -233,6 +234,11 @@ static void on_button_ack(int seq) {
 
 // ---- Commands in ----------------------------------------------------------
 
+// What the controller last asked the wheels to do, so a repeated drive never
+// re-enters Safe mode after a cliff (link.h). Only touched on the server task,
+// where every controller message and connection is handled.
+static link_t s_link;
+
 static int clamp_speed(double v) {
     if (v > ROOMBA_MAX_SPEED) return ROOMBA_MAX_SPEED;
     if (v < -ROOMBA_MAX_SPEED) return -ROOMBA_MAX_SPEED;
@@ -262,8 +268,11 @@ static void handle_message(const char *text) {
         if (cJSON_IsNumber(l) && cJSON_IsNumber(r)) {
             const int left = clamp_speed(l->valuedouble);
             const int right = clamp_speed(r->valuedouble);
-            // Each drive buys WS_WATCHDOG_MS more. The web app repeats it every 200 ms.
-            if (!dry) motion_drive(left, right, WS_WATCHDOG_MS, "no command from Wi-Fi for 500 ms");
+            // Each drive buys WS_WATCHDOG_MS more. The web app repeats it every 200 ms;
+            // only a change of speeds is a new move. Tracked in dry run too, so
+            // switching it off doesn't turn a repeat into a new move.
+            const bool new_move = link_drive(&s_link, left, right);
+            if (!dry) motion_drive(left, right, new_move, WS_WATCHDOG_MS, "no command from Wi-Fi for 500 ms");
             note_drive(left, right);
             tell_watchers("{\"type\":\"cmd\",\"cmd\":\"drive\",\"left\":%d,\"right\":%d,\"t\":%lld}",
                           left, right, now_ms());
@@ -271,6 +280,7 @@ static void handle_message(const char *text) {
             ignored("drive without numbers for left and right");
         }
     } else if (strcmp(cmd->valuestring, "stop") == 0) {
+        link_stop(&s_link);  // the move is over: the same speeds again are a new one
         if (!dry) motion_stop();
         note_drive(0, 0);
         tell_watchers("{\"type\":\"cmd\",\"cmd\":\"stop\",\"t\":%lld}", now_ms());
@@ -343,6 +353,7 @@ static esp_err_t ws_handler(httpd_req_t *req) {
             printf("\nws: controller connected%s\n", atomic_load(&s_dry_run) ? " (dry run)" : "");
         }
         note_drive(0, 0);
+        link_init(&s_link);  // this controller's first drive is a new move
         if (!atomic_load(&s_dry_run)) {
             motion_stop();
             roomba_start_safe();  // so nobody has to type `init`
