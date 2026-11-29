@@ -83,7 +83,7 @@ describe("levels", () => {
     expect(await attemptPython(square, longhand)).toBe("too-many-blocks");
   }, 20000);
 
-  describe("🔔 spots", () => {
+  describe("bell spots", () => {
     const bell = LEVELS[2]; // play "beep beep" on the star
     const mail = LEVELS[6]; // two bells along the way
 
@@ -97,7 +97,7 @@ describe("levels", () => {
       ).toBe("wrong-song");
     }, 20000);
 
-    it("the song has to play on the 🔔, not somewhere else", async () => {
+    it("the song has to play on the bell, not somewhere else", async () => {
       expect(
         await attemptPython(bell, py("move_forward(2)", 'play_song("beep beep")', "move_forward(2)", "turn_left()", "move_forward(3)")),
       ).toBe("silent");
@@ -112,7 +112,7 @@ describe("levels", () => {
       ).toBe("goal");
     }, 20000);
 
-    it("every 🔔 needs its own song", async () => {
+    it("every bell needs its own song", async () => {
       const onlyFirst = py(
         "move_forward(4)",
         'play_song("beep beep")',

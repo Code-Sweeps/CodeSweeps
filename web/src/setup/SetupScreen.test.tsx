@@ -31,7 +31,7 @@ describe("SetupScreen", () => {
   it("has the robot choice, the address with a beep, a camera test and a reset", () => {
     const html = renderToStaticMarkup(<SetupScreen />);
     expect(html).toMatch(/role="radiogroup" aria-label="Where programs run"/);
-    expect(html).toMatch(/aria-checked="true" class="on">🖥 Simulator only/);
+    expect(html).toMatch(/aria-checked="true" class="on"><svg[^>]*>.*?<\/svg> Simulator only/);
     expect(html).toMatch(/id="esp32-url"/);
     expect(html).toMatch(/Beep the robot/);
     expect(html).toMatch(/aria-label="Live phone camera"/);
@@ -40,6 +40,6 @@ describe("SetupScreen", () => {
 
   it("shows the real robot as chosen once the teacher picks it", () => {
     setTarget("real");
-    expect(renderToStaticMarkup(<SetupScreen />)).toMatch(/aria-checked="true" class="on">🤖 Real robot/);
+    expect(renderToStaticMarkup(<SetupScreen />)).toMatch(/aria-checked="true" class="on"><svg[^>]*>.*?<\/svg> Real robot/);
   });
 });

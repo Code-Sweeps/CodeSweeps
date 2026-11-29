@@ -7,7 +7,7 @@ import { FREE_PLAY_AREA, FREE_PLAY_STAR, placeStar } from "./levels";
 // No DOM library in this project, so these check the server-rendered SVG.
 
 const base = { toleranceMm: 150, stepMm: 100, pose: { x: 0, y: 0, heading: 0 }, trail: [], offTrack: false };
-const stars = (html: string) => (html.match(/⭐/g) ?? []).length;
+const stars = (html: string) => (html.match(/class="lucide lucide-star map-star"/g) ?? []).length;
 
 describe("TrackView", () => {
   it("draws free play's star, on the same grid as the levels, with no path", () => {

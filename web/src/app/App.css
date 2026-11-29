@@ -465,7 +465,7 @@ body {
   min-width: 0;
 }
 .playground-side .row {
-  flex-wrap: nowrap;
+  flex-wrap: wrap; /* so "Again" moves to the next line instead of off the card */
 }
 .playground-side .row .btn {
   min-height: 48px;
@@ -1373,4 +1373,48 @@ svg.track {
   clip: rect(0 0 0 0);
   white-space: nowrap;
   border: 0;
+}
+
+/* ---- icons (Lucide line icons, in place of emoji) ---- */
+.icon,
+.btn > svg,
+.chip > svg,
+.view-switch svg {
+  width: 1.1em;
+  height: 1.1em;
+  flex: none;
+  vertical-align: -0.18em;
+  stroke-width: 2.5;
+}
+.btn > svg {
+  margin-right: 0.35em;
+}
+.key svg {
+  width: 44px;
+  height: 44px;
+}
+/* The goal star: filled gold with an ink outline, like the stickers. */
+.star-icon {
+  fill: #ffcf4a;
+  stroke: var(--ink);
+  stroke-width: 1.6;
+}
+.floor-star .star-icon {
+  width: 44px;
+  height: 44px;
+  display: block;
+}
+.mini-block {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.btn > svg.after {
+  margin: 0 0 0 0.35em;
+}
+.bonus-goal .icon,
+.result .icon,
+.level-badges .icon,
+.level-status .icon {
+  vertical-align: -0.2em;
 }

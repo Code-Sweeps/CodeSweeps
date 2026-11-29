@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { Check, Play, RotateCcw, Square } from "lucide-react";
 import type { RunStatus } from "../runtime/runtime";
 import { isStopKey, runLabel, runState, type Target } from "./runControlsLogic";
 import type { ConnectionStatus } from "../robot/esp32Robot";
@@ -64,12 +65,18 @@ export default function RunControls({ target, status, link, blocked = false, onR
         disabled={!canRun}
         aria-description={reason || undefined}
       >
-        {label.tone === "busy" ? <span className="spinner" aria-hidden /> : <span aria-hidden>{label.icon}</span>}{" "}
+        {label.tone === "busy" ? <span className="spinner" aria-hidden /> : <RunIcon icon={label.icon} />}{" "}
         {label.text}
       </button>
       <button className="btn btn-stop run-btn run-btn-stop" onClick={onStop}>
-        <span aria-hidden>■</span> STOP
+        <Square aria-hidden fill="currentColor" /> STOP
       </button>
     </div>
   );
+}
+
+function RunIcon({ icon }: { icon: "play" | "busy" | "back" | "done" }) {
+  if (icon === "back") return <RotateCcw aria-hidden />;
+  if (icon === "done") return <Check aria-hidden />;
+  return <Play aria-hidden fill="currentColor" />;
 }

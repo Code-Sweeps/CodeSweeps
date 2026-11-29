@@ -1,7 +1,7 @@
 /** A point in "steps" relative to where the robot starts. */
 export type StepPoint = [forward: number, left: number];
 
-/** A 🔔 on the map: the robot has to stop on it and play this song. */
+/** A bell on the map: the robot has to stop on it and play this song. */
 export interface SoundStop {
   at: StepPoint;
   /** Song id, as in SONGS (blocks/blocks.ts). */
@@ -39,7 +39,7 @@ export interface Level {
    * (the start block counts). Set it so only a repeat fits.
    */
   maxBlocks?: number;
-  /** 🔔 spots, in the order the path reaches them. */
+  /** bell spots, in the order the path reaches them. */
   soundStops?: SoundStop[];
   /** One hint (teacher-made levels). Built-in levels use `hints`. */
   hint?: string;

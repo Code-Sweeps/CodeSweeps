@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Camera } from "lucide-react";
 import { seesText, type PredictionSource, type VisionResult } from "./robotSeesText";
 import "./RobotSees.css";
 
@@ -28,14 +29,14 @@ export default function RobotSees({ source }: RobotSeesProps) {
   if (!source) {
     return (
       <p className="robot-sees robot-sees-off" role="status">
-        <span aria-hidden>👁</span> Camera is off
+        <Camera className="icon" aria-hidden /> Camera is off
       </p>
     );
   }
   const seen = Boolean(latest?.variable);
   return (
     <p className={`robot-sees ${seen ? "robot-sees-on" : ""}`} role="status" aria-live="polite">
-      <span aria-hidden>👁</span> Robot sees: <strong>{seesText(latest)}</strong>
+      <Camera className="icon" aria-hidden /> Robot sees: <strong>{seesText(latest)}</strong>
     </p>
   );
 }

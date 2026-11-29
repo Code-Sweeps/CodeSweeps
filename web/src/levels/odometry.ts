@@ -48,7 +48,7 @@ export class Odometry {
 export interface TrackedRobot extends Robot {
   readonly lastLeft: number;
   readonly lastRight: number;
-  /** Hear every song played, e.g. to check 🔔 spots. Returns an unsubscribe function. */
+  /** Hear every song played, e.g. to check bell spots. Returns an unsubscribe function. */
   onSound(cb: (id: number) => void): () => void;
 }
 

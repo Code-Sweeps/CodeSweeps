@@ -4,10 +4,10 @@ import { PathTracker, type Pt, type TrackState } from "./pathTracker";
 import type { Level } from "./types";
 import { DEFAULT_CONFIG } from "../runtime/runtime";
 
-// Judges one try at a level: the path (via PathTracker), the 🔔 spots and the
+// Judges one try at a level: the path (via PathTracker), the bell spots and the
 // block limit. Same code for the play page and the tests.
 
-/** A 🔔 spot in mm, and whether the right song was played on it. */
+/** A bell spot in mm, and whether the right song was played on it. */
 export interface StopState {
   at: Pt;
   song: number;
@@ -21,9 +21,9 @@ export type Verdict =
   | { kind: "off" }
   | { kind: "short" }
   | { kind: "past" }
-  /** Reached the star, but a 🔔 didn't get its song. */
+  /** Reached the star, but a bell didn't get its song. */
   | { kind: "silent"; stop: number; song: number }
-  /** Reached the star, but a 🔔 got the wrong song. */
+  /** Reached the star, but a bell got the wrong song. */
   | { kind: "wrong-song"; stop: number; song: number; played: number };
 
 /** Null if the program fits the level's block limit, otherwise the limit. */
@@ -65,7 +65,7 @@ export class LevelJudge {
     return this.tracker.update(pose).state;
   }
 
-  /** A song was played with the robot at `pose`. Songs away from a 🔔 don't matter. */
+  /** A song was played with the robot at `pose`. Songs away from a bell don't matter. */
   heard(song: number, pose: Pose): void {
     this._stops = this._stops.map((s) => {
       if (Math.hypot(pose.x - s.at.x, pose.y - s.at.y) > GOAL_RADIUS_MM) return s;

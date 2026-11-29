@@ -1,4 +1,5 @@
 import { useRef, type KeyboardEvent, type PointerEvent } from "react";
+import { Bell, Check, Star, type LucideIcon } from "lucide-react";
 import type { Pose } from "../robot/fakeRobot";
 import type { Pt } from "./pathTracker";
 
@@ -16,7 +17,7 @@ interface Props {
   showRobot?: boolean;
   /** The robot is backing up: tint it and draw arrows behind it. */
   rewinding?: boolean;
-  /** 🔔 spots: where the robot must stop and play a song. */
+  /** Bell spots: where the robot must stop and play a song. */
   stops?: { at: Pt; label: string; done: boolean }[];
   /** A star to drive to when there is no path (free play). Levels put theirs at the path's end. */
   star?: Pt | null;
@@ -202,16 +203,7 @@ export default function TrackView({
           {dots.map((d, i) => (
             <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#4f74c4" />
           ))}
-          {end && (
-            <text
-              x={sx(end)}
-              y={sy(end) + 70}
-              fontSize={200}
-              textAnchor="middle"
-            >
-              ⭐
-            </text>
-          )}
+          {end && <MapStar x={sx(end)} y={sy(end)} />}
           {stops.map((st, i) => {
             // A bell on the star sits beside it, so both stay visible.
             const onEnd = end && Math.hypot(st.at.x - end.x, st.at.y - end.y) < 1;
@@ -219,12 +211,15 @@ export default function TrackView({
             const by = sy(st.at) + (onEnd ? -40 : 0);
             return (
               <g key={i} className={`sound-stop ${st.done ? "is-done" : ""}`}>
-                {!onEnd && (
-                  <circle cx={sx(st.at)} cy={sy(st.at)} r={110} fill={st.done ? "#c9f2dc" : "#fff3c4"} stroke="#1f2240" strokeWidth={10} />
-                )}
-                <text x={bx} y={by + 50} fontSize={onEnd ? 130 : 150} textAnchor="middle">
-                  {st.done ? "✅" : "🔔"}
-                </text>
+                <circle
+                  cx={bx}
+                  cy={by}
+                  r={onEnd ? 80 : 110}
+                  fill={st.done ? "#c9f2dc" : "#fff3c4"}
+                  stroke="#1f2240"
+                  strokeWidth={10}
+                />
+                <MapIcon icon={st.done ? Check : Bell} x={bx} y={by} size={onEnd ? 100 : 130} />
                 <text
                   x={bx}
                   y={by + (onEnd ? 150 : 185)}
@@ -254,9 +249,7 @@ export default function TrackView({
           aria-label={onStarMove ? `Star: ${starWords(star, stepMm)}. Use the arrow keys to move it.` : undefined}
           onKeyDown={onStarKey}
         >
-          <text x={sx(star)} y={sy(star) + 70} fontSize={200} textAnchor="middle">
-            ⭐
-          </text>
+          <MapStar x={sx(star)} y={sy(star)} />
         </g>
       )}
 
@@ -350,4 +343,27 @@ function stepDots(path: Pt[], stepMm: number): Pt[] {
     }
   }
   return out;
+}
+
+/** A Lucide icon centred on (x, y) on the map, drawn in ink. */
+function MapIcon({ icon: Icon, x, y, size }: { icon: LucideIcon; x: number; y: number; size: number }) {
+  return <Icon x={x - size / 2} y={y - size / 2} width={size} height={size} color="#1f2240" strokeWidth={2.4} aria-hidden />;
+}
+
+/** The goal star: gold with an ink outline. */
+function MapStar({ x, y }: { x: number; y: number }) {
+  const size = 200;
+  return (
+    <Star
+      className="map-star"
+      x={x - size / 2}
+      y={y - size / 2}
+      width={size}
+      height={size}
+      fill="#ffcf4a"
+      color="#1f2240"
+      strokeWidth={1.6}
+      aria-hidden
+    />
+  );
 }

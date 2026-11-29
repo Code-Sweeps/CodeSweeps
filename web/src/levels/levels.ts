@@ -18,7 +18,7 @@ const py = (...lines: string[]) => lines.join("\n") + "\n";
 
 // Every level offers a few blocks it doesn't need, so kids pick the right ones.
 // Starter levels offer the 90° turns; from Explorer on, every turn block
-// ("turn" = ⬅ ↖ ↗ ➡ ⬇).
+// ("turn" = all five turn blocks).
 const MOVES = ["move_forward", "move_backward", "turn_left", "turn_right"];
 const STARTER_BLOCKS = [...MOVES, "play_song"];
 const ALL_MOVES = ["move_forward", "move_backward", "turn"];
@@ -77,7 +77,7 @@ export const LEVELS: Level[] = [
     title: "Ring the bell",
     range: "starter",
     concept: "Sounds",
-    instructions: "Drive to the star, then play “beep beep” to ring the 🔔!",
+    instructions: "Drive to the star, then play “beep beep” to ring the bell!",
     blocks: STARTER_BLOCKS,
     path: [
       [0, 0],
@@ -87,7 +87,7 @@ export const LEVELS: Level[] = [
     soundStops: [{ at: [4, 3], song: BEEP_BEEP }],
     bonusBlocks: 5,
     hints: [
-      "The 🔔 is on the star. Which block makes a sound?",
+      "The bell is on the star. Which block makes a sound?",
       "Move, turn left, move. Then put a play block at the very end and pick “beep beep”.",
     ],
     answer: py("move_forward(4)", "turn_left()", "move_forward(3)", "play_song(\"beep beep\")"),
@@ -143,7 +143,7 @@ export const LEVELS: Level[] = [
     title: "Ramp to the bell",
     range: "explorer",
     concept: "Diagonals",
-    instructions: "Turn 45° to drive up the ramp, then play “happy” on the 🔔 at the top.",
+    instructions: "Turn 45° to drive up the ramp, then play “happy” on the bell at the top.",
     blocks: EXPLORER_BLOCKS,
     path: [
       [0, 0],
@@ -166,7 +166,7 @@ export const LEVELS: Level[] = [
     title: "Mail route",
     range: "master",
     concept: "Sounds along the way",
-    instructions: "Deliver the mail! Play “beep beep” at the first 🔔 and “happy” at the second, then drive to the star.",
+    instructions: "Deliver the mail! Play “beep beep” at the first bell and “happy” at the second, then drive to the star.",
     blocks: MASTER_BLOCKS,
     path: [
       [0, 0],
@@ -179,8 +179,8 @@ export const LEVELS: Level[] = [
       { at: [4, -4], song: HAPPY },
     ],
     hints: [
-      "Stop right on each 🔔 before you turn.",
-      "Play “beep beep” on the first 🔔 and “happy” on the second. Each play block goes just before a turn.",
+      "Stop right on each bell before you turn.",
+      "Play “beep beep” on the first bell and “happy” on the second. Each play block goes just before a turn.",
     ],
     answer: py("move_forward(4)", "play_song(\"beep beep\")", "turn_right()", "move_forward(4)", "play_song(\"happy\")", "turn_left()", "move_forward(4)"),
   },
