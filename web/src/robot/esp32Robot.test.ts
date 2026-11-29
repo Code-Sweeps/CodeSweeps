@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { createEsp32Robot, parseTelemetry, type WebSocketLike, type Esp32Robot } from "./esp32Robot";
+import { CLOSE_REPLACED, createEsp32Robot, parseTelemetry, type WebSocketLike, type Esp32Robot } from "./esp32Robot";
 import { MM_PER_COUNT } from "./encoders";
 import { ProgramRunner, type RunStatus } from "../runtime/runtime";
 import type { Telemetry } from "./types";
@@ -104,12 +104,12 @@ class FakeSocket implements WebSocketLike {
   close() {
     this.drop();
   }
-  drop() {
+  drop(closeCode?: number) {
     if (this.readyState === 3) return;
     this.readyState = 3;
     this.esp.sockets.delete(this);
-    this.onerror?.({});
-    this.onclose?.({});
+    if (closeCode === undefined) this.onerror?.({});
+    this.onclose?.(closeCode === undefined ? {} : { code: closeCode });
   }
 }
 
@@ -263,6 +263,18 @@ describe("WebSocket robot", () => {
     await new Promise((r) => setTimeout(r, 150)); // a few refused retries
     expect(robot.getStatus()).toBe("reconnecting");
     esp.up = true;
+    await waitFor(() => robot.getStatus() === "connected");
+  });
+
+  it("stops retrying when another tab takes the robot, and takes it back on connect", async () => {
+    const { esp, robot } = setup();
+    await connected(robot);
+    [...esp.sockets][0].drop(CLOSE_REPLACED); // what firmware-idf sends the old tab
+    expect(robot.getStatus()).toBe("replaced");
+    await new Promise((r) => setTimeout(r, 200)); // longer than the retry delay
+    expect(robot.getStatus()).toBe("replaced");
+    expect(esp.sockets.size).toBe(0);
+    robot.connect("ws://roomba.local/ws");
     await waitFor(() => robot.getStatus() === "connected");
   });
 

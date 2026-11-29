@@ -160,8 +160,8 @@ export default function LandingPage({ onDone }: Props) {
   );
 }
 
-/** The robot from above, facing right. Drawn to match the little robot on the levels page. */
-function Robot() {
+/** The robot from above, facing right. Also the brand mark in the site header. */
+export function Robot() {
   return (
     <svg viewBox={`0 0 ${BODY.viewW} ${BODY.viewH}`} focusable="false">
       <circle cx={BODY.cx} cy={BODY.cy + 7} r={BODY.r + 2} fill="#1f2240" />

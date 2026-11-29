@@ -1,4 +1,4 @@
-# Roomba Coder: web app
+# CodeSweep: web app
 
 Kids build programs with Scratch-style blocks; the runtime drives the Roomba.
 See [OVERVIEW.md](../OVERVIEW.md) for the design and the robot contract, and
@@ -14,11 +14,14 @@ npm test         # runtime + code generation tests
 npm run build    # typecheck + production build
 ```
 
+The app connects to the robot by itself when it opens, at `ws://roomba.local/ws`
+(the robot link in `firmware-idf/`). Programs still run in the simulator until
+you choose **Real robot** in **Teacher corner**. If `roomba.local` isn't found,
+type the robot's IP address there, or open `http://localhost:5173/?robot=<esp32-ip>`.
+
 To test the real-robot path without hardware, start the network stub ESP32
-(`cd shared && npm install && npm run fake-esp32`, see `shared/README.md`),
-in **Teacher corner** choose **Real robot** and connect to `localhost`. Opening
-`http://localhost:5173/?robot=<esp32-ip>` fills in the address; the app still
-starts on the simulator until you choose the real robot.
+(`cd shared && npm install && npm run fake-esp32`, see `shared/README.md`) and
+open `http://localhost:5173/?robot=localhost:81`.
 
 Press **Run**: the starter program drives the pretend robot in a square, each
 block lights up while it runs, and the panel shows the commands sent.

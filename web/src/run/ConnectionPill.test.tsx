@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import ConnectionPill from "./ConnectionPill";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 
-const links: ConnectionStatus[] = ["off", "connecting", "connected", "silent", "reconnecting"];
+const links: ConnectionStatus[] = ["off", "connecting", "connected", "silent", "reconnecting", "replaced"];
 
 describe("ConnectionPill", () => {
   it("says Connected only when the robot is connected, and Disconnected otherwise", () => {

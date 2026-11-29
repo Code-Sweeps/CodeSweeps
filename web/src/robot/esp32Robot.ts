@@ -6,7 +6,9 @@ import { playBrowserSong } from "./songs";
 //   sends:    {"cmd":"drive","left":150,"right":150} | {"cmd":"stop"} | {"cmd":"sound","id":0}
 //   receives: {"bumpLeft":false,"bumpRight":true,"encLeft":1234,"encRight":1250} at 10-20 Hz
 //
-// It reconnects by itself if the link drops (after 0.5, 1, 2, then every 4 s).
+// It reconnects by itself if the link drops (after 0.5, 1, 2, then every 4 s),
+// except when the ESP32 says another tab took over (close code 4001): then two
+// open tabs would keep taking the robot from each other.
 // While it's down, commands are dropped: the runtime notices the missing
 // telemetry and stops the program, and the ESP32's 500 ms watchdog stops the
 // wheels on its side.
@@ -24,7 +26,9 @@ export type ConnectionStatus =
   /** Connected, but no telemetry lately (firmware stuck, Roomba asleep or unplugged). */
   | "silent"
   /** The link dropped; trying again. */
-  | "reconnecting";
+  | "reconnecting"
+  /** Another tab took the robot. Not retrying; connect again to take it back. */
+  | "replaced";
 
 export interface Esp32Robot extends Robot {
   /** Connect (or switch) to an ESP32, e.g. "ws://192.168.4.1:81". */
@@ -66,6 +70,8 @@ export interface Esp32RobotOptions {
 }
 
 const OPEN = 1;
+/** Close code the firmware sends to a tab when a newer one takes over. */
+export const CLOSE_REPLACED = 4001;
 
 /**
  * The real robot. Pass the ESP32's address to connect straight away, or null
@@ -138,9 +144,13 @@ export function createEsp32Robot(url: string | null = null, opts: Esp32RobotOpti
       if (sock === s) onMessage(ev.data);
     };
     s.onerror = () => {}; // a close event always follows
-    s.onclose = () => {
+    s.onclose = (ev) => {
       if (sock !== s) return;
       sock = null;
+      if ((ev as { code?: number } | null)?.code === CLOSE_REPLACED) {
+        setStatus("replaced"); // the other tab has it now; don't grab it back
+        return;
+      }
       scheduleRetry();
     };
   };
@@ -260,4 +270,5 @@ export const STATUS_LABEL: Record<ConnectionStatus, string> = {
   connected: "Robot ready",
   silent: "Robot not answering",
   reconnecting: "Lost robot, retrying…",
+  replaced: "Robot in use in another tab",
 };

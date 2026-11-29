@@ -14,8 +14,14 @@ void motion_start(void);
 // Drive the wheels (mm/s) until `duration_ms` from now. Calling it again while
 // moving updates the speeds and pushes the deadline back, which is how the
 // Wi-Fi watchdog works: each command buys another short window.
+//
+// `enter_safe`: send Safe first. The Roomba falls back to Passive after a
+// cliff or wheel drop and then ignores drive commands, so a new move must
+// re-enter Safe. A repeat of the same move must not: the robot may be at a
+// stair edge. The console passes true; Wi-Fi asks link_drive() (link.h).
+//
 // `expire_msg` is printed when the deadline passes; NULL prints nothing.
-void motion_drive(int left, int right, uint32_t duration_ms, const char *expire_msg);
+void motion_drive(int left, int right, bool enter_safe, uint32_t duration_ms, const char *expire_msg);
 
 // Stop now. Returns true if something was moving.
 bool motion_stop(void);

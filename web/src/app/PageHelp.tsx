@@ -8,7 +8,7 @@ import {
   type Spot,
   viewBox,
 } from "./elementHighlight";
-import { PAGE_HELP_STEPS } from "./pageHelpSteps";
+import { PAGE_HELP_STEPS, TUTORIAL_EVENT } from "./pageHelpSteps";
 import TutorialPreview from "./TutorialPreview";
 import "./PageHelp.css";
 
@@ -18,7 +18,11 @@ function askPlayView(view: "code" | "teach") {
   window.dispatchEvent(new CustomEvent("roomba-help", { detail: { view } }));
 }
 
-/** Corner ? — Free play slideshow with element-based (data-help) highlights. */
+/**
+ * The Free play slideshow, with element-based (data-help) highlights. It lives
+ * in the app shell so it survives moving to Free play; the ? button that opens
+ * it sits in the play panel (PlayPage) and sends TUTORIAL_EVENT.
+ */
 export default function PageHelp() {
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
@@ -91,6 +95,16 @@ export default function PageHelp() {
   }, [open, step, spot]);
 
   const close = () => setOpen(false);
+
+  // The ? button in the play panel opens the tutorial from the start, or closes it.
+  useEffect(() => {
+    const toggle = () => {
+      setI(0);
+      setOpen((was) => !was);
+    };
+    window.addEventListener(TUTORIAL_EVENT, toggle);
+    return () => window.removeEventListener(TUTORIAL_EVENT, toggle);
+  }, []);
   const next = () => {
     if (i >= PAGE_HELP_STEPS.length - 1) close();
     else setI((n) => n + 1);
@@ -102,22 +116,6 @@ export default function PageHelp() {
 
   return (
     <>
-      <button
-        type="button"
-        className={`page-help-btn ${open ? "on" : ""}`}
-        aria-label={open ? "Close help" : "Help — Free play tutorial"}
-        aria-pressed={open}
-        onClick={() => {
-          if (open) close();
-          else {
-            setI(0);
-            setOpen(true);
-          }
-        }}
-      >
-        ?
-      </button>
-
       {open && step && (
         <div className="page-help" role="dialog" aria-modal="true" aria-labelledby="page-help-title">
           {spot ? (

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import HomePage from "./HomePage";
-import LandingPage from "./LandingPage";
+import LandingPage, { Robot } from "./LandingPage";
 import PlayPage from "./PlayPage";
 import TeacherCorner from "../levels/TeacherCorner";
 import SetupScreen from "../setup/SetupScreen";
@@ -10,7 +10,7 @@ import { loadCustomLevels } from "../levels/customLevels";
 import { loadProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { go, href, parseRoute, type Route } from "./routes";
-import { getSession } from "./robotSession";
+import { getSession, startRobotLink } from "./robotSession";
 import ConnectionPill from "../run/ConnectionPill";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 import PageHelp from "./PageHelp";
@@ -28,6 +28,8 @@ export default function App() {
   const { real } = getSession();
   const [link, setLink] = useState<ConnectionStatus>(() => real.getStatus());
   useEffect(() => real.onStatus(setLink), [real]);
+  // Find the robot (roomba.local) as soon as the app opens.
+  useEffect(() => startRobotLink(), []);
 
   useEffect(() => {
     const onHash = () => {
@@ -104,9 +106,9 @@ export default function App() {
       <header className="sitebar">
         <a className="brand" href={href({ page: "home" })}>
           <span className="brand-mark" aria-hidden="true">
-            ●
+            <Robot />
           </span>
-          Roomba Coder
+          CodeSweep
         </a>
         <ConnectionPill link={link} />
         <nav className="sitenav" aria-label="Main">

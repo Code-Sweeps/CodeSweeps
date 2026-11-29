@@ -63,3 +63,9 @@ export const PAGE_HELP_STEPS: PageHelpStep[] = [
     body: "Want Seeing blocks? Tap Train it, show the camera an object, then come back to Code to use it.",
   },
 ];
+
+/** Asks the tutorial (PageHelp, in the app shell) to open, or close if it is open. */
+export const TUTORIAL_EVENT = "roomba-tutorial";
+export function toggleTutorial() {
+  window.dispatchEvent(new Event(TUTORIAL_EVENT));
+}
