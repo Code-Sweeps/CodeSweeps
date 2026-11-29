@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import LandingPage from "./LandingPage";
 import { href, parseRoute } from "./routes";
+import { popPitch, startSweepSound } from "./sweepSound";
 import { gulp, itemPose, pull, robotX, sweepDuration, type SweepItem, type SweepLayout } from "./sweep";
 
 // No DOM library in this project, so the page is checked as server-rendered
@@ -92,5 +93,18 @@ describe("sweep", () => {
     const end = robotX(total, layout);
     for (const item of items) expect(pull(end, item, layout.radius)).toBe(1);
     expect(gulp(end, layout, items)).toBe(0);
+  });
+});
+
+describe("sweep sound", () => {
+  it("plays each letter a note higher than the last", () => {
+    const notes = Array.from({ length: 9 }, (_, i) => popPitch(i));
+    for (let i = 1; i < notes.length; i++) expect(notes[i]).toBeGreaterThan(notes[i - 1]);
+    expect(notes[0]).toBeCloseTo(523.25);
+    expect(notes[5]).toBeCloseTo(1046.5); // an octave up after five notes
+  });
+
+  it("does without sound where there is no audio", () => {
+    expect(startSweepSound(2000)).toBeNull();
   });
 });

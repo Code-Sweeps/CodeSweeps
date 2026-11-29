@@ -28,9 +28,9 @@ export interface SweepLayout {
 }
 
 /** How long the robot takes to cross the title once it is up to speed. */
-export const CROSS_MS = 1900;
+export const CROSS_MS = 1450;
 /** How long the robot takes to get up to speed from a standstill. */
-export const RAMP_MS = 380;
+export const RAMP_MS = 300;
 
 /** The robot's cruising speed, px per ms: set so the title always takes the same time to cross. */
 export function cruiseSpeed(layout: SweepLayout): number {

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { href } from "./routes";
 import { gulp, itemPose, robotX, sweepDuration, type SweepItem, type SweepLayout } from "./sweep";
+import { startSweepSound, type SweepSound } from "./sweepSound";
 import "./LandingPage.css";
 
 // The first screen: a robot parked next to the name, and one Go block. Press
@@ -28,7 +29,7 @@ const SCRAPS = [
 /** The robot's body inside its drawing: centre and radius, in the SVG's own units. */
 const BODY = { cx: 62, cy: 62, r: 54, viewW: 128, viewH: 134 };
 /** A beat for the robot to wake up before it sets off, in ms. */
-const WAKE_MS = 220;
+const WAKE_MS = 180;
 /** The page fades out over the last part of the drive, in ms. */
 const FADE_MS = 260;
 
@@ -43,9 +44,16 @@ export default function LandingPage({ onDone }: Props) {
   const robotRef = useRef<HTMLSpanElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
   const frameRef = useRef(0);
+  const soundRef = useRef<SweepSound | null>(null);
 
-  // Stop drawing if the page goes away mid-drive.
-  useEffect(() => () => cancelAnimationFrame(frameRef.current), []);
+  // Stop drawing, and go quiet, if the page goes away mid-drive.
+  useEffect(
+    () => () => {
+      cancelAnimationFrame(frameRef.current);
+      soundRef.current?.stop();
+    },
+    [],
+  );
 
   const start = () => {
     if (running) return;
@@ -78,6 +86,11 @@ export default function LandingPage({ onDone }: Props) {
     });
     const total = WAKE_MS + sweepDuration(layout);
     const began = performance.now();
+    // The motor spins up now; each letter pops as it goes in, one note higher than the last.
+    const sound = startSweepSound(total);
+    soundRef.current = sound;
+    const swallowed = things.map(() => false);
+    let lettersIn = 0;
 
     const draw = (now: number) => {
       const elapsed = now - began;
@@ -88,6 +101,10 @@ export default function LandingPage({ onDone }: Props) {
         const pose = itemPose(x, layout, items[i], i % 2 ? 1 : -1);
         el.style.transform = `translate3d(${pose.dx}px, ${pose.dy}px, 0) rotate(${pose.rotate}deg) scale(${pose.scaleX}, ${pose.scaleY})`;
         el.style.visibility = pose.swallowed ? "hidden" : "";
+        if (pose.swallowed && !swallowed[i]) {
+          swallowed[i] = true;
+          if (el.classList.contains("landing-letter")) sound?.pop(lettersIn++);
+        }
       });
       page.style.opacity = String(Math.min(1, Math.max(0, (total - elapsed) / FADE_MS)));
       if (elapsed < total) {
