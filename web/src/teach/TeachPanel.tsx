@@ -11,7 +11,6 @@ import {
   vision,
   type CaptureResult,
 } from "../vision";
-import { href } from "../app/routes";
 import { checkName, normalizeName } from "./validate";
 import "./TeachPanel.css";
 
@@ -29,7 +28,12 @@ export const PICTURE_GOAL = 15;
 const ROOM_FRAMES = 5;
 const ROOM_GAP_MS = 300;
 
-export default function TeachPanel() {
+interface Props {
+  /** Back to coding, with the taught objects ready in the Seeing menu. */
+  onBack?: () => void;
+}
+
+export default function TeachPanel({ onBack }: Props) {
   const { status, error } = useVisionStatus();
   const labels = useLabels();
   const [typed, setTyped] = useState("");
@@ -38,7 +42,7 @@ export default function TeachPanel() {
   const [lastCapture, setLastCapture] = useState<CaptureResult | null>(null);
   // Done once the empty room is learned, or the step is skipped.
   const [roomReady, setRoomReady] = useState(() => vision().nothingCount > 0);
-  const webcamState = useSyncExternalStore(webcam.onState, webcam.state);
+  const webcamState = useSyncExternalStore(webcam.onState, webcam.state, webcam.state);
   const [roomNote, setRoomNote] = useState("");
   const [roomBusy, setRoomBusy] = useState(false);
 
@@ -104,19 +108,20 @@ export default function TeachPanel() {
   const onRobot = !roomReady || testing;
 
   return (
-    <main className="page teach">
+    <div className="teach">
       <header className="page-head">
         <div>
-          <p className="eyebrow">Teach</p>
           <h1>Teach the robot an object</h1>
           <p className="lede">
             Hold something up to this screen&apos;s camera and give it a name. The name becomes a variable for your
             code, and the robot looks for it with its own camera.
           </p>
         </div>
-        <a className="btn btn-primary" href={href({ page: "free" })}>
-          ← Back to coding
-        </a>
+        {onBack && (
+          <button className="btn btn-primary" onClick={onBack}>
+            ← Back to coding
+          </button>
+        )}
       </header>
 
       <div className="teach-grid">
@@ -245,15 +250,15 @@ export default function TeachPanel() {
             >
               {testing ? "Stop testing" : "Test it on the robot"}
             </button>
-            {labels.length > 0 && (
-              <a className="btn btn-small teach-code" href={href({ page: "free" })}>
+            {labels.length > 0 && onBack && (
+              <button className="btn btn-small teach-code" onClick={onBack} disabled={capturing}>
                 Code with it →
-              </a>
+              </button>
             )}
           </div>
         </section>
       </div>
-    </main>
+    </div>
   );
 }
 

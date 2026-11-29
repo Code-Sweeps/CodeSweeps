@@ -5,18 +5,14 @@ import type { FrameResult, LabelInfo } from "./types";
 
 /** The taught variables, re-rendering when one is taught, grows or is deleted. */
 export function useLabels(): LabelInfo[] {
-  return useSyncExternalStore(
-    (cb) => vision().onLabelsChanged(cb),
-    () => vision().listLabels(),
-  );
+  const read = () => vision().listLabels();
+  return useSyncExternalStore((cb) => vision().onLabelsChanged(cb), read, read);
 }
 
 /** Whether the models are loaded, and why not if they failed. */
 export function useVisionStatus(): { status: VisionStatus; error: string | null } {
-  const status = useSyncExternalStore(
-    (cb) => vision().onStatus(cb),
-    () => vision().status,
-  );
+  const read = () => vision().status;
+  const status = useSyncExternalStore((cb) => vision().onStatus(cb), read, read);
   return { status, error: status === "error" ? vision().error : null };
 }
 

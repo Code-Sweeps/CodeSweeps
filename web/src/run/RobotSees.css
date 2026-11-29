@@ -1,0 +1,24 @@
+/* "Robot sees" readout (WS5-1): large text, readable from the back of the room. */
+
+.robot-sees {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 48px;
+  margin: 12px 0;
+  padding: 8px 14px;
+  border-radius: 12px;
+  background: #e2e8f0;
+  color: #0f172a;
+  font-size: 20px;
+}
+.robot-sees strong {
+  font-family: "JetBrains Mono", ui-monospace, monospace;
+}
+.robot-sees-on {
+  background: #dbeafe;
+  box-shadow: inset 0 0 0 3px #2563eb;
+}
+.robot-sees-off {
+  color: #475569;
+}

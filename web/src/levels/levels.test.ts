@@ -1,22 +1,58 @@
 import { describe, expect, it } from "vitest";
 import { LEVELS, RANGES } from "./levels";
-import { attempt as attemptLevel } from "./testUtils";
+import { attempt as attemptLevel, attemptPython, blockCount } from "./testUtils";
+import { overBlockLimit } from "./judge";
 
 const attempt = (levelIndex: number, code: string) => attemptLevel(LEVELS[levelIndex], code);
 
+// Python mode, so the tests see real block counts. Indent with 4 spaces.
+const py = (...lines: string[]) => lines.join("\n") + "\n";
 const SOLUTIONS = [
   // Starter
-  "moveSteps(6);",
-  "moveSteps(5); turn(1); moveSteps(4);",
-  "moveSteps(3); turn(-1); moveSteps(4); turn(1); moveSteps(3);",
+  py("move_forward(6)"),
+  py("move_forward(5)", "turn_right()", "move_forward(4)"),
+  py("move_forward(4)", "turn_left()", "move_forward(3)", 'play_song("beep beep")'),
   // Explorer
-  "for (var i = 0; i < 2; i++) { moveSteps(3); turn(1); moveSteps(3); turn(-1); } moveSteps(3);",
-  "for (var i = 0; i < 4; i++) { moveSteps(5); turn(1); }",
-  "for (var i = 0; i < 3; i++) { moveSteps(2); turn(-1); moveSteps(2); turn(1); }",
+  py(
+    "for count in range(2):",
+    "    move_forward(3)",
+    "    turn_right()",
+    "    move_forward(3)",
+    "    turn_left()",
+    "move_forward(3)",
+  ),
+  py("for count in range(4):", "    move_forward(5)", "    turn_right()"),
+  py(
+    "for count in range(3):",
+    "    move_forward(2)",
+    "    turn_left()",
+    "    move_forward(2)",
+    "    turn_right()",
+    'play_song("happy")',
+  ),
   // Master
-  "moveSteps(6); turn(-1); moveSteps(5); turn(-1); moveSteps(4); turn(-1); moveSteps(3); playSong(2);",
-  "for (var i = 0; i < 2; i++) { moveSteps(8); turn(1); moveSteps(4); turn(1); }",
-  "for (var i = 0; i < 3; i++) { moveSteps(2); turn(-1); moveSteps(2); turn(1); moveSteps(2); turn(1); moveSteps(2); turn(-1); }",
+  py(
+    "move_forward(4)",
+    'play_song("beep beep")',
+    "turn_right()",
+    "move_forward(4)",
+    'play_song("happy")',
+    "turn_left()",
+    "move_forward(4)",
+  ),
+  py("for count in range(2):", "    move_forward(8)", "    turn_right()", "    move_forward(4)", "    turn_right()"),
+  py(
+    "for count in range(3):",
+    "    move_forward(2)",
+    "    turn_left()",
+    "    move_forward(2)",
+    "    turn_right()",
+    "    move_forward(2)",
+    "    turn_right()",
+    "    move_forward(2)",
+    "    turn_left()",
+    'play_song("victory")',
+  ),
 ];
 
 describe("levels", () => {
@@ -32,7 +68,7 @@ describe("levels", () => {
 
   LEVELS.forEach((level, i) => {
     it(`level ${level.id} (${level.title}) is solvable`, async () => {
-      expect(await attempt(i, SOLUTIONS[i])).toBe("goal");
+      expect(await attemptPython(level, SOLUTIONS[i])).toBe("goal");
     }, 20000);
   });
 
@@ -45,14 +81,91 @@ describe("levels", () => {
   }, 20000);
 
   it("stopping short misses the star", async () => {
-    expect(await attempt(0, "moveSteps(3);")).toBe("missed");
+    expect(await attempt(0, "moveSteps(3);")).toBe("short");
   }, 20000);
 
+  it("only the exact number of steps lands on the star", async () => {
+    expect(await attempt(0, "moveSteps(5);")).toBe("short");
+    expect(await attempt(0, "moveSteps(6);")).toBe("goal");
+    expect(await attempt(0, "moveSteps(7);")).toBe("past");
+  }, 30000);
+
+  it("one step too many or too few on the last leg misses, after a turn too", async () => {
+    expect(await attempt(1, "moveSteps(5); turn(1); moveSteps(3);")).toBe("short");
+    expect(await attempt(1, "moveSteps(5); turn(1); moveSteps(5);")).toBe("past");
+  }, 30000);
+
   it("can't win the square by not moving (start = end)", async () => {
-    expect(await attempt(4, "playSong(0);")).toBe("missed");
+    expect(await attempt(4, "playSong(0);")).toBe("short");
   }, 20000);
 
   it("can't win the square by going only partway", async () => {
-    expect(await attempt(4, "moveSteps(5); turn(1); moveSteps(5);")).toBe("missed");
+    expect(await attempt(4, "moveSteps(5); turn(1); moveSteps(5);")).toBe("short");
   }, 20000);
+
+  it("every level offers at least one block its solution doesn't use", () => {
+    LEVELS.forEach((level, i) => {
+      const used = new Set(
+        [...SOLUTIONS[i].matchAll(/(move_forward|move_backward|turn_left|turn_right|play_song|for |wait)/g)].map((m) => m[1]),
+      );
+      expect(level.blocks.length, `level ${level.id}`).toBeGreaterThan(used.size);
+    });
+  });
+
+  it("solutions fit their block limits and win the bonus", () => {
+    LEVELS.forEach((level, i) => {
+      const n = blockCount(level, SOLUTIONS[i]);
+      if (level.maxBlocks !== undefined) expect(n, `level ${level.id}`).toBeLessThanOrEqual(level.maxBlocks);
+      if (level.bonusBlocks !== undefined) expect(n, `level ${level.id}`).toBeLessThanOrEqual(level.bonusBlocks);
+    });
+  });
+
+  it("block limits need a repeat: writing every move out is too many", async () => {
+    const square = LEVELS[4];
+    const longhand = py(...Array.from({ length: 4 }, () => ["move_forward(5)", "turn_right()"]).flat());
+    expect(overBlockLimit(square, blockCount(square, longhand))).toBe(5);
+    expect(await attemptPython(square, longhand)).toBe("too-many-blocks");
+  }, 20000);
+
+  describe("🔔 spots", () => {
+    const bell = LEVELS[2]; // play "beep beep" on the star
+    const mail = LEVELS[6]; // two bells along the way
+
+    it("reaching the star without the song isn't enough", async () => {
+      expect(await attemptPython(bell, py("move_forward(4)", "turn_left()", "move_forward(3)"))).toBe("silent");
+    }, 20000);
+
+    it("the wrong song doesn't count", async () => {
+      expect(
+        await attemptPython(bell, py("move_forward(4)", "turn_left()", "move_forward(3)", 'play_song("happy")')),
+      ).toBe("wrong-song");
+    }, 20000);
+
+    it("the song has to play on the 🔔, not somewhere else", async () => {
+      expect(
+        await attemptPython(bell, py("move_forward(2)", 'play_song("beep beep")', "move_forward(2)", "turn_left()", "move_forward(3)")),
+      ).toBe("silent");
+    }, 20000);
+
+    it("extra songs elsewhere are fine", async () => {
+      expect(
+        await attemptPython(
+          bell,
+          py('play_song("victory")', "move_forward(4)", "turn_left()", "move_forward(3)", 'play_song("beep beep")'),
+        ),
+      ).toBe("goal");
+    }, 20000);
+
+    it("every 🔔 needs its own song", async () => {
+      const onlyFirst = py(
+        "move_forward(4)",
+        'play_song("beep beep")',
+        "turn_right()",
+        "move_forward(4)",
+        "turn_left()",
+        "move_forward(4)",
+      );
+      expect(await attemptPython(mail, onlyFirst)).toBe("silent");
+    }, 20000);
+  });
 });

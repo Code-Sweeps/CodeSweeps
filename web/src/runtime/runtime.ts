@@ -1,6 +1,6 @@
 import Interpreter from "js-interpreter";
 import type { Robot, Telemetry } from "../robot/types";
-import { encoderDelta, mmToCounts, turnCounts } from "../robot/encoders";
+import { encoderDelta, MM_PER_COUNT, mmToCounts, turnCounts } from "../robot/encoders";
 
 // Runs the code generated from the blocks, one statement at a time, inside
 // JS-Interpreter so STOP can halt it anywhere (even mid-loop).
@@ -34,6 +34,14 @@ export interface RuntimeConfig {
   turnScale: number;
   /** How long "if I see" waits for the first camera frame before answering no, ms. */
   firstFrameMs: number;
+  /** Rewind plays back this many times faster than the run. */
+  rewindSpeedFactor: number;
+  /**
+   * Fastest wheel speed while rewinding, mm/s. The Roomba backs up blind (its
+   * bumper and cliff sensors face forward), so the real robot uses a low cap.
+   * [suggested] 200, to confirm with the hardware team.
+   */
+  rewindMaxSpeed: number;
 }
 
 export const DEFAULT_CONFIG: RuntimeConfig = {
@@ -48,6 +56,8 @@ export const DEFAULT_CONFIG: RuntimeConfig = {
   distanceScale: 1,
   turnScale: 1,
   firstFrameMs: 1500,
+  rewindSpeedFactor: 2,
+  rewindMaxSpeed: 200,
 };
 
 /**
@@ -94,12 +104,59 @@ function __events() {
 }
 `;
 
-export type RunStatus = "idle" | "running" | "finished" | "stopped" | "error";
+/** Near the end of a rewound move, slow down so it doesn't overshoot. */
+const APPROACH_COUNTS = 60; // ~27 mm of wheel travel
+const APPROACH_SCALE = 0.5; // half the run's speed
+
+/** One move the robot made: wheel speeds and how far the wheels went. */
+export interface Segment {
+  left: number;
+  right: number;
+  /** Average wheel travel, encoder counts. Counts down as it is rewound. */
+  counts: number;
+}
+
+interface MoveOptions {
+  /** Called once when the move ends for any reason, with the counts travelled and why. */
+  onEnd?: (travelled: number, reason: MoveEndReason) => void;
+  /** A bump stops the whole run with this message instead of ending the move. */
+  abortOnBumpMessage?: string;
+  /** Wheel speeds for the last APPROACH_COUNTS of the move. */
+  approach?: { left: number; right: number };
+}
+
+export type RunStatus = "idle" | "running" | "rewinding" | "finished" | "stopped" | "error";
+
+export type MoveKind = "forward" | "backward" | "turn_left" | "turn_right";
+
+/** Why a move ended. */
+export type MoveEndReason =
+  /** The encoders showed the full distance. */
+  | "done"
+  /** A bumper was pressed. */
+  | "bump"
+  /** STOP, a new Run, or the program was halted. */
+  | "stop"
+  /** Telemetry stopped arriving. */
+  | "lost";
+
+/** One finished move or turn of a program (not of a rewind), measured by the wheel encoders. */
+export interface MoveReport {
+  kind: MoveKind;
+  /** The block that started the move, if known. */
+  block: string | null;
+  /** Average wheel travel wanted and measured, mm. */
+  wantMm: number;
+  gotMm: number;
+  reason: MoveEndReason;
+}
 
 export interface RuntimeEvents {
   /** Block id to light up, or null to clear. */
   onHighlight?: (blockId: string | null) => void;
   onStatus?: (status: RunStatus, message?: string) => void;
+  /** Each move or turn of a program as it ends, for run records (#59). */
+  onMove?: (move: MoveReport) => void;
 }
 
 export class ProgramRunner {
@@ -113,6 +170,10 @@ export class ProgramRunner {
   /** Cleanups for whatever async action is in flight (timers, subscriptions). */
   private cleanups = new Set<() => void>();
   private _status: RunStatus = "idle";
+  /** Every move since the robot was last at the start, oldest first. */
+  private history: Segment[] = [];
+  /** The block highlighted last, so moves know which block started them. */
+  private currentBlock: string | null = null;
 
   // ---- seeing, reset for every run
   private stopWatching: (() => void) | null = null;
@@ -155,6 +216,7 @@ export class ProgramRunner {
       return;
     }
     const id = ++this.runId;
+    this.currentBlock = null;
     try {
       this.interpreter = new Interpreter(PRELUDE + code, (interp, global) => this.installApi(interp, global, id));
     } catch (e) {
@@ -171,9 +233,65 @@ export class ProgramRunner {
 
   /** The STOP button. */
   stop(): void {
-    const wasRunning = this._status === "running";
+    const wasActive = this._status === "running" || this._status === "rewinding";
     this.halt();
-    if (wasRunning) this.setStatus("stopped");
+    if (wasActive) this.setStatus("stopped");
+  }
+
+  /** True when the robot has moved since it was last at the start. */
+  get canRewind(): boolean {
+    return this.history.some((s) => s.counts > 0);
+  }
+
+  /** A copy of the moves since the start (for tests and the grown-ups panel). */
+  get moves(): Segment[] {
+    return this.history.map((s) => ({ ...s }));
+  }
+
+  /** Forget the moves, e.g. after the robot was carried back to the start. */
+  clearHistory(): void {
+    this.history = [];
+  }
+
+  /**
+   * Drive back to the start by replaying every move in reverse, newest first,
+   * with the wheel speeds flipped. Status goes to "rewinding", then "idle"
+   * and `onHome` is called. STOP keeps what is left, so rewinding again
+   * carries on from there. A bump on the way stops with an error.
+   */
+  rewind(onHome?: () => void): void {
+    this.halt();
+    const id = ++this.runId;
+    const cfg = this.config;
+    this.setStatus("rewinding");
+
+    const next = () => {
+      if (id !== this.runId) return;
+      const seg = this.history[this.history.length - 1];
+      if (!seg) {
+        this.halt();
+        this.setStatus("idle");
+        onHome?.();
+        return;
+      }
+      if (seg.counts <= 0) {
+        this.history.pop();
+        next();
+        return;
+      }
+      const fastest = Math.max(Math.abs(seg.left), Math.abs(seg.right), 1);
+      const scale = Math.min(cfg.rewindSpeedFactor, cfg.rewindMaxSpeed / fastest);
+      const slow = Math.min(scale, APPROACH_SCALE);
+      this.move(id, -seg.left * scale, -seg.right * scale, seg.counts, next, {
+        approach: { left: -seg.left * slow, right: -seg.right * slow },
+        abortOnBumpMessage: "The robot bumped into something on the way back.",
+        onEnd: (travelled) => {
+          seg.counts -= travelled;
+          if (seg.counts <= 0 && this.history[this.history.length - 1] === seg) this.history.pop();
+        },
+      });
+    };
+    next();
   }
 
   // ---------------------------------------------------------------- internals
@@ -273,7 +391,9 @@ export class ProgramRunner {
       global,
       "highlightBlock",
       interp.createNativeFunction((blockId: string) => {
-        if (id === this.runId) this.events.onHighlight?.(String(blockId));
+        if (id !== this.runId) return;
+        this.currentBlock = String(blockId);
+        this.events.onHighlight?.(this.currentBlock);
       }),
     );
 
@@ -283,7 +403,14 @@ export class ProgramRunner {
       interp.createAsyncFunction((steps: number, done: () => void) => {
         const dir = Math.sign(steps) || 1;
         const counts = mmToCounts(Math.abs(steps) * cfg.stepMm * cfg.distanceScale);
-        this.move(id, dir * cfg.driveSpeed, dir * cfg.driveSpeed, counts, done);
+        const speed = dir * cfg.driveSpeed;
+        const report = this.reporter(dir > 0 ? "forward" : "backward", counts);
+        this.move(id, speed, speed, counts, done, {
+          onEnd: (c, reason) => {
+            this.record(speed, speed, c);
+            report(c, reason);
+          },
+        });
       }),
     );
 
@@ -294,7 +421,14 @@ export class ProgramRunner {
         // dir 1 = right: left wheel forward, right wheel back.
         const d = dir >= 0 ? 1 : -1;
         const counts = turnCounts(cfg.turnDegrees * cfg.turnScale);
-        this.move(id, d * cfg.turnSpeed, -d * cfg.turnSpeed, counts, done);
+        const l = d * cfg.turnSpeed;
+        const report = this.reporter(d > 0 ? "turn_right" : "turn_left", counts);
+        this.move(id, l, -l, counts, done, {
+          onEnd: (c, reason) => {
+            this.record(l, -l, c);
+            report(c, reason);
+          },
+        });
       }),
     );
 
@@ -386,58 +520,109 @@ export class ProgramRunner {
     if (interruptible) this.interrupt = finish;
   }
 
+  private record(left: number, right: number, counts: number): void {
+    if (counts > 0) this.history.push({ left, right, counts });
+  }
+
   /**
    * Drive at (left, right) mm/s until the average wheel travel reaches
    * `targetCounts` encoder counts, then stop and call `done`.
    */
-  private move(id: number, left: number, right: number, targetCounts: number, done: () => void): void {
+  /** Builds the onMove report for a program move, remembering which block started it. */
+  private reporter(kind: MoveKind, targetCounts: number): (travelled: number, reason: MoveEndReason) => void {
+    const block = this.currentBlock;
+    return (travelled, reason) =>
+      this.events.onMove?.({
+        kind,
+        block,
+        wantMm: targetCounts * MM_PER_COUNT,
+        gotMm: travelled * MM_PER_COUNT,
+        reason,
+      });
+  }
+
+  private move(
+    id: number,
+    left: number,
+    right: number,
+    targetCounts: number,
+    done: () => void,
+    opts: MoveOptions = {},
+  ): void {
     const cfg = this.config;
     let startL: number | null = null;
     let startR = 0;
+    let travelled = 0;
     let lastTelemetry = Date.now();
-    let finished = false;
+    let ended = false;
+    /** Why the move ended; halt() (STOP, a new Run) leaves it at "stop". */
+    let reason: MoveEndReason = "stop";
+    let speeds = { left, right };
+    let heartbeat: ReturnType<typeof setInterval> | null = null;
 
-    const send = () => this.robot.drive(left, right);
+    const send = () => this.robot.drive(speeds.left, speeds.right);
 
+    // Runs once, whether the move finished, failed or was stopped (halt).
     const cleanup = () => {
-      clearInterval(heartbeat);
+      if (ended) return;
+      ended = true;
+      if (heartbeat) clearInterval(heartbeat);
       clearInterval(watchdog);
       unsubscribe();
       this.cleanups.delete(cleanup);
+      opts.onEnd?.(travelled, reason);
     };
 
-    const finish = () => {
-      if (finished) return;
-      finished = true;
+    const finish = (why: MoveEndReason) => {
+      if (ended) return;
+      reason = why;
       cleanup();
-      if (this.interrupt === finish) this.interrupt = null;
+      if (this.interrupt === cutShort) this.interrupt = null;
       this.robot.stop();
       if (id === this.runId) done();
     };
-    this.interrupt = finish;
+    // A "when I see" stack is waiting: end this move now. Run records call a
+    // move that was cut short "stop".
+    const cutShort = () => finish("stop");
+    this.interrupt = cutShort;
 
     const unsubscribe = this.robot.onTelemetry((t: Telemetry) => {
       lastTelemetry = Date.now();
       if (startL === null) {
+        // Read the start position before the wheels move, so no travel is missed.
         startL = t.encLeft;
         startR = t.encRight;
+        send();
+        heartbeat = setInterval(send, cfg.heartbeatMs);
         return;
       }
-      const travelled =
+      travelled =
         (Math.abs(encoderDelta(startL, t.encLeft)) + Math.abs(encoderDelta(startR, t.encRight))) / 2;
       const bumped = t.bumpLeft || t.bumpRight;
-      if (travelled >= targetCounts || (cfg.stopOnBump && bumped)) finish();
+      if (bumped && opts.abortOnBumpMessage) {
+        reason = "bump";
+        cleanup();
+        this.fail(id, opts.abortOnBumpMessage);
+        return;
+      }
+      if (travelled >= targetCounts || (cfg.stopOnBump && bumped)) {
+        finish(travelled >= targetCounts ? "done" : "bump");
+        return;
+      }
+      if (opts.approach && speeds !== opts.approach && targetCounts - travelled <= APPROACH_COUNTS) {
+        speeds = opts.approach;
+        send();
+      }
     });
 
-    const heartbeat = setInterval(send, cfg.heartbeatMs);
     const watchdog = setInterval(() => {
       if (Date.now() - lastTelemetry > cfg.telemetryTimeoutMs) {
+        reason = "lost";
         cleanup();
         this.fail(id, "The robot isn't answering. Ask your teacher to check it!");
       }
     }, 250);
 
     this.cleanups.add(cleanup);
-    send();
   }
 }

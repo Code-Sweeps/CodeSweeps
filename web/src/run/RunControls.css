@@ -1,0 +1,61 @@
+/* Run controls (WS5-3), in the play page's toolbar. They reuse the app's
+   .btn, .btn-run, .btn-stop and .status styles (app/App.css); this file only
+   adds the sizes and the robot switch. Run and STOP are at least 96 px tall,
+   everything else at least 48 px. */
+
+.run-controls {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.run-controls .run-btn {
+  min-height: 96px;
+  min-width: 150px;
+  font-size: 28px;
+  padding: 0 26px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+/* Which robot is on (read-only; the teacher switches it in Teacher corner). */
+.robot-badge {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 2px solid var(--ink, #1f2240);
+  border-radius: 999px;
+  background: var(--paper, #fff);
+  font-weight: 800;
+  font-size: 17px;
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 48px;
+  padding: 0 14px;
+  border: 2px solid var(--ink, #1f2240);
+  border-radius: 999px;
+  background: var(--paper, #fff);
+  font-weight: 800;
+  font-size: 17px;
+}
+.link .dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  border: 2px solid var(--ink, #1f2240);
+  background: #c5cad8;
+}
+.link-connected .dot { background: var(--mint-key, #6fdcae); }
+.link-connecting .dot,
+.link-reconnecting .dot { background: var(--butter-key, #ffd166); animation: pulse 1s ease-in-out infinite; }
+.link-silent .dot { background: var(--rose-key, #ff8fa3); }
+@keyframes pulse { 50% { opacity: 0.35; } }

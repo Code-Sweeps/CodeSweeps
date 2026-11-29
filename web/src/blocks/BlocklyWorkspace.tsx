@@ -8,17 +8,10 @@ interface Props {
   onReady: (workspace: Blockly.WorkspaceSvg) => void;
   /** Extra inject options from the app shell, e.g. a theme or zoom level. */
   options?: Blockly.BlocklyOptions;
-  /** Called just before the workspace goes away, while its blocks can still be read. */
-  onDispose?: (workspace: Blockly.WorkspaceSvg) => void;
 }
 
-export default function BlocklyWorkspace({ onReady, options, onDispose }: Props) {
+export default function BlocklyWorkspace({ onReady, options }: Props) {
   const divRef = useRef<HTMLDivElement>(null);
-  // Read through a ref, so a new callback does not rebuild the workspace.
-  const onDisposeRef = useRef(onDispose);
-  useEffect(() => {
-    onDisposeRef.current = onDispose;
-  }, [onDispose]);
 
   useEffect(() => {
     if (!divRef.current) return;
@@ -33,13 +26,23 @@ export default function BlocklyWorkspace({ onReady, options, onDispose }: Props)
       grid: { spacing: 32, length: 2, colour: "#e3e8ef", snap: true },
       ...options,
     });
+    playClickOnDrop(workspace);
     Blockly.serialization.workspaces.load(starterProgram, workspace);
     onReady(workspace);
-    return () => {
-      onDisposeRef.current?.(workspace);
-      workspace.dispose();
-    };
+    return () => workspace.dispose();
   }, [onReady, options]);
 
   return <div ref={divRef} className="blockly-area" />;
+}
+
+/**
+ * Blockly plays a soft "plop" when a block is dropped on empty canvas. Kids
+ * found it odd, so play the snap click there too. The pull-apart pop and the
+ * trash crunch stay. Remapped at play time, because the sounds load in the
+ * background and a replacement file could be overwritten by the default.
+ */
+function playClickOnDrop(workspace: Blockly.WorkspaceSvg) {
+  const audio = workspace.getAudioManager();
+  const play = audio.play.bind(audio);
+  audio.play = (name, volume) => play(name === "drop" ? "click" : name, volume);
 }

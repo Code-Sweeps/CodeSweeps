@@ -35,7 +35,7 @@ export default function CameraView({ source = "robot", overlay }: Props) {
     overlayRef.current = overlay;
   }, [overlay]);
   const [stale, setStale] = useState(true);
-  const webcamState = useSyncExternalStore(webcam.onState, webcam.state);
+  const webcamState = useSyncExternalStore(webcam.onState, webcam.state, webcam.state);
   const lastRef = useRef(0);
 
   useEffect(() => {
@@ -95,7 +95,7 @@ export default function CameraView({ source = "robot", overlay }: Props) {
       <canvas
         ref={canvasRef}
         className="track"
-        aria-label={source === "webcam" ? "This screen's camera" : "The robot's camera"}
+        aria-label={source === "webcam" ? "This screen's camera" : "Live phone camera"}
       />
       {stale && <p className="camera-empty">{source === "webcam" ? WEBCAM_NOTE[webcamState] : "No camera yet"}</p>}
     </div>

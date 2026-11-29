@@ -8,7 +8,7 @@ Owned by **WS3 Teach panel** (`stream:teach`). In the diagram: the Teach panel; 
 | WS3-1 Teach panel UI               | #12   | `TeachPanel.tsx`, `TeachPanel.css`, `validate.ts`  |
 | WS3-2 New variable becomes a block | #13   | `linkBlocks.ts`                                    |
 
-How a student teaches an object, starting from Teach the robot in Free play:
+How a student teaches an object, starting from 👁 Teach in Free play:
 
 1. First use: point the robot's camera at the empty room and tap Ready. This is the nothing class.
    It can be skipped when the robot's phone is not connected yet.
@@ -37,7 +37,7 @@ showing.
   `../vision/`.
 - **Sends:** `startCapture(name)`, `stopCapture()`, `captureNothing(frames)` and `clearLabel(name)`
   to the vision module.
-- Mounted by the app shell in `../app/App.tsx` at `#/teach`. There is no Teach tab: it opens from
-  the Teach the robot button in Free play (and from the Seeing menu), and Back to coding returns
-  there. Free play keeps the student's blocks while they are away.
+- Mounted by the app shell in `../app/TeachSlot.tsx`: Teach mode of the play page, free play only.
+  The Code / Teach switch in the top bar opens it, and so does the Seeing menu's button. The block
+  editor stays mounted behind it, so the student's blocks are there when they go back to Code.
 - Typing the name of a variable that already exists adds more pictures to it **[suggested]**.

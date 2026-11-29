@@ -116,6 +116,12 @@ function LevelCard({ level, status, label }: { level: Level; status?: "done" | "
       <span className="level-card-body">
         <strong>{level.title}</strong>
         {level.concept && <span className="level-concept">{level.concept}</span>}
+        {(level.soundStops?.length || level.maxBlocks !== undefined) && (
+          <span className="level-badges">
+            {level.soundStops?.length ? <span title="Play a song on the bell">🔔</span> : null}
+            {level.maxBlocks !== undefined && <span title="Block limit">🧱 {level.maxBlocks}</span>}
+          </span>
+        )}
       </span>
       <MiniPath level={level} />
       <span className="level-status" aria-label={status === "bonus" ? "Finished with bonus star" : status ? "Finished" : "Not started"}>
