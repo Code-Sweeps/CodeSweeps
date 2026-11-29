@@ -98,6 +98,10 @@ func TestStoreCapsRecordsPerRun(t *testing.T) {
 	if len(run.Records) != 2 || run.Dropped != len(sampleRun)-2 {
 		t.Errorf("want 2 kept and %d dropped, got %d and %d", len(sampleRun)-2, len(run.Records), run.Dropped)
 	}
+	// run_end and the checkpoint were dropped, but the summary still has them.
+	if run.Status != "finished" || len(run.Reached) != 1 || run.Reached[0] != 1 {
+		t.Errorf("summary went stale at the cap: status %q, reached %v", run.Status, run.Reached)
+	}
 }
 
 func TestServerRecordsARunOverWebSocket(t *testing.T) {

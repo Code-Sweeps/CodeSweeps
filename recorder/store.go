@@ -66,12 +66,8 @@ func (s *Store) Add(r Record) {
 			s.order = s.order[1:]
 		}
 	}
-	if len(run.Records) >= s.maxRecords {
-		run.Dropped++
-		return
-	}
-	run.Records = append(run.Records, r)
-
+	// The summary always follows, even when the record body is dropped at the
+	// cap, so a runaway loop still shows how the run ended.
 	switch r.Type {
 	case "run_start":
 		run.Level = r.Level
@@ -81,6 +77,12 @@ func (s *Store) Add(r Record) {
 	case "run_end":
 		run.Status = r.Status
 	}
+
+	if len(run.Records) >= s.maxRecords {
+		run.Dropped++
+		return
+	}
+	run.Records = append(run.Records, r)
 }
 
 // List returns the kept runs, newest first, without their records.

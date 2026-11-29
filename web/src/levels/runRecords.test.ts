@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { CheckpointTracker, moveResult } from "./checkpoints";
-import { RunRecorder, type RecorderSocket, type RunRecord } from "./runRecorder";
+import { endRunOnStatus, RunRecorder, type RecorderSocket, type RunRecord } from "./runRecorder";
 import { createFakeRobot } from "../robot/fakeRobot";
 import { ProgramRunner, type MoveReport, type RunStatus } from "../runtime/runtime";
 
@@ -86,6 +86,7 @@ describe("RunRecorder", () => {
     const sent: string[] = [];
     let now = 1000;
     const r = new RunRecorder({ WebSocketImpl: fakeSocketClass(sent), now: () => now });
+    r.connect();
     const id = r.start(3, "sim", [
       { x: 0, y: 0 },
       { x: 300.4, y: 0 },
@@ -115,6 +116,7 @@ describe("RunRecorder", () => {
   it("never sends images or frames: only the documented fields", () => {
     const sent: string[] = [];
     const r = new RunRecorder({ WebSocketImpl: fakeSocketClass(sent) });
+    r.connect();
     r.start(null, "real", []);
     r.sees("cup", 0.9);
     r.end("stopped", []);
@@ -125,11 +127,121 @@ describe("RunRecorder", () => {
   it("drops records quietly when the recorder isn't running", () => {
     const sent: string[] = [];
     const r = new RunRecorder({ WebSocketImpl: fakeSocketClass(sent, false) });
+    r.connect();
     expect(r.connected).toBe(false);
     r.start(1, "sim", []);
     r.end("finished", []);
     r.dispose();
     expect(sent).toEqual([]);
+  });
+});
+
+describe("RunRecorder connection", () => {
+  /** Counts sockets opened; each one fails at once, like a recorder that isn't running. */
+  function countingSockets() {
+    const opened = { n: 0 };
+    class Refused implements RecorderSocket {
+      readyState = 0;
+      onopen = null;
+      onclose: ((ev: unknown) => void) | null = null;
+      onerror = null;
+      constructor() {
+        opened.n++;
+        setTimeout(() => {
+          this.readyState = 3;
+          this.onclose?.({});
+        }, 1);
+      }
+      send() {}
+      close() {}
+    }
+    return { opened, Refused };
+  }
+  const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+  it("doesn't connect until a play page asks it to", async () => {
+    const { opened, Refused } = countingSockets();
+    const r = new RunRecorder({ WebSocketImpl: Refused, retryMs: 10 });
+    await sleep(50);
+    expect(opened.n).toBe(0);
+    r.dispose();
+  });
+
+  it("stops retrying once the play page closes, and starts again on the next one", async () => {
+    const { opened, Refused } = countingSockets();
+    const r = new RunRecorder({ WebSocketImpl: Refused, retryMs: 10 });
+    r.connect();
+    r.connect(); // twice is the same as once
+    await sleep(60);
+    expect(opened.n).toBeGreaterThan(1); // retried while the page was open
+    r.close();
+    const atClose = opened.n;
+    await sleep(60);
+    expect(opened.n).toBe(atClose); // nothing in the background
+    r.connect();
+    await sleep(5);
+    expect(opened.n).toBe(atClose + 1);
+    r.dispose();
+  });
+});
+
+describe("endRunOnStatus", () => {
+  const path = [
+    { x: 0, y: 0, heading: 0 },
+    { x: 300, y: 0, heading: 0 },
+  ];
+  function started() {
+    const sent: string[] = [];
+    const r = new RunRecorder({ WebSocketImpl: fakeSocketClass(sent) });
+    r.connect();
+    r.start(1, "sim", path);
+    const c = new CheckpointTracker<{ x: number; y: number; heading: number }>(path, 50);
+    const records = () => sent.map((x) => JSON.parse(x) as RunRecord);
+    return { r, c, records };
+  }
+
+  it("records the checkpoint the robot stopped at, then the end", () => {
+    const { r, c, records } = started();
+    c.update({ x: 295, y: 0, heading: 0 }); // armed, robot stopped here
+    expect(endRunOnStatus(r, c, "finished", false)).toBe(true);
+    expect(records().slice(-2)).toMatchObject([
+      { type: "checkpoint", index: 1, distanceMm: 5 },
+      { type: "run_end", status: "finished", reached: [1] },
+    ]);
+    r.dispose();
+  });
+
+  it("ends a stop caused by leaving the path as off_track", () => {
+    const { r, c, records } = started();
+    endRunOnStatus(r, c, "stopped", true);
+    expect(records().at(-1)).toMatchObject({ type: "run_end", status: "off_track", reached: [] });
+    r.dispose();
+  });
+
+  it("keeps stopped and error as they are", () => {
+    for (const status of ["stopped", "error"] as const) {
+      const { r, c, records } = started();
+      endRunOnStatus(r, c, status, false);
+      expect(records().at(-1)).toMatchObject({ type: "run_end", status });
+      r.dispose();
+    }
+  });
+
+  it("doesn't end the run while it is still going or driving back", () => {
+    for (const status of ["idle", "running", "rewinding"] as const) {
+      const { r, c, records } = started();
+      expect(endRunOnStatus(r, c, status, false)).toBe(false);
+      expect(records().map((x) => x.type)).toEqual(["run_start"]);
+      r.dispose();
+    }
+  });
+
+  it("ends each run once", () => {
+    const { r, c, records } = started();
+    endRunOnStatus(r, c, "finished", false);
+    expect(endRunOnStatus(r, c, "stopped", false)).toBe(false);
+    expect(records().filter((x) => x.type === "run_end")).toHaveLength(1);
+    r.dispose();
   });
 });
 
@@ -191,4 +303,14 @@ describe("runtime move reports", () => {
     robot.dispose();
     expect(moves.map((m) => m.reason)).toEqual(["stop"]);
   });
+
+  it("doesn't report the moves of a rewind as program moves", async () => {
+    const { moves, statuses, runner, robot } = runAndCollect("moveSteps(1); turn(1);");
+    await waitFor(() => statuses.includes("finished"));
+    expect(moves).toHaveLength(2);
+    runner.rewind();
+    await waitFor(() => statuses.at(-1) === "idle" || statuses.at(-1) === "finished", 15000);
+    robot.dispose();
+    expect(moves).toHaveLength(2);
+  }, 20000);
 });

@@ -12,9 +12,18 @@ export interface RunState {
   reason: string;
 }
 
-/** Whether Run can be pressed. STOP is always enabled, so it isn't part of this. */
-export function runState(target: Target, status: RunStatus, link: ConnectionStatus): RunState {
-  if (status === "running") return { canRun: false, reason: "The robot is busy. Press STOP first." };
+/** The robot is moving: running a program or driving back to the start. */
+export function isBusy(status: RunStatus): boolean {
+  return status === "running" || status === "rewinding";
+}
+
+/**
+ * Whether Run can be pressed. STOP is always enabled, so it isn't part of this.
+ * `blocked`: the robot stopped on its way back and must be carried to the start first.
+ */
+export function runState(target: Target, status: RunStatus, link: ConnectionStatus, blocked = false): RunState {
+  if (isBusy(status)) return { canRun: false, reason: "The robot is busy. Press STOP first." };
+  if (blocked) return { canRun: false, reason: "Put the robot back on the start first." };
   if (target === "real" && link !== "connected") {
     return { canRun: false, reason: "The robot is asleep. Ask your teacher to check it!" };
   }
@@ -30,7 +39,7 @@ export function isStopKey(e: Pick<KeyboardEvent, "key" | "target">): boolean {
   return !(tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || el?.isContentEditable);
 }
 
-/** Switch robots. A running program is stopped first, never carried across. */
+/** Switch robots. A running program or rewind is stopped first, never carried across. */
 export function chooseTarget(
   current: Target,
   next: Target,
@@ -39,6 +48,6 @@ export function chooseTarget(
   onTargetChange: (t: Target) => void,
 ): void {
   if (next === current) return;
-  if (status === "running") onStop();
+  if (isBusy(status)) onStop();
   onTargetChange(next);
 }

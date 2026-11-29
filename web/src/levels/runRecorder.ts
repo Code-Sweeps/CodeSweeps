@@ -2,11 +2,14 @@ import type { MoveReport } from "../runtime/runtime";
 import type { RunStatus } from "../runtime/runtime";
 import type { Pose } from "../robot/fakeRobot";
 import type { Pt } from "./pathTracker";
-import type { MoveResult } from "./checkpoints";
+import type { CheckpointTracker, MoveResult } from "./checkpoints";
 
 // Sends a run record over WebSocket for each thing the robot does (#59), to
 // the Go recorder on the laptop (recorder/). If the recorder isn't running,
 // records are dropped quietly: the app works the same without it.
+//
+// The play page calls connect() when it opens and close() when it closes, so
+// nothing retries in the background while kids are on other pages.
 //
 // Privacy: records hold block ids, distances, poses, checkpoint numbers and
 // vision labels. Never images or frames.
@@ -69,7 +72,8 @@ export class RunRecorder {
   private readonly now: () => number;
   private sock: RecorderSocket | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
-  private closed = false;
+  /** True between connect() and close(): only then does it retry. */
+  private wanted = false;
   private runId: string | null = null;
   private seq = 0;
   private startedAt = 0;
@@ -80,7 +84,23 @@ export class RunRecorder {
     this.WS = opts.WebSocketImpl ?? (globalThis.WebSocket as unknown as (new (url: string) => RecorderSocket) | undefined);
     this.retryMs = opts.retryMs ?? 3000;
     this.now = opts.now ?? Date.now;
+  }
+
+  /** Start talking to the recorder (and retrying while it isn't there). Safe to call twice. */
+  connect(): void {
+    if (this.wanted) return;
+    this.wanted = true;
     this.open();
+  }
+
+  /** Stop talking to the recorder and stop retrying. connect() can start it again. */
+  close(): void {
+    this.wanted = false;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    const s = this.sock;
+    this.sock = null;
+    s?.close();
   }
 
   /** The run being recorded, or null between runs. */
@@ -138,11 +158,7 @@ export class RunRecorder {
   }
 
   dispose(): void {
-    this.closed = true;
-    if (this.retry) clearTimeout(this.retry);
-    const s = this.sock;
-    this.sock = null;
-    s?.close();
+    this.close();
   }
 
   // ---------------------------------------------------------------- internals
@@ -154,7 +170,7 @@ export class RunRecorder {
   }
 
   private open(): void {
-    if (this.closed || !this.WS) return;
+    if (!this.wanted || !this.WS) return;
     let s: RecorderSocket;
     try {
       s = new this.WS(this.url);
@@ -172,7 +188,26 @@ export class RunRecorder {
   }
 
   private scheduleRetry(): void {
-    if (this.closed) return;
+    if (!this.wanted) return;
     this.retry = setTimeout(() => this.open(), this.retryMs);
   }
+}
+
+/**
+ * The runner's status changed: if that ended the run, record the checkpoint
+ * the robot stopped at (if any) and how the run ended. `offTrack` turns a
+ * stop into "off_track". Returns true when it ended the run.
+ */
+export function endRunOnStatus(
+  recorder: RunRecorder,
+  checkpoints: CheckpointTracker<Pose>,
+  status: RunStatus,
+  offTrack: boolean,
+): boolean {
+  if (status !== "finished" && status !== "stopped" && status !== "error") return false;
+  if (!recorder.currentRun) return false;
+  const last = checkpoints.flush(); // the robot stopped at a checkpoint
+  if (last) recorder.checkpoint(last.index, last.pose, last.distanceMm);
+  recorder.end(offTrack ? "off_track" : status, checkpoints.reached);
+  return true;
 }
