@@ -76,15 +76,15 @@ export default function SetupScreen() {
             className="setup-input"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
-            placeholder="192.168.4.1"
+            placeholder="roomba.local"
             spellCheck={false}
             autoComplete="off"
           />
           <div className="row">
             <button className="btn btn-small" type="submit">
-              {link === "off" ? "Connect" : "Reconnect"}
+              {link === "off" || link === "replaced" ? "Connect" : "Reconnect"}
             </button>
-            {link !== "off" && (
+            {link !== "off" && link !== "replaced" && (
               <button className="btn btn-small" type="button" onClick={() => real.disconnect()}>
                 Disconnect
               </button>
@@ -97,8 +97,12 @@ export default function SetupScreen() {
             <span className="dot" aria-hidden /> {STATUS_LABEL[link]}
           </p>
           <p className="setup-hint">
+            The app finds the robot by itself at <code>roomba.local</code>. If it doesn't, type the IP address the robot
+            printed and press Connect.
+          </p>
+          <p className="setup-hint">
             Testing without the robot? In <code>shared/</code>, run <code>npm run fake-esp32</code>, then connect to{" "}
-            <code>localhost</code>.
+            <code>localhost:81</code>.
           </p>
         </form>
 

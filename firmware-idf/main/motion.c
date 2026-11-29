@@ -13,14 +13,17 @@ static SemaphoreHandle_t s_lock;
 static bool s_moving;
 static int64_t s_stop_at_us;
 static const char *s_expire_msg;
+static const char *s_stop_said;  // the safety stop already printed for this move
 static volatile motion_telemetry_cb_t s_telemetry_cb;
 
-void motion_drive(int left, int right, uint32_t duration_ms, const char *expire_msg) {
+void motion_drive(int left, int right, bool enter_safe, uint32_t duration_ms, const char *expire_msg) {
     xSemaphoreTake(s_lock, portMAX_DELAY);
-    // The Roomba falls back to Passive after a cliff or wheel drop and then
-    // ignores drive commands, so re-enter Safe at the start of each move.
-    // Not on every update: Wi-Fi sends one every 200 ms.
-    if (!s_moving) roomba_safe();
+    // Only a new move re-enters Safe (see motion.h). A repeat after a cliff
+    // goes out too, but the Roomba is in Passive and ignores it.
+    if (enter_safe) {
+        roomba_safe();
+        s_stop_said = NULL;
+    }
     roomba_drive_direct(left, right);
     s_moving = true;
     s_stop_at_us = esp_timer_get_time() + (int64_t)duration_ms * 1000;
@@ -78,7 +81,14 @@ static void motion_task(void *arg) {
         else if (st.bump_right)                  reason = "right bumper";
         else if (st.mode == ROOMBA_MODE_PASSIVE) reason = "Roomba dropped to Passive: cliff or wheel drop";
 
-        if (reason && motion_stop()) printf("stopped (%s)\n", reason);
+        if (!reason || !motion_stop()) continue;
+        // At a cliff, each Wi-Fi repeat lands here again until the program
+        // asks for a different move. Say it once per move, not 5 times a second.
+        xSemaphoreTake(s_lock, portMAX_DELAY);
+        const bool said = reason == s_stop_said;
+        s_stop_said = reason;
+        xSemaphoreGive(s_lock);
+        if (!said) printf("stopped (%s)\n", reason);
     }
 }
 
