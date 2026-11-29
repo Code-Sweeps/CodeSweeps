@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PAGE_HELP_STEPS } from "./pageHelpSteps";
-import { applyProgramForTest } from "./TutorialPreview";
+import { applyProgram } from "./tutorialProgram";
 
 describe("PAGE_HELP_STEPS", () => {
   it("stays on Free play and covers blocks, arena, run, teach", () => {
@@ -19,15 +19,15 @@ describe("PAGE_HELP_STEPS", () => {
 
 describe("tutorial robot preview", () => {
   it("moves forward when a forward block is added", () => {
-    const { robot, trail } = applyProgramForTest(["forward"]);
+    const { robot, trail } = applyProgram(["forward"]);
     expect(robot.row).toBe(2); // started at row 3, facing up
     expect(robot.col).toBe(2);
     expect(trail).toHaveLength(2);
   });
 
   it("turns then moves so a block change changes the path", () => {
-    const a = applyProgramForTest(["forward"]);
-    const b = applyProgramForTest(["right", "forward"]);
+    const a = applyProgram(["forward"]);
+    const b = applyProgram(["right", "forward"]);
     expect(a.robot.col).not.toBe(b.robot.col);
   });
 });

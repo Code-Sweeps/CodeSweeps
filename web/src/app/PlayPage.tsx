@@ -197,6 +197,9 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const lastBlockRef = useRef<string | null>(null);
   const offTrackRef = useRef(false);
 
+  // The refs below are read inside the runner's callbacks, which run later,
+  // not while rendering, so the lint rule's warning doesn't apply here.
+  // oxlint-disable-next-line react/refs
   const [runners] = useState(() => {
     const { recorder } = s;
     const events: RuntimeEvents = {

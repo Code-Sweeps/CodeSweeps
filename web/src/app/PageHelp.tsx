@@ -22,9 +22,12 @@ function askPlayView(view: "code" | "teach") {
 export default function PageHelp() {
   const [open, setOpen] = useState(false);
   const [i, setI] = useState(0);
-  const [spot, setSpot] = useState<Spot | null>(null);
+  // The spotlight remembers which step found it, so a stale one from an
+  // earlier step (or a step with no target) is never shown.
+  const [found, setFound] = useState<{ step: number; spot: Spot } | null>(null);
   const [card, setCard] = useState<CardBox>(() => placeHelpCard(null, false));
   const step = PAGE_HELP_STEPS[i];
+  const spot = open && step?.target && found?.step === i ? found.spot : null;
 
   // Navigate, then bind the spotlight to the live data-help element.
   useLayoutEffect(() => {
@@ -34,14 +37,7 @@ export default function PageHelp() {
   }, [open, i, step]);
 
   useEffect(() => {
-    if (!open || !step) {
-      setSpot(null);
-      return;
-    }
-    if (!step.target) {
-      setSpot(null);
-      return;
-    }
+    if (!open || !step?.target) return;
 
     let cleanup: (() => void) | undefined;
     let cancelled = false;
@@ -52,10 +48,10 @@ export default function PageHelp() {
       cleanup = undefined;
       const el = findHelpElement(step.target);
       if (!el) {
-        setSpot(null);
+        setFound(null);
         return;
       }
-      cleanup = attachHelpHighlight(el, setSpot);
+      cleanup = attachHelpHighlight(el, (s) => setFound(s ? { step: i, spot: s } : null));
     };
 
     // Wait for Free play / Code view to mount the tagged element.
@@ -90,7 +86,10 @@ export default function PageHelp() {
     };
   }, [open, step, spot]);
 
-  const close = () => setOpen(false);
+  const close = () => {
+    setOpen(false);
+    setFound(null);
+  };
   const next = () => {
     if (i >= PAGE_HELP_STEPS.length - 1) close();
     else setI((n) => n + 1);

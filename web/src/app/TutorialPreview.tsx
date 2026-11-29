@@ -1,21 +1,8 @@
 import { useState } from "react";
+import { applyProgram, COLS, ROWS, type Cmd } from "./tutorialProgram";
 
 // Mini floor + block list for the help slideshow: each block change moves the
 // robot right away so kids see what their program would do.
-
-const COLS = 5;
-const ROWS = 4;
-// Inset from the edge so the robot isn't clipped by overflow:hidden.
-const START = { col: 2, row: 3, dir: 0 };
-const STEP: [number, number][] = [
-  [0, -1],
-  [1, 0],
-  [0, 1],
-  [-1, 0],
-];
-
-type Cmd = "forward" | "left" | "right";
-type Robot = { col: number; row: number; dir: number; spin: number };
 
 const LABEL: Record<Cmd, string> = {
   forward: "⬆ move forward",
@@ -23,33 +10,9 @@ const LABEL: Record<Cmd, string> = {
   right: "↷ turn right",
 };
 
-/** Pure path for tests and the live preview. */
-export function applyProgramForTest(cmds: Cmd[]): { robot: Robot; trail: { col: number; row: number }[] } {
-  let col = START.col;
-  let row = START.row;
-  let dir = START.dir;
-  let spin = 0;
-  const trail = [{ col, row }];
-  for (const cmd of cmds) {
-    if (cmd === "left" || cmd === "right") {
-      const turn = cmd === "left" ? -1 : 1;
-      dir = (dir + turn + 4) % 4;
-      spin += turn * 90;
-      continue;
-    }
-    const [dc, dr] = STEP[dir];
-    const next = { col: col + dc, row: row + dr };
-    if (next.col < 0 || next.col >= COLS || next.row < 0 || next.row >= ROWS) continue;
-    col = next.col;
-    row = next.row;
-    trail.push(next);
-  }
-  return { robot: { col, row, dir, spin }, trail };
-}
-
 export default function TutorialPreview() {
   const [program, setProgram] = useState<Cmd[]>([]);
-  const { robot, trail } = applyProgramForTest(program);
+  const { robot, trail } = applyProgram(program);
 
   const add = (cmd: Cmd) => setProgram((p) => [...p, cmd].slice(-10));
   const undo = () => setProgram((p) => p.slice(0, -1));
