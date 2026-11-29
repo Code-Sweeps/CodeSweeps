@@ -1006,6 +1006,23 @@ body {
   border-radius: var(--radius-sm);
   display: block;
 }
+/* Map only (the default): one wide view. The camera button sits on top. */
+.panel-views {
+  position: relative;
+}
+.panel-views.map-only {
+  grid-template-columns: 1fr;
+}
+.panel-views.map-only .track {
+  aspect-ratio: 4 / 3;
+  max-height: 62vh;
+}
+.camera-toggle {
+  position: absolute;
+  top: 20px;
+  right: 20px;
+  z-index: 2;
+}
 .camera {
   position: relative;
   min-width: 0;
