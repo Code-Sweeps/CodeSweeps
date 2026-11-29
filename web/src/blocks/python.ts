@@ -1,6 +1,6 @@
 import * as Blockly from "blockly";
 import { pythonGenerator } from "blockly/python";
-import { SONGS, START_BLOCK, defineBlocks } from "./blocks";
+import { SONGS, START_BLOCK, TURN_BLOCKS, defineBlocks } from "./blocks";
 
 // Advanced mode: show the blocks as simple Python, using Blockly's own Python
 // generator. This text is for reading only; the robot still runs the
@@ -30,14 +30,7 @@ function defineGenerators(): void {
   g.forBlock[START_BLOCK] = () => "# when Run is pressed\n";
   g.forBlock["move_forward"] = (b) => `move_forward(${Number(b.getFieldValue("STEPS"))})\n`;
   g.forBlock["move_backward"] = (b) => `move_backward(${Number(b.getFieldValue("STEPS"))})\n`;
-  g.forBlock["turn_left"] = () => "turn_left()\n";
-  g.forBlock["turn_right"] = () => "turn_right()\n";
-  // A quarter turn stays turn_right(), like before; other sizes show the degrees.
-  g.forBlock["turn"] = (b) => {
-    const name = b.getFieldValue("DIR") === "L" ? "turn_left" : "turn_right";
-    const deg = Number(b.getFieldValue("DEG"));
-    return deg === 90 ? `${name}()\n` : `${name}(${deg})\n`;
-  };
+  for (const t of TURN_BLOCKS) g.forBlock[t.type] = () => `${t.python}\n`;
   g.forBlock["play_song"] = (b) => `play_song(${g.quote_(songName(b.getFieldValue("SONG")))})\n`;
   g.forBlock["wait_seconds"] = (b) => `wait(${Number(b.getFieldValue("SECONDS"))})\n`;
   g.forBlock["repeat_times"] = (b, gen) => {

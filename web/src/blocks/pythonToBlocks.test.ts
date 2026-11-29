@@ -75,8 +75,9 @@ describe("advanced mode: Python back to blocks", () => {
     expect(messages("turn_left()\nmove_forward(")[0]).toMatch(/^Line 2: something isn't finished/);
     expect(messages("move_forward(20)")[0]).toMatch(/whole number from 1 to 10/);
     expect(messages("move_forward()")[0]).toMatch(/needs one thing/);
-    expect(messages("turn_left(3)")[0]).toMatch(/turns by 45, 90, 135/);
-    expect(messages("turn_right(30)")[0]).toMatch(/turns by 45, 90, 135/);
+    expect(messages("turn_left(3)")[0]).toMatch(/turns by 45 or 90/);
+    expect(messages("turn_right(135)")[0]).toMatch(/turn_around\(\)/);
+    expect(messages("turn_around(2)")[0]).toMatch(/doesn't need anything/);
     expect(messages("play_song('happy', 2)")[0]).toMatch(/needs one thing/);
     expect(messages("wait(0.3)")[0]).toMatch(/seconds from 0.5 to 10/);
     expect(messages("play_song('jazz')")[0]).toMatch(/pick a song: 'happy'/);
@@ -85,14 +86,15 @@ describe("advanced mode: Python back to blocks", () => {
   });
 
   it("turns by 90 degrees unless told otherwise", () => {
-    const code = compilePython("turn_left()\nturn_right(45)\nturn_left(360)\n").program;
-    expect(code).toContain("turn(-1, 90);");
-    expect(code).toContain("turn(1, 45);");
-    expect(code).toContain("turn(-1, 360);");
+    const code = compilePython("turn_left()\nturn_right(45)\nturn_left(90)\nturn_around()\nturn_left(180)\n").program;
+    expect(code.match(/turn\([^)]*\)/g)).toEqual(["turn(-1, 90)", "turn(1, 45)", "turn(-1, 90)", "turn(1, 180)", "turn(1, 180)"]);
   });
 
-  it("old levels that list turn_left / turn_right still allow turns", () => {
-    expect(messages("turn_right(45)\nturn_left()", ["move_forward", "turn_left", "turn_right"])).toEqual([]);
+  it("levels choose which turns they offer", () => {
+    const ninety = ["move_forward", "turn_left", "turn_right"];
+    expect(messages("turn_right()\nturn_left()", ninety)).toEqual([]);
+    expect(messages("turn_right(45)", ninety)[0]).toMatch(/doesn't use turn_right/);
+    expect(messages("turn_right(45)\nturn_around()", ["turn"])).toEqual([]);
   });
 
   it("keeps to the blocks a level allows", () => {
@@ -111,7 +113,11 @@ describe("advanced mode: Python back to blocks", () => {
   });
 
   it("can type every block in the toolbox", () => {
-    const typed = new Set(["when_run", "repeat_times", ...Object.values(COMMANDS).map((c) => c.type)]);
+    const typed = new Set([
+      "when_run",
+      "repeat_times",
+      ...Object.values(COMMANDS).flatMap((c) => [c.type, ...Object.values(c.turns ?? {})]),
+    ]);
     const types = toolbox.contents.flatMap((c) => c.contents.map((b) => b.type));
     expect(types.filter((t) => !typed.has(t))).toEqual([]);
   });

@@ -25,17 +25,31 @@ export const SONGS: [string, string][] = [
 
 export const START_BLOCK = "when_run";
 
-/** Turn sizes kids can pick, in degrees: 45° steps up to a full spin. */
-export const TURN_DEGREES = [45, 90, 135, 180, 225, 270, 315, 360];
+// U+FE0E asks for the plain text arrow, not a coloured emoji, so the turn
+// arrows look like the move blocks' arrows.
+const T = "\uFE0E";
 
 /**
- * Old levels and programs name "turn_left" / "turn_right" (90° only). The
- * toolbox now has one "turn" block, so either old name allows it.
+ * The ready-made turn blocks. Each arrow points where the robot ends up
+ * facing. Bigger turns are made by stacking them. "turn_left" / "turn_right"
+ * keep their old names, so programs and levels from before still work.
  */
+export const TURN_BLOCKS: { type: string; dir: -1 | 1; degrees: number; label: string; python: string }[] = [
+  { type: "turn_left", dir: -1, degrees: 90, label: `⬅${T} turn left 90°`, python: "turn_left()" },
+  { type: "turn_left_45", dir: -1, degrees: 45, label: `⬉${T} turn left 45°`, python: "turn_left(45)" },
+  { type: "turn_right_45", dir: 1, degrees: 45, label: `⬈${T} turn right 45°`, python: "turn_right(45)" },
+  { type: "turn_right", dir: 1, degrees: 90, label: `➡${T} turn right 90°`, python: "turn_right()" },
+  { type: "turn_around", dir: 1, degrees: 180, label: `⬇${T} turn around 180°`, python: "turn_around()" },
+];
+
+/** In a level's block list, "turn" means all the turn blocks. */
+export const TURN_GROUP = "turn";
+
+/** True if a level that allows `allowed` (null = everything) offers `type`. */
 export function blockAllowed(allowed: string[] | null, type: string): boolean {
   if (!allowed) return true;
   if (allowed.includes(type)) return true;
-  return type === "turn" && (allowed.includes("turn_left") || allowed.includes("turn_right"));
+  return allowed.includes(TURN_GROUP) && TURN_BLOCKS.some((t) => t.type === type);
 }
 
 let defined = false;
@@ -44,12 +58,6 @@ export function defineBlocks(): void {
   if (defined) return;
   defined = true;
 
-  // New turn blocks start at a quarter turn; saved programs load their own value.
-  if (!Blockly.Extensions.isRegistered("turn_default_90")) {
-    Blockly.Extensions.register("turn_default_90", function (this: Blockly.Block) {
-      this.setFieldValue("90", "DEG");
-    });
-  }
   Blockly.common.defineBlocksWithJsonArray([
     {
       type: START_BLOCK,
@@ -76,47 +84,19 @@ export function defineBlocks(): void {
       colour: COLOURS.move,
       tooltip: "Drive backward. 1 step is about 10 cm.",
     },
-    {
-      type: "turn",
-      message0: "turn %1 %2",
-      args0: [
-        {
-          type: "field_dropdown",
-          name: "DIR",
-          options: [
-            ["right ↷", "R"],
-            ["left ↶", "L"],
-          ],
-        },
-        {
-          type: "field_dropdown",
-          name: "DEG",
-          options: TURN_DEGREES.map((d) => [`${d}°`, String(d)]),
-        },
-      ],
+    ...TURN_BLOCKS.map((t) => ({
+      type: t.type,
+      message0: t.label,
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.move,
-      tooltip: "Spin on the spot. 90° is a quarter turn, 45° points the robot along a diagonal.",
-      extensions: ["turn_default_90"],
-    },
-    // The 90° turns from before the "turn" block, kept so saved programs still load.
-    {
-      type: "turn_left",
-      message0: "↶ turn left",
-      previousStatement: null,
-      nextStatement: null,
-      colour: COLOURS.move,
-      tooltip: "Spin a quarter turn to the left.",
-    },
-    {
-      type: "turn_right",
-      message0: "↷ turn right",
-      previousStatement: null,
-      nextStatement: null,
-      colour: COLOURS.move,
-      tooltip: "Spin a quarter turn to the right.",
-    },
+      tooltip:
+        t.degrees === 180
+          ? "Spin half a turn, to face the other way."
+          : t.degrees === 45
+            ? `Spin an eighth of a turn ${t.dir < 0 ? "left" : "right"}, to face along a diagonal.`
+            : `Spin a quarter turn to the ${t.dir < 0 ? "left" : "right"}.`,
+    })),
     {
       type: "play_song",
       message0: "♪ play %1",
@@ -153,9 +133,7 @@ export function defineBlocks(): void {
   g.forBlock[START_BLOCK] = () => "";
   g.forBlock["move_forward"] = (b) => `moveSteps(${Number(b.getFieldValue("STEPS"))});\n`;
   g.forBlock["move_backward"] = (b) => `moveSteps(${-Number(b.getFieldValue("STEPS"))});\n`;
-  g.forBlock["turn_left"] = () => "turn(-1, 90);\n";
-  g.forBlock["turn_right"] = () => "turn(1, 90);\n";
-  g.forBlock["turn"] = (b) => `turn(${b.getFieldValue("DIR") === "L" ? -1 : 1}, ${Number(b.getFieldValue("DEG"))});\n`;
+  for (const t of TURN_BLOCKS) g.forBlock[t.type] = () => `turn(${t.dir}, ${t.degrees});\n`;
   g.forBlock["play_song"] = (b) => `playSong(${Number(b.getFieldValue("SONG"))});\n`;
   g.forBlock["wait_seconds"] = (b) => `wait(${Number(b.getFieldValue("SECONDS"))});\n`;
   g.forBlock["repeat_times"] = (b, gen) => {

@@ -33,7 +33,11 @@ room. No floor markings. Tracked in #31.
   blocks as kids build.
 - **Extra blocks:** every level offers blocks its solution doesn't need, so
   kids choose. The tests check this.
-- **Diagonals:** the turn block goes in 45° steps. After a 45° turn one step
+- **Turns:** five ready-made blocks, each arrow pointing where the robot
+  ends up facing: ⬅ left 90°, ⬉ left 45°, ⬈ right 45°, ➡ right 90°, ⬇ turn
+  around. A level's `blocks` list names them, or "turn" for all five.
+  Starter levels offer only the 90° turns.
+- **Diagonals:** after a 45° turn one step
   goes corner to corner on the grid (about 14 cm), so paths stay on grid
   points and kids can still count dots.
 - New ideas come in one at a time: sound at level 3, a required repeat at 5,

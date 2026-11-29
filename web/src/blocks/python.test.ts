@@ -75,16 +75,13 @@ describe("advanced mode: blocks as Python", () => {
     );
   });
 
-  it("shows turn sizes, except for a plain quarter turn", () => {
-    const turn = (DIR: string, DEG: string, next?: object) => ({ type: "turn", fields: { DIR, DEG }, ...(next ? { next: { block: next } } : {}) });
-    const ws = load(program({ type: START_BLOCK, next: { block: turn("L", "45", turn("R", "90", turn("R", "360"))) } }));
-    expect(generatePython(ws)).toBe("# when Run is pressed\nturn_left(45)\nturn_right()\nturn_right(360)\n");
-  });
-
-  it("a new turn block starts at 90 degrees", () => {
-    defineBlocks();
-    const ws = new Blockly.Workspace();
-    expect(ws.newBlock("turn").getFieldValue("DEG")).toBe("90");
+  it("shows each ready-made turn as its own command", () => {
+    const chain = (types: string[]): object | undefined =>
+      types.length ? { type: types[0], next: types.length > 1 ? { block: chain(types.slice(1)) } : undefined } : undefined;
+    const ws = load(program({ type: START_BLOCK, next: { block: chain(["turn_left_45", "turn_right", "turn_right_45", "turn_left", "turn_around"]) } }));
+    expect(generatePython(ws)).toBe(
+      "# when Run is pressed\nturn_left(45)\nturn_right()\nturn_right(45)\nturn_left()\nturn_around()\n",
+    );
   });
 
   it("leaves out blocks that are not under the start block", () => {

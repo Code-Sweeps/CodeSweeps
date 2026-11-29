@@ -117,15 +117,32 @@ export function checkPath(path: StepPoint[]): PathCheck {
   return { ok: problems.length === 0, problems };
 }
 
-/** Blocks needed for the straightforward solution (start block + one per move). */
-export function solutionBlockCount(moves: Move[]): number {
-  return 1 + moves.length;
+/** Turn blocks for one turn: 45°, 90° and 180° have a block; 135° takes 90° + 45°. */
+function turnBlocks(degrees: number): number {
+  return Math.abs(degrees) === 135 ? 2 : 1;
 }
 
-/** Block types the moves use, for a level's default toolbox. */
+/** Blocks needed for the straightforward solution (start block + the moves' blocks). */
+export function solutionBlockCount(moves: Move[]): number {
+  return 1 + moves.reduce((n, m) => n + (m.kind === "turn" ? turnBlocks(m.degrees) : 1), 0);
+}
+
+/**
+ * Block types the moves use, for a level's default toolbox: only the 90°
+ * turns if that's all the path has, otherwise every turn block ("turn").
+ */
 export function blocksUsed(moves: Move[]): string[] {
   const used = new Set<string>(["move_forward"]);
-  if (moves.some((m) => m.kind === "turn")) used.add("turn");
+  for (const m of moves) {
+    if (m.kind !== "turn") continue;
+    if (m.degrees === 90) used.add("turn_left");
+    else if (m.degrees === -90) used.add("turn_right");
+    else used.add("turn");
+  }
+  if (used.has("turn")) {
+    used.delete("turn_left");
+    used.delete("turn_right");
+  }
   return [...used];
 }
 

@@ -78,8 +78,10 @@ describe("path builder", () => {
   });
 
   it("picks the blocks the path needs", () => {
-    expect(blocksUsed([F(2), R, F(1)]).sort()).toEqual(["move_forward", "turn"]);
+    expect(blocksUsed([F(2), R, F(1)]).sort()).toEqual(["move_forward", "turn_right"]);
+    expect(blocksUsed([F(2), R, F(1), left(45), F(1)]).sort()).toEqual(["move_forward", "turn"]);
     expect(blocksUsed([F(2)])).toEqual(["move_forward"]);
+    expect(solutionBlockCount([left(135), F(2), left(180)])).toBe(1 + 2 + 1 + 1);
   });
 
   it("45° turns add up, and a diagonal step lands on the next grid corner", () => {

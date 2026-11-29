@@ -14,9 +14,12 @@ export const RANGES: LevelRange[] = [
 ];
 
 // Every level offers a few blocks it doesn't need, so kids pick the right ones.
-const MOVES = ["move_forward", "move_backward", "turn"];
+// Starter levels offer the 90° turns; from Explorer on, every turn block
+// ("turn" = ⬅ ↖ ↗ ➡ ⬇).
+const MOVES = ["move_forward", "move_backward", "turn_left", "turn_right"];
 const STARTER_BLOCKS = [...MOVES, "play_song"];
-const EXPLORER_BLOCKS = [...MOVES, "play_song", "repeat_times", "wait_seconds"];
+const ALL_MOVES = ["move_forward", "move_backward", "turn"];
+const EXPLORER_BLOCKS = [...ALL_MOVES, "play_song", "repeat_times", "wait_seconds"];
 const MASTER_BLOCKS = EXPLORER_BLOCKS;
 
 // Song ids from SONGS in blocks/blocks.ts.

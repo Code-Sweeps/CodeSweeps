@@ -1,4 +1,4 @@
-import { COLOURS, START_BLOCK } from "./blocks";
+import { COLOURS, START_BLOCK, TURN_BLOCKS } from "./blocks";
 
 // The block menu on the left. Add the Sensing and Seeing groups here later.
 export const toolbox = {
@@ -17,7 +17,7 @@ export const toolbox = {
       contents: [
         { kind: "block", type: "move_forward" },
         { kind: "block", type: "move_backward" },
-        { kind: "block", type: "turn" },
+        ...TURN_BLOCKS.map((t) => ({ kind: "block", type: t.type })),
       ],
     },
     {
@@ -56,7 +56,7 @@ export const starterProgram = {
                 block: {
                   type: "move_forward",
                   fields: { STEPS: 3 },
-                  next: { block: { type: "turn", fields: { DIR: "R", DEG: "90" } } },
+                  next: { block: { type: "turn_right" } },
                 },
               },
             },

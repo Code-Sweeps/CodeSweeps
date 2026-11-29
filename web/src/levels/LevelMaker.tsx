@@ -24,7 +24,9 @@ import "./levels.css";
 const BLOCK_CHOICES: { type: string; label: string }[] = [
   { type: "move_forward", label: "⬆ Move forward" },
   { type: "move_backward", label: "⬇ Move back" },
-  { type: "turn", label: "↻ Turn (45° to 360°)" },
+  { type: "turn_left", label: "⬅ Turn left 90°" },
+  { type: "turn_right", label: "➡ Turn right 90°" },
+  { type: "turn", label: "↖ ↗ ⬇ All turns (45°, 90°, turn around)" },
   { type: "repeat_times", label: "↻ Repeat" },
   { type: "wait_seconds", label: "⏱ Wait" },
   { type: "play_song", label: "♪ Play song" },
@@ -55,9 +57,8 @@ export default function LevelMaker({
   const [moves, setMoves] = useState<Move[]>(() =>
     editing ? pathToMoves(editing.path) : [],
   );
-  // Older levels list "turn_left" / "turn_right"; both now mean the one turn block.
   const [extraBlocks, setExtraBlocks] = useState<Set<string>>(
-    () => new Set((editing?.blocks ?? []).map((b) => (b === "turn_left" || b === "turn_right" ? "turn" : b))),
+    () => new Set(editing?.blocks ?? []),
   );
   const [bonus, setBonus] = useState<string>(
     editing?.bonusBlocks !== undefined ? String(editing.bonusBlocks) : "",
