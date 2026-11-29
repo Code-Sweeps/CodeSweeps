@@ -1,9 +1,11 @@
 #include "roomba.h"
 
 #include <math.h>
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "stream.h"
 
 // Opcodes from the Roomba 600 OI spec.
 #define OP_START         128
@@ -11,19 +13,27 @@
 #define OP_SONG          140
 #define OP_PLAY          141
 #define OP_DRIVE_DIRECT  145
-#define OP_QUERY_LIST    149
-
-// Sensor packet IDs.
-#define PKT_BUMPS_WHEELDROPS  7   // 1 byte
-#define PKT_OI_MODE           35  // 1 byte
+#define OP_STREAM        148
+#define OP_PAUSE_STREAM  150  // data byte 0 stops the stream, 1 restarts it
 
 #define BEEP_SONG 0
 
 // The spec asks for a short pause after a mode change before the next command.
 #define MODE_CHANGE_DELAY_MS 20
 
+// Sensor values older than this are not trusted. A frame comes every 15 ms,
+// so this allows for a few lost ones.
+#define SENSOR_FRESH_MS 100
+
 static uart_port_t s_port;
-static SemaphoreHandle_t s_uart_lock;
+static SemaphoreHandle_t s_uart_lock;  // guards sending; only reader_task receives
+
+// The newest frame from the sensor stream, written by reader_task.
+static portMUX_TYPE s_sensor_mux = portMUX_INITIALIZER_UNLOCKED;
+static oi_sensors_t s_sensors;
+static int64_t s_sensors_at_us;
+static bool s_have_sensors;
+static uint32_t s_bad_frames;
 
 static void lock(void)   { xSemaphoreTake(s_uart_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_uart_lock); }
@@ -38,6 +48,43 @@ static void send_safe_locked(void) {
     const uint8_t cmd = OP_SAFE;
     send(&cmd, 1);
     vTaskDelay(pdMS_TO_TICKS(MODE_CHANGE_DELAY_MS));
+}
+
+// The only reader of the UART. Follows the sensor stream and keeps the newest
+// values. Everything else reads those, so nothing else waits on the Roomba.
+static void reader_task(void *arg) {
+    oi_stream_t stream;
+    oi_stream_init(&stream);
+    uint8_t buf[64];
+
+    for (;;) {
+        // Wait for a byte, then take whatever else has already arrived.
+        int n = uart_read_bytes(s_port, buf, 1, portMAX_DELAY);
+        if (n != 1) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+            continue;
+        }
+        size_t waiting = 0;
+        uart_get_buffered_data_len(s_port, &waiting);
+        if (waiting > sizeof(buf) - 1) waiting = sizeof(buf) - 1;
+        if (waiting > 0) {
+            const int more = uart_read_bytes(s_port, buf + 1, waiting, 0);
+            if (more > 0) n += more;
+        }
+
+        oi_sensors_t sensors = {0};
+        bool decoded = false;
+        for (int i = 0; i < n; i++) decoded |= oi_stream_feed(&stream, buf[i], &sensors);
+
+        portENTER_CRITICAL(&s_sensor_mux);
+        if (decoded) {
+            s_sensors = sensors;
+            s_sensors_at_us = esp_timer_get_time();
+            s_have_sensors = true;
+        }
+        s_bad_frames = stream.bad_frames;
+        portEXIT_CRITICAL(&s_sensor_mux);
+    }
 }
 
 esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
@@ -58,7 +105,9 @@ esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
 
     s_port = port;
     s_uart_lock = xSemaphoreCreateMutex();
-    return s_uart_lock ? ESP_OK : ESP_ERR_NO_MEM;
+    if (!s_uart_lock) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(reader_task, "oi_reader", 3072, NULL, 5, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+    return ESP_OK;
 }
 
 void roomba_start_safe(void) {
@@ -71,6 +120,19 @@ void roomba_start_safe(void) {
     // One-note song in slot 0 for roomba_beep(): note 72 (C5), 16/64 s long.
     const uint8_t song[] = {OP_SONG, BEEP_SONG, 1, 72, 16};
     send(song, sizeof(song));
+
+    // Start the sensor stream. Stop the old one first: this also runs when a
+    // tab reconnects. [assumed] Issue #21 warns that two streams would
+    // otherwise interleave; the spec doesn't say.
+    const uint8_t pause[] = {OP_PAUSE_STREAM, 0};
+    send(pause, sizeof(pause));
+    portENTER_CRITICAL(&s_sensor_mux);
+    s_have_sensors = false;  // wait for a frame from the new stream
+    portEXIT_CRITICAL(&s_sensor_mux);
+    const uint8_t stream[] = {
+        OP_STREAM, 4, OI_PKT_BUMPS_WHEELDROPS, OI_PKT_OI_MODE, OI_PKT_ENC_LEFT, OI_PKT_ENC_RIGHT,
+    };
+    send(stream, sizeof(stream));
     unlock();
 }
 
@@ -114,23 +176,35 @@ void roomba_beep(void) {
 }
 
 bool roomba_read_status(roomba_status_t *out, uint32_t timeout_ms) {
-    const uint8_t cmd[] = {OP_QUERY_LIST, 2, PKT_BUMPS_WHEELDROPS, PKT_OI_MODE};
-    uint8_t reply[2];
+    const int64_t deadline_us = esp_timer_get_time() + (int64_t)timeout_ms * 1000;
+    for (;;) {
+        portENTER_CRITICAL(&s_sensor_mux);
+        const oi_sensors_t v = s_sensors;
+        const int64_t at_us = s_sensors_at_us;
+        const bool have = s_have_sensors;
+        portEXIT_CRITICAL(&s_sensor_mux);
 
-    lock();
-    uart_flush_input(s_port);  // drop any stale bytes
-    send(cmd, sizeof(cmd));
-    const int n = uart_read_bytes(s_port, reply, sizeof(reply), pdMS_TO_TICKS(timeout_ms));
-    unlock();
+        const int64_t now_us = esp_timer_get_time();
+        if (have && now_us - at_us <= SENSOR_FRESH_MS * 1000) {
+            out->mode = v.oi_mode <= ROOMBA_MODE_FULL ? (roomba_mode_t)v.oi_mode : ROOMBA_MODE_UNKNOWN;
+            out->bump_left = v.bump_left;
+            out->bump_right = v.bump_right;
+            out->wheel_drop_left = v.wheel_drop_left;
+            out->wheel_drop_right = v.wheel_drop_right;
+            out->enc_left = v.enc_left;
+            out->enc_right = v.enc_right;
+            return true;
+        }
+        if (now_us >= deadline_us) return false;
+        vTaskDelay(pdMS_TO_TICKS(10));
+    }
+}
 
-    if (n != (int)sizeof(reply)) return false;
-
-    out->bump_right       = reply[0] & 0x01;
-    out->bump_left        = reply[0] & 0x02;
-    out->wheel_drop_right = reply[0] & 0x04;
-    out->wheel_drop_left  = reply[0] & 0x08;
-    out->mode = reply[1] <= ROOMBA_MODE_FULL ? (roomba_mode_t)reply[1] : ROOMBA_MODE_UNKNOWN;
-    return true;
+uint32_t roomba_bad_frames(void) {
+    portENTER_CRITICAL(&s_sensor_mux);
+    const uint32_t n = s_bad_frames;
+    portEXIT_CRITICAL(&s_sensor_mux);
+    return n;
 }
 
 uint32_t roomba_spin_time_ms(float degrees, int speed) {

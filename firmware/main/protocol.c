@@ -1,4 +1,5 @@
-// Strict parser for the three command messages. See protocol.h.
+// Strict parser for the three command messages, and the writer for sensor
+// updates. See protocol.h.
 //
 // This reads only flat JSON objects whose values are short strings or
 // integers, which is all the command messages use. Anything else (nested
@@ -8,6 +9,7 @@
 #include "protocol.h"
 
 #include <stdbool.h>
+#include <stdio.h>
 #include <string.h>
 
 #define MAX_TOKEN    15  // longest key or string value we accept ("drive" is 5)
@@ -132,4 +134,12 @@ command_t parse_command(const char *text, size_t len) {
         return invalid;
     }
     return out;
+}
+
+size_t format_sensor_update(char *buf, size_t size, bool bump_left, bool bump_right,
+                            uint16_t enc_left, uint16_t enc_right) {
+    const int n = snprintf(buf, size, "{\"bumpLeft\":%s,\"bumpRight\":%s,\"encLeft\":%u,\"encRight\":%u}",
+                           bump_left ? "true" : "false", bump_right ? "true" : "false",
+                           (unsigned)enc_left, (unsigned)enc_right);
+    return n > 0 && (size_t)n < size ? (size_t)n : 0;
 }

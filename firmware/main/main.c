@@ -4,6 +4,7 @@
 // - The smartboard tab, over Wi-Fi: the ESP32 joins the network in secrets.h
 //   and takes JSON commands on ws://<address>:81 (see protocol.h). If no
 //   command arrives for 500 ms, or the tab disconnects, the wheels stop.
+//   Bumps and encoder counts go back to the tab about 17 times a second.
 // - The "roomba>" prompt in the serial monitor, for checking wiring. Every
 //   console move is timed and stops on its own. With the RX wire connected,
 //   it also stops if a bumper is hit or the robot drops out of Safe mode.
@@ -12,7 +13,8 @@
 //   GPIO 21 (TX) -> pin 3 (RXD into Roomba)
 //   GPIO 42 (RX) <- pin 4 (TXD out of Roomba)  ** 5 V signal: 1k/2k divider, never direct **
 //   GND          -> pin 6 (GND)
-// RX is optional: without it, driving works but status and bump-stop don't.
+// RX is optional for the console: without it, driving works but status and
+// bump-stop don't. The tab needs RX: it gets no sensor updates without it.
 // Pins 17/18 from the first version aren't usable on this board.
 
 #include <stdio.h>
@@ -37,8 +39,13 @@
 #define DEFAULT_SPEED      150     // mm/s, slow enough for a classroom
 #define DEFAULT_MOVE_MS    1000
 #define DEFAULT_TURN_DEG   90.0f
-#define BUMP_POLL_MS       100
-#define STATUS_TIMEOUT_MS  50      // the 2-byte reply normally arrives in ~1 ms
+#define STATUS_TIMEOUT_MS  50      // a stream frame arrives every 15 ms
+// Sensor updates to the tab: 10 to 20 a second. With the default 10 ms tick
+// this comes to every 60 ms, about 17 a second.
+#define TELEMETRY_MS       66
+// Stream frames sent just before the Roomba took the Safe command still say
+// Passive. Don't judge a console move by its sensors until those have passed.
+#define MOVE_SETTLE_MS     50
 
 static int s_speed = DEFAULT_SPEED;  // only touched by the console task
 
@@ -47,6 +54,7 @@ static int s_speed = DEFAULT_SPEED;  // only touched by the console task
 static SemaphoreHandle_t s_move_lock;
 static bool s_moving;            // a timed console move is running
 static int64_t s_stop_at_us;
+static int64_t s_settled_at_us;  // when bump-stop starts watching this move
 static bool s_link_driving;      // the tab has the wheels turning
 static int s_link_left, s_link_right;
 static watchdog_t s_watchdog;    // fed by every valid command from the tab
@@ -72,9 +80,10 @@ static void print_status(void) {
         printf("no reply from Roomba (check it is awake, and the RX wire on GPIO 42)\n");
         return;
     }
-    printf("mode=%s bumpL=%d bumpR=%d dropL=%d dropR=%d\n",
+    printf("mode=%s bumpL=%d bumpR=%d dropL=%d dropR=%d encL=%u encR=%u (bad frames: %lu)\n",
            mode_name(st.mode), st.bump_left, st.bump_right,
-           st.wheel_drop_left, st.wheel_drop_right);
+           st.wheel_drop_left, st.wheel_drop_right,
+           (unsigned)st.enc_left, (unsigned)st.enc_right, (unsigned long)roomba_bad_frames());
 }
 
 // Start a timed move. The Roomba falls back to Passive mode after a cliff or
@@ -85,7 +94,9 @@ static void start_move(int left, int right, uint32_t duration_ms) {
     roomba_drive_direct(left, right);
     s_moving = true;
     s_link_driving = false;  // the console has the wheels now
-    s_stop_at_us = esp_timer_get_time() + (int64_t)duration_ms * 1000;
+    const int64_t now_us = esp_timer_get_time();
+    s_stop_at_us = now_us + (int64_t)duration_ms * 1000;
+    s_settled_at_us = now_us + MOVE_SETTLE_MS * 1000;
     xSemaphoreGive(s_move_lock);
 }
 
@@ -103,7 +114,8 @@ static bool stop_move(void) {
 // ---- Commands from the smartboard tab --------------------------------------
 
 static void link_on_connect(void) {
-    // Start + Safe, so nobody has to type `init` before a lesson.
+    // Start + Safe, so nobody has to type `init` before a lesson. This also
+    // (re)starts the sensor stream that telemetry_task forwards.
     roomba_start_safe();
 }
 
@@ -154,7 +166,6 @@ static void link_on_disconnect(void) {
 // Ends timed moves, stops on a bumper hit or a drop out of Safe mode, and
 // stops the tab's drive when its commands go quiet.
 static void motion_task(void *arg) {
-    int64_t last_poll_us = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(10));
 
@@ -172,6 +183,7 @@ static void motion_task(void *arg) {
         xSemaphoreTake(s_move_lock, portMAX_DELAY);
         const bool moving = s_moving;
         const bool expired = moving && esp_timer_get_time() >= s_stop_at_us;
+        const bool settled = esp_timer_get_time() >= s_settled_at_us;
         if (expired) {
             roomba_stop();
             s_moving = false;
@@ -182,14 +194,11 @@ static void motion_task(void *arg) {
             printf("stopped (done)\n");
             continue;
         }
-        if (!moving) continue;
+        if (!moving || !settled) continue;
 
-        const int64_t now = esp_timer_get_time();
-        if (now - last_poll_us < BUMP_POLL_MS * 1000) continue;
-        last_poll_us = now;
-
+        // The newest values from the sensor stream; this never waits.
         roomba_status_t st;
-        if (!roomba_read_status(&st, STATUS_TIMEOUT_MS)) continue;  // no RX wire: timer only
+        if (!roomba_read_status(&st, 0)) continue;  // no RX wire: timer only
 
         const char *reason = NULL;
         if (st.bump_left)                        reason = "left bumper";
@@ -197,6 +206,26 @@ static void motion_task(void *arg) {
         else if (st.mode == ROOMBA_MODE_PASSIVE) reason = "Roomba dropped to Passive: cliff or wheel drop";
 
         if (reason && stop_move()) printf("stopped (%s)\n", reason);
+    }
+}
+
+// ---- Sensor updates to the tab ---------------------------------------------
+
+// Sends the newest bumps and encoder counts to the tab (the return half of
+// step R5). When the Roomba sends nothing (asleep, or no RX wire), this sends
+// nothing either, and the tab shows "Robot not answering".
+static void telemetry_task(void *arg) {
+    TickType_t last_wake = xTaskGetTickCount();
+    for (;;) {
+        vTaskDelayUntil(&last_wake, pdMS_TO_TICKS(TELEMETRY_MS));
+
+        roomba_status_t st;
+        if (!roomba_read_status(&st, 0)) continue;
+
+        char msg[SENSOR_UPDATE_MAX];
+        if (format_sensor_update(msg, sizeof(msg), st.bump_left, st.bump_right, st.enc_left, st.enc_right)) {
+            ws_server_send_text(msg);  // does nothing when no tab is connected
+        }
     }
 }
 
@@ -296,6 +325,7 @@ void app_main(void) {
     watchdog_init(&s_watchdog, WATCHDOG_TIMEOUT_MS);
     ESP_ERROR_CHECK(roomba_init(ROOMBA_UART, ROOMBA_TX_PIN, ROOMBA_RX_PIN));
     xTaskCreate(motion_task, "motion", 3072, NULL, 5, NULL);
+    xTaskCreate(telemetry_task, "telemetry", 3072, NULL, 4, NULL);
 
     // Wi-Fi needs NVS for its calibration data.
     esp_err_t err = nvs_flash_init();
@@ -328,7 +358,7 @@ void app_main(void) {
     add_command("s",      NULL,      "Stop", cmd_stop);
     add_command("speed",  "<1-500>", "Set speed in mm/s (default 150)", cmd_speed);
     add_command("beep",   NULL,      "Play a beep (tests the TX wire)", cmd_beep);
-    add_command("status", NULL,      "Show OI mode, bumpers, wheel drops (tests the RX wire)", cmd_status);
+    add_command("status", NULL,      "Show OI mode, bumpers, wheel drops, encoders (tests the RX wire)", cmd_status);
     add_command("wifi",   NULL,      "Show the Wi-Fi connection and the robot's address", cmd_wifi);
 
     printf("\nESP32 Roomba bridge ready.\n"

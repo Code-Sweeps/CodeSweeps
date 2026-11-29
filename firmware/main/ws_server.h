@@ -20,5 +20,6 @@ typedef struct {
 esp_err_t ws_server_start(const ws_server_callbacks_t *callbacks);
 
 // Queue a text message to the connected tab, if there is one. Safe to call
-// from any task. For the sensor stream (WS6-3).
+// from any task. For sensor updates (WS6-3): only one message waits at a
+// time, so if the last one hasn't gone out yet this one is dropped.
 esp_err_t ws_server_send_text(const char *text);

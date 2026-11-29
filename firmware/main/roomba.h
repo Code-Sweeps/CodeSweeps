@@ -1,6 +1,7 @@
 // Small driver for the iRobot Roomba 600 Open Interface (OI) over UART.
 // Reference: iRobot Roomba 600 Open Interface Spec.
-// All functions are thread-safe: each one holds the UART for its whole exchange.
+// All functions are thread-safe. Commands hold the UART while they send. One
+// task reads the Roomba's sensor stream and keeps the newest values.
 #pragma once
 
 #include <stdbool.h>
@@ -26,13 +27,17 @@ typedef struct {
     bool bump_right;
     bool wheel_drop_left;
     bool wheel_drop_right;
+    uint16_t enc_left;   // raw 16-bit encoder counts as 0..65535; they wrap around
+    uint16_t enc_right;
 } roomba_status_t;
 
-// Open the UART at 115200 8N1, the Roomba 600 default.
+// Open the UART at 115200 8N1, the Roomba 600 default, and start the task
+// that reads the sensor stream.
 esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin);
 
-// Send Start (128) then Safe (131), and store the beep song. Safe mode keeps
-// cliff and wheel-drop protection on. Call once the Roomba is awake.
+// Send Start (128) then Safe (131), store the beep song, and start the sensor
+// stream (148) for bumps and wheel drops, OI mode and both encoders. Safe mode
+// keeps cliff and wheel-drop protection on. Call once the Roomba is awake.
 void roomba_start_safe(void);
 
 // Re-enter Safe mode. After a cliff or wheel drop the Roomba falls back to
@@ -46,9 +51,17 @@ void roomba_stop(void);
 // Short beep. Checks the TX wire without moving the robot.
 void roomba_beep(void);
 
-// Read bumpers, wheel drops and OI mode. Returns false if the Roomba did not
-// answer within timeout_ms (asleep, or the RX wire is missing).
+// The newest bumpers, wheel drops, OI mode and encoder counts from the sensor
+// stream. Never talks to the Roomba itself. Returns false if no frame has
+// arrived lately (asleep, not started, or the RX wire is missing); waits up
+// to timeout_ms for one, and 0 means don't wait.
 bool roomba_read_status(roomba_status_t *out, uint32_t timeout_ms);
+
+// How many times the stream reader threw out what looked like a frame: a bad
+// checksum, or a 19 in the data taken for a header while getting in step. A
+// few after each start are normal. A number that keeps climbing points at
+// noise on the RX wire.
+uint32_t roomba_bad_frames(void);
 
 // How long to spin in place at `speed` mm/s to turn `degrees`. Time-based,
 // so expect a few degrees of error.

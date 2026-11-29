@@ -21,6 +21,17 @@ static void valid_stop(const char *json)                       { expect(json, CM
 static void valid_sound(const char *json, int id)              { expect(json, CMD_SOUND, 0, 0, id); }
 static void invalid(const char *json)                          { expect(json, CMD_INVALID, 0, 0, 0); }
 
+static void expect_update(bool bump_left, bool bump_right, uint16_t enc_left, uint16_t enc_right,
+                          const char *want) {
+    char buf[SENSOR_UPDATE_MAX];
+    checks++;
+    const size_t n = format_sensor_update(buf, sizeof(buf), bump_left, bump_right, enc_left, enc_right);
+    if (n != strlen(want) || strcmp(buf, want) != 0) {
+        failures++;
+        printf("FAIL sensor update\n  want %s\n  got  %.*s (length %zu)\n", want, (int)n, buf, n);
+    }
+}
+
 int main(void) {
     // The three shapes from OVERVIEW.md, exactly as the web app sends them.
     valid_drive("{\"cmd\":\"drive\",\"left\":150,\"right\":150}", 150, 150);
@@ -115,6 +126,27 @@ int main(void) {
         checks++;
         const command_t c = parse_command(NULL, 0);
         if (c.kind != CMD_INVALID) { failures++; printf("FAIL NULL input accepted\n"); }
+    }
+
+    // Sensor updates to the tab: the shape from OVERVIEW.md, "ESP32 to runtime".
+    expect_update(false, true, 1234, 1250,
+                  "{\"bumpLeft\":false,\"bumpRight\":true,\"encLeft\":1234,\"encRight\":1250}");
+    expect_update(true, false, 0, 65535,
+                  "{\"bumpLeft\":true,\"bumpRight\":false,\"encLeft\":0,\"encRight\":65535}");
+    {
+        // The longest update there is must fit SENSOR_UPDATE_MAX.
+        char buf[SENSOR_UPDATE_MAX];
+        checks++;
+        const size_t n = format_sensor_update(buf, sizeof(buf), false, false, 65535, 65535);
+        if (n == 0 || n != strlen(buf)) { failures++; printf("FAIL longest sensor update does not fit\n"); }
+    }
+    {
+        // Too small a buffer: nothing written past it, and 0 comes back.
+        char buf[32];
+        memset(buf, 'x', sizeof(buf));
+        checks++;
+        const size_t n = format_sensor_update(buf, 20, false, true, 1234, 1250);
+        if (n != 0 || buf[20] != 'x') { failures++; printf("FAIL sensor update overran a small buffer\n"); }
     }
 
     printf("%d checks, %d failed\n", checks, failures);
