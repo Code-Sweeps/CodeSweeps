@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { BackToStart, Done, Play, Stop } from "../app/icons";
 import type { RunStatus } from "../runtime/runtime";
+import { unlockSongs } from "../robot/songs";
 import { isStopKey, runLabel, runState, type Target } from "./runControlsLogic";
 import type { ConnectionStatus } from "../robot/esp32Robot";
 import "./RunControls.css";
@@ -61,7 +62,10 @@ export default function RunControls({ target, status, link, blocked = false, onR
 
       <button
         className={`btn btn-run run-btn run-btn-go run-${label.tone}`}
-        onClick={onRun}
+        onClick={() => {
+          unlockSongs();
+          onRun();
+        }}
         disabled={!canRun}
         aria-description={reason || undefined}
       >

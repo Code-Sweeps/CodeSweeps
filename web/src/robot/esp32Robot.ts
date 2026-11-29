@@ -1,4 +1,5 @@
 import type { Robot, Telemetry } from "./types";
+import { playBrowserSong } from "./songs";
 
 // The real Roomba, reached through the ESP32 over a WebSocket.
 // Speaks the "Runtime <-> ESP32" contract from the planning doc:
@@ -181,7 +182,11 @@ export function createEsp32Robot(url: string | null = null, opts: Esp32RobotOpti
       lastDrive = { left: 0, right: 0 };
     },
     sound(id) {
-      if (send({ cmd: "sound", id: Math.max(0, Math.round(id)) })) log(`sound ${id}`);
+      const n = Math.max(0, Math.round(id));
+      if (send({ cmd: "sound", id: n })) {
+        log(`sound ${id}`);
+        playBrowserSong(n);
+      }
     },
     onTelemetry(cb) {
       telemetrySubs.add(cb);

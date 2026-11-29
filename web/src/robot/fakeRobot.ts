@@ -1,5 +1,6 @@
 import type { Robot, Telemetry } from "./types";
 import { MM_PER_COUNT, WHEEL_BASE_MM } from "./encoders";
+import { playBrowserSong } from "./songs";
 import { bumpersAt, resolveCollisions, type World } from "./simWorld";
 
 // A pretend Roomba for building and testing without hardware.
@@ -119,6 +120,7 @@ export function createFakeRobot(opts: FakeRobotOptions = {}): FakeRobot {
     },
     sound(id) {
       log(`sound ${id}`);
+      playBrowserSong(id);
     },
     onTelemetry(cb) {
       subs.add(cb);

@@ -1494,6 +1494,67 @@
           "area": "code",
           "phase": "core",
           "owner": "Partner: app and camera"
+        },
+        {
+          "id": "WS5-4",
+          "title": "Smartboard songs on the sound packet",
+          "summary": "Add baby shark, clown horn, barbie and celebrate to the play-song block (WS4, `SONGS` in `web/src/blocks/blocks.ts`). Ids 4 to 7 go out as `{\"cmd\":\"sound\",\"id\":N}` on the existing runtime-to-ESP32 link (WS5). The Roomba only stores songs 0 to 3, so these four play as mp3s on the smartboard speakers. STOP, a new Run, rewind and errors cut the mp3; a program that finishes lets it play out.",
+          "runs_on": "The smartboard tab. The sound packet still goes to the ESP32; the mp3 plays in the tab.",
+          "inputs": [
+            "The play-song block and `SONGS` (WS4)",
+            "`Robot.sound` on the simulator and the ESP32 link (WS5-2)"
+          ],
+          "outputs": [
+            "Four extra choices on the play-song block",
+            "An mp3 on the smartboard for ids 4 to 7, and the same id on the sound packet"
+          ],
+          "steps": [
+            "Copy the four mp3s into `web/public/sounds/` and add them to `SONGS` as ids 4 to 7, leaving 0 to 3 as the Roomba songs.",
+            "When `sound(id)` runs, play `/sounds/<name>.mp3` for ids 4 to 7. On the real robot, play only after the sound packet is sent.",
+            "Unlock audio from the Run click. STOP, a new Run, rewind and a failed run stop the mp3."
+          ],
+          "decisions": [
+            {
+              "choice": "Play the mp3s in the browser and send ids 4 to 7 on the existing sound packet",
+              "why": "The Roomba Open Interface stores four note songs in slots 0 to 3 and cannot play an mp3. The firmware already accepts a sound id up to 255 and ignores numbers it has no song for, so the packet shape in OVERVIEW.md stays the same."
+            },
+            {
+              "choice": "Leave songs 0 to 3 on the Roomba",
+              "why": "Levels and the firmware tests name those four. Replacing them would make the bell spots and the robot play the wrong tune."
+            }
+          ],
+          "files": [
+            "web/public/sounds/",
+            "web/src/blocks/blocks.ts",
+            "web/src/robot/songs.ts",
+            "web/src/robot/songs.test.ts",
+            "web/src/robot/fakeRobot.ts",
+            "web/src/robot/esp32Robot.ts",
+            "web/src/runtime/runtime.ts",
+            "web/src/run/RunControls.tsx"
+          ],
+          "done_when": [
+            "The play-song block lists baby shark, clown horn, barbie and celebrate after the four Roomba songs",
+            "Choosing one plays that mp3 on the smartboard and sends {\"cmd\":\"sound\",\"id\":N} with the same id",
+            "Songs 0 to 3 are unchanged, and STOP cuts a smartboard song"
+          ],
+          "test_plan": [
+            "`npm test` in web/: the song test checks each SONGS id plays its file, or no file for 0 to 3",
+            "Run a program with play baby shark: the speakers play it, and the command list shows sound 4"
+          ],
+          "pitfalls": [
+            "A browser can block audio that starts long after a click. The Run button unlocks it first.",
+            "The Roomba stays quiet for ids 4 to 7. That is expected."
+          ],
+          "out_of_scope": [
+            "Teaching the Roomba new note songs (WS6)",
+            "Changing the command schema or OVERVIEW.md"
+          ],
+          "depends": [],
+          "size": "S",
+          "area": "code",
+          "phase": "polish",
+          "owner": "Partner: app and camera"
         }
       ]
     },

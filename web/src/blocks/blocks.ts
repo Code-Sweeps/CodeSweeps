@@ -21,12 +21,16 @@ export const COLOURS = {
   see: "#0FBD8C",
 } as const;
 
-/** Song ids must match what the ESP32 firmware loads onto the Roomba. */
+/** Ids 0–3 match the songs stored on the Roomba. Ids 4–7 play on the smartboard; the same id is sent in the sound packet. */
 export const SONGS: [string, string][] = [
   ["happy", "0"],
   ["beep beep", "1"],
   ["victory", "2"],
   ["oh no", "3"],
+  ["baby shark", "4"],
+  ["clown horn", "5"],
+  ["barbie", "6"],
+  ["celebrate", "7"],
 ];
 
 export const START_BLOCK = "when_run";
@@ -160,7 +164,7 @@ export function defineBlocks(): void {
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.sound,
-      tooltip: "Play a song on the robot.",
+      tooltip: "Play a song. The first four play on the robot; the others play from this screen.",
     },
     {
       type: "repeat_times",
