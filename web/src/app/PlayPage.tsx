@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, MapView, Party, Star, type AppIcon } from "./icons";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, MapView, Party, Repeat, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -266,7 +266,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }
 
 
-  // Command log for the grown-ups panel. Each line keeps the pose at that moment.
+  // Command log for Code logic replay. Each line keeps the pose at that moment.
   useEffect(() => {
     const add = (text: string) => {
       const entry = snapshotCommand(auditSeq.current++, text, poseRef.current, trailRef.current);
@@ -749,7 +749,9 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           </p>
 
           <details className="debug">
-            <summary>For grown-ups: commands and code</summary>
+            <summary className="replay-title">
+              <Repeat aria-hidden /> Code logic replay
+            </summary>
             <p className="pose">{audit ? formatPose(audit.pose) : `${formatPose(pose)} (wheel encoders)`}</p>
             {audit && (
               <button className="btn btn-small sync-back" type="button" onClick={backInSync}>

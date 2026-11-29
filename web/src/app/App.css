@@ -1206,6 +1206,16 @@ svg.track {
   color: var(--muted);
   font-weight: 700;
 }
+.replay-title {
+  color: var(--ink);
+  font-weight: 800;
+}
+.replay-title svg {
+  width: 1.35em;
+  height: 1.35em;
+  margin-right: 6px;
+  vertical-align: -0.2em;
+}
 .pose {
   margin: 8px 0;
   text-align: center;
