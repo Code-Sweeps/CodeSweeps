@@ -26,10 +26,23 @@ export default function BlocklyWorkspace({ onReady, options }: Props) {
       grid: { spacing: 32, length: 2, colour: "#e3e8ef", snap: true },
       ...options,
     });
+    playClickOnDrop(workspace);
     Blockly.serialization.workspaces.load(starterProgram, workspace);
     onReady(workspace);
     return () => workspace.dispose();
   }, [onReady, options]);
 
   return <div ref={divRef} className="blockly-area" />;
+}
+
+/**
+ * Blockly plays a soft "plop" when a block is dropped on empty canvas. Kids
+ * found it odd, so play the snap click there too. The pull-apart pop and the
+ * trash crunch stay. Remapped at play time, because the sounds load in the
+ * background and a replacement file could be overwritten by the default.
+ */
+function playClickOnDrop(workspace: Blockly.WorkspaceSvg) {
+  const audio = workspace.getAudioManager();
+  const play = audio.play.bind(audio);
+  audio.play = (name, volume) => play(name === "drop" ? "click" : name, volume);
 }
