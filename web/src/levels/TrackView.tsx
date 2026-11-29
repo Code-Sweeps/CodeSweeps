@@ -13,6 +13,8 @@ interface Props {
   offTrack: boolean;
   /** Hide the robot, e.g. in the level maker's preview. */
   showRobot?: boolean;
+  /** The robot is backing up: tint it and draw arrows behind it. */
+  rewinding?: boolean;
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -29,6 +31,7 @@ export default function TrackView({
   trail,
   offTrack,
   showRobot = true,
+  rewinding = false,
 }: Props) {
   const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
@@ -53,6 +56,15 @@ export default function TrackView({
     x: pose.x + Math.cos(h) * ROBOT_RADIUS,
     y: pose.y + Math.sin(h) * ROBOT_RADIUS,
   };
+  // A point `back` mm behind the robot and `side` mm to its left.
+  const behind = (back: number, side: number): Pt => ({
+    x: pose.x - Math.cos(h) * back - Math.sin(h) * side,
+    y: pose.y - Math.sin(h) * back + Math.cos(h) * side,
+  });
+  const chevrons = [ROBOT_RADIUS + 70, ROBOT_RADIUS + 170].map((d) =>
+    toPts([behind(d - 70, 80), behind(d, 0), behind(d - 70, -80)]),
+  );
+  const ink = offTrack ? "#e07272" : rewinding ? "#4c8dff" : "#334155";
 
   return (
     <svg
@@ -121,13 +133,27 @@ export default function TrackView({
       {/* the robot */}
       {showRobot && (
         <>
+          {rewinding &&
+            chevrons.map((pts, i) => (
+              <polyline
+                key={i}
+                className="rewind-chevron"
+                points={pts}
+                fill="none"
+                stroke={ink}
+                strokeWidth={22}
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                opacity={i === 0 ? 0.9 : 0.5}
+              />
+            ))}
           <circle
             cx={sx(pose)}
             cy={sy(pose)}
             r={ROBOT_RADIUS}
-            fill={offTrack ? "#ffe0e0" : "#e2e8f0"}
+            fill={offTrack ? "#ffe0e0" : rewinding ? "#dbe8ff" : "#e2e8f0"}
             fillOpacity={0.5}
-            stroke={offTrack ? "#e07272" : "#334155"}
+            stroke={ink}
             strokeWidth={14}
           />
           <line
@@ -135,7 +161,7 @@ export default function TrackView({
             y1={sy(pose)}
             x2={sx(nose)}
             y2={sy(nose)}
-            stroke={offTrack ? "#e07272" : "#334155"}
+            stroke={ink}
             strokeWidth={24}
             strokeLinecap="round"
           />
