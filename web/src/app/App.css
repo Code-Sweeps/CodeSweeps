@@ -845,6 +845,15 @@ body {
   flex: 1;
   min-width: 0;
 }
+/* Holds the block editor; hidden (but kept) while advanced mode shows code. */
+.editor-slot {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+}
+.editor-slot[hidden] {
+  display: none;
+}
 .panel {
   width: clamp(460px, 46vw, 900px);
   padding: 20px;
