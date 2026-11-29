@@ -1,5 +1,25 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { SONG_NOTES, playBrowserSong, stopBrowserSong } from "./songs";
+import { SONG_CHUNKS, SONG_NOTES, playBrowserSong, stopBrowserSong } from "./songs";
+
+const CLOWN_HORN = [
+  [73, 8],
+  [76, 8],
+  [73, 8],
+  [76, 8],
+  [72, 8],
+  [76, 12],
+  [0, 22],
+  [73, 8],
+  [76, 8],
+  [73, 8],
+  [76, 8],
+  [72, 8],
+  [76, 12],
+] as const;
+
+function soundingCount(id: number): number {
+  return SONG_CHUNKS[id].flat().filter(([midi]) => midi > 0).length;
+}
 
 describe("song beeps", () => {
   afterEach(() => {
@@ -7,21 +27,34 @@ describe("song beeps", () => {
     vi.unstubAllGlobals();
   });
 
-  it("uses a short note list for ids 4 to 7 and none for the Roomba songs", () => {
-    for (const id of [0, 1, 2, 3]) expect(SONG_NOTES[id]).toBeUndefined();
+  it("keeps ids 0 to 3 on the Roomba and splits 4 to 7 into short chunks", () => {
+    for (const id of [0, 1, 2, 3]) {
+      expect(SONG_CHUNKS[id]).toBeUndefined();
+      expect(SONG_NOTES[id]).toBeUndefined();
+    }
     for (const id of [4, 5, 6, 7]) {
-      const notes = SONG_NOTES[id];
-      expect(notes?.length).toBeGreaterThan(0);
-      expect(notes!.length).toBeLessThanOrEqual(16);
-      for (const [midi, dur] of notes!) {
-        expect(midi === 0 || (midi >= 31 && midi <= 127)).toBe(true);
-        expect(dur).toBeGreaterThan(0);
-        expect(dur).toBeLessThanOrEqual(32);
+      const chunks = SONG_CHUNKS[id];
+      expect(chunks.length).toBeGreaterThanOrEqual(1);
+      expect(chunks.length).toBeLessThanOrEqual(4);
+      expect(SONG_NOTES[id]).toEqual(chunks.flat());
+      for (const chunk of chunks) {
+        expect(chunk.length).toBeGreaterThan(0);
+        expect(chunk.length).toBeLessThanOrEqual(16);
+        for (const [midi, dur] of chunk) {
+          expect(midi === 0 || (midi >= 31 && midi <= 127)).toBe(true);
+          expect(dur).toBeGreaterThan(0);
+          expect(dur).toBeLessThanOrEqual(32);
+        }
       }
     }
   });
 
-  it("beeps each sounding note and skips rests", () => {
+  it("keeps the clown horn as the current one-chunk notes", () => {
+    expect(SONG_CHUNKS[5]).toHaveLength(1);
+    expect(SONG_CHUNKS[5][0]).toEqual(CLOWN_HORN);
+  });
+
+  it("beeps every sounding note across all chunks and skips rests", () => {
     const started: number[] = [];
     vi.stubGlobal(
       "AudioContext",
@@ -53,7 +86,16 @@ describe("song beeps", () => {
     );
 
     playBrowserSong(5);
-    expect(started).toHaveLength(2);
+    expect(started).toHaveLength(soundingCount(5));
+    started.length = 0;
+    playBrowserSong(4);
+    expect(started).toHaveLength(soundingCount(4));
+    started.length = 0;
+    playBrowserSong(6);
+    expect(started).toHaveLength(soundingCount(6));
+    started.length = 0;
+    playBrowserSong(7);
+    expect(started).toHaveLength(soundingCount(7));
     started.length = 0;
     playBrowserSong(0);
     expect(started).toEqual([]);

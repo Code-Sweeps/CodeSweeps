@@ -17,6 +17,7 @@
 #define OI_NOTE_MAX         127
 #define OI_REST             0    // any note outside 31..127 is a silent rest
 #define OI_MAX_STREAM_IDS   8
+#define OI_CUE_MAX_CHUNKS   4    // ids 4 to 7, each chunk at most 16 notes
 
 // Room for the longest command: a 16-note song.
 #define OI_MAX_COMMAND      (3 + 2 * OI_SONG_MAX_NOTES)
@@ -39,9 +40,15 @@ typedef struct {
 #define OI_SONG_COUNT 4
 extern const oi_song_t OI_SONGS[OI_SONG_COUNT];
 
-// The tune for a web song id, or NULL. Ids 0 to 3 are OI_SONGS.
+// The tune for a web song id, or NULL. Ids 0 to 3 are OI_SONGS. Ids 4 to 7
+// return the first chunk; use oi_cue_chunk() to walk the rest.
 const oi_song_t *oi_song_by_id(int id);
-// Which Roomba slot Play should use, or -1. Ids 4 to 7 share the last slot.
+
+// Number of chunks for a cue id (4 to 7), or 0 if the id is a stored song
+// or is invalid. Each chunk has 1 to 16 notes.
+int oi_cue_chunk_count(int id);
+const oi_song_t *oi_cue_chunk(int id, int chunk);
+
 int oi_song_slot(int id);
 // How many web song ids there are (0 to this, exclusive).
 int oi_web_song_count(void);

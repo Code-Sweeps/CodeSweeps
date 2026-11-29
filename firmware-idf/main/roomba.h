@@ -57,7 +57,8 @@ void roomba_beep(void);
 #define ROOMBA_SONG_LIKE_THAT 8
 
 // Play a song by id. Ids the Roomba has no song for do nothing. The long tune
-// is sent in two parts by a background task; playing another Roomba song cuts
+// and the multi-chunk cues (ids 4 to 7) are sent by background tasks, one
+// part at a time, into slot 4; playing another Roomba song cuts
 // it short. Only works in Safe mode.
 void roomba_play_song(uint8_t id);
 

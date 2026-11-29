@@ -52,9 +52,11 @@ void roomba_drive_direct(int left_mm_s, int right_mm_s);
 void roomba_stop(void);
 
 // Play a web song id. 0 to 3 are stored by roomba_start_safe(). 4 to 7 (baby
-// shark, clown horn, barbie, celebrate) are loaded into the free slot and then
-// played. Returns false for any other number. The Roomba only plays in Safe
-// mode, so after a cliff or wheel drop it stays quiet until the next move.
+// shark, clown horn, barbie, celebrate) are loaded into the free slot one
+// chunk at a time by a background task, waiting for each chunk to finish
+// before the next. A new play request cancels a cue that is still going.
+// Returns false for any other number. The Roomba only plays in Safe mode, so
+// after a cliff or wheel drop it stays quiet until the next move.
 bool roomba_play(int song);
 
 // Two short beeps (song 1). Checks the TX wire without moving the robot.

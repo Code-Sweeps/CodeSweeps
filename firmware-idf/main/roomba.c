@@ -48,23 +48,58 @@ static const struct {
 
 #define BEEP_SONG 1  // "beep beep"
 
-// Short beeps for web ids 4 to 7. Same notes as web/src/robot/songs.ts.
-// Loaded into slot 4 when the packet arrives. The smartboard beeps them too.
-// shortcut: a Song command is ignored while a song is still playing, so a
-// second cue sent immediately can repeat the previous one.
-static const uint8_t CUE_BABY_SHARK[] = {67, 6, 67, 6, 71, 8, 0, 6, 74, 6, 74, 6, 79, 16};
-static const uint8_t CUE_CLOWN_HORN[] = {58, 14, 0, 6, 53, 28};
-static const uint8_t CUE_BARBIE[] = {88, 8, 91, 8, 96, 16, 91, 8, 96, 20};
-static const uint8_t CUE_CELEBRATE[] = {79, 8, 84, 8, 88, 8, 91, 16, 96, 24};
+// Cues for web ids 4 to 7. Same notes as web/src/robot/songs.ts, split into
+// chunks of at most 16 notes. Loaded into slot 4 one chunk at a time.
+// shortcut: a Song command is ignored while a song is still playing, so the
+// firmware waits for each chunk to finish before sending the next.
+static const uint8_t CUE_BABY_SHARK_0[] = {62, 8, 64, 8, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 17};
+static const uint8_t CUE_BABY_SHARK_1[] = {62, 8, 64, 8, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 17};
+static const uint8_t CUE_BABY_SHARK_2[] = {62, 8, 64, 8, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 17};
+static const uint8_t CUE_BABY_SHARK_3[] = {67, 14, 0, 2, 67, 14, 0, 3, 66, 32, 0, 32, 0, 32, 0, 2};
 
-static const struct {
+static const uint8_t CUE_CLOWN_HORN_0[] = {73, 8, 76, 8, 73, 8, 76, 8, 72, 8, 76, 12, 0, 22, 73, 8, 76, 8, 73, 8, 76, 8, 72, 8, 76, 12};
+
+static const uint8_t CUE_BARBIE_0[] = {80, 12, 76, 12, 80, 12, 85, 12, 81, 24, 0, 16, 78, 12, 75, 12, 78, 12, 83, 12, 80, 24, 78, 12, 76, 16};
+static const uint8_t CUE_BARBIE_1[] = {76, 12, 73, 12, 78, 24, 73, 24, 0, 24, 78, 12, 76, 12, 80, 24, 78, 24};
+static const uint8_t CUE_BARBIE_2[] = {80, 12, 76, 12, 80, 12, 85, 12, 81, 24, 81, 16, 78, 12, 75, 12, 78, 12, 83, 12, 80, 24, 78, 12, 76, 16};
+
+static const uint8_t CUE_CELEBRATE_0[] = {70, 10, 72, 10, 70, 10, 72, 10, 77, 16, 75, 12, 75, 24, 0, 16, 70, 10, 72, 10, 70, 10, 72, 10, 77, 16, 75, 12, 75, 24};
+static const uint8_t CUE_CELEBRATE_1[] = {75, 10, 80, 20, 0, 10, 70, 10, 72, 10, 70, 10, 72, 10, 77, 16, 75, 12, 68, 32};
+
+typedef struct {
     const uint8_t *notes;
-    uint8_t len;
-} CUES[] = {
-    {CUE_BABY_SHARK, sizeof(CUE_BABY_SHARK)},
-    {CUE_CLOWN_HORN, sizeof(CUE_CLOWN_HORN)},
-    {CUE_BARBIE, sizeof(CUE_BARBIE)},
-    {CUE_CELEBRATE, sizeof(CUE_CELEBRATE)},
+    uint8_t len;  // bytes: two per note
+} cue_chunk_t;
+
+typedef struct {
+    const cue_chunk_t *chunks;
+    uint8_t nchunks;
+} cue_t;
+
+static const cue_chunk_t CUE_BABY_SHARK[] = {
+    {CUE_BABY_SHARK_0, sizeof(CUE_BABY_SHARK_0)},
+    {CUE_BABY_SHARK_1, sizeof(CUE_BABY_SHARK_1)},
+    {CUE_BABY_SHARK_2, sizeof(CUE_BABY_SHARK_2)},
+    {CUE_BABY_SHARK_3, sizeof(CUE_BABY_SHARK_3)},
+};
+static const cue_chunk_t CUE_CLOWN_HORN[] = {
+    {CUE_CLOWN_HORN_0, sizeof(CUE_CLOWN_HORN_0)},
+};
+static const cue_chunk_t CUE_BARBIE[] = {
+    {CUE_BARBIE_0, sizeof(CUE_BARBIE_0)},
+    {CUE_BARBIE_1, sizeof(CUE_BARBIE_1)},
+    {CUE_BARBIE_2, sizeof(CUE_BARBIE_2)},
+};
+static const cue_chunk_t CUE_CELEBRATE[] = {
+    {CUE_CELEBRATE_0, sizeof(CUE_CELEBRATE_0)},
+    {CUE_CELEBRATE_1, sizeof(CUE_CELEBRATE_1)},
+};
+
+static const cue_t CUES[] = {
+    {CUE_BABY_SHARK, 4},
+    {CUE_CLOWN_HORN, 1},
+    {CUE_BARBIE, 3},
+    {CUE_CELEBRATE, 2},
 };
 #define CUE_COUNT (sizeof(CUES) / sizeof(CUES[0]))
 
@@ -112,6 +147,9 @@ static uart_port_t s_port;
 static SemaphoreHandle_t s_uart_lock;
 static TaskHandle_t s_long_song_task;
 static bool s_long_song_on;  // guarded by the UART lock
+static TaskHandle_t s_cue_task;
+static volatile int s_cue_id;
+static volatile uint32_t s_cue_gen;
 
 static void lock(void)   { xSemaphoreTake(s_uart_lock, portMAX_DELAY); }
 static void unlock(void) { xSemaphoreGive(s_uart_lock); }
@@ -167,6 +205,41 @@ static void send_safe_locked(void) {
     vTaskDelay(pdMS_TO_TICKS(MODE_CHANGE_DELAY_MS));
 }
 
+static uint32_t cue_chunk_ms(const cue_chunk_t *chunk) {
+    uint32_t ticks = 0;
+    for (uint8_t i = 1; i < chunk->len; i += 2) ticks += chunk->notes[i];
+    return ticks * 1000 / 64;
+}
+
+// Plays cue chunks one after another in slot 4. A new notification starts a
+// different cue and drops the rest of the one that was playing.
+static void cue_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        const int id = s_cue_id;
+        const uint32_t gen = s_cue_gen;
+        if (id < 0 || (unsigned)id >= CUE_COUNT) continue;
+        const cue_t *cue = &CUES[id];
+        for (uint8_t i = 0; i < cue->nchunks; i++) {
+            if (s_cue_gen != gen) break;
+            const cue_chunk_t *chunk = &cue->chunks[i];
+            const uint8_t header[] = {OP_SONG, LONG_SONG_SLOT, chunk->len / 2};
+            const uint8_t play[] = {OP_PLAY, LONG_SONG_SLOT};
+            lock();
+            if (s_cue_gen != gen) {
+                unlock();
+                break;
+            }
+            send(header, sizeof(header));
+            send(chunk->notes, chunk->len);
+            send(play, sizeof(play));
+            unlock();
+            vTaskDelay(pdMS_TO_TICKS(cue_chunk_ms(chunk) + LONG_SONG_GAP_MS));
+        }
+    }
+}
+
 esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
     const uart_config_t cfg = {
         .baud_rate = 115200,
@@ -187,6 +260,9 @@ esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
     s_uart_lock = xSemaphoreCreateMutex();
     if (!s_uart_lock) return ESP_ERR_NO_MEM;
     if (xTaskCreate(long_song_task, "long_song", 3072, NULL, 5, &s_long_song_task) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    if (xTaskCreate(cue_task, "cue_song", 3072, NULL, 5, &s_cue_task) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     return ESP_OK;
@@ -244,21 +320,23 @@ void roomba_play_song(uint8_t id) {
     const bool is_long = id == ROOMBA_SONG_LIKE_THAT;
     const bool is_cue = id >= SONG_COUNT && id < SONG_COUNT + CUE_COUNT;
     if (id >= SONG_COUNT && !is_long && !is_cue) return;
+
+    // A new request drops any cue that is still playing, and any song other
+    // than the long tune cancels the rest of that tune.
+    s_cue_gen++;
     lock();
-    s_long_song_on = is_long;  // any other song cancels the rest of the long one
-    if (is_cue) {
-        const unsigned i = id - SONG_COUNT;
-        const uint8_t header[] = {OP_SONG, LONG_SONG_SLOT, CUES[i].len / 2};
-        const uint8_t play[] = {OP_PLAY, LONG_SONG_SLOT};
-        send(header, sizeof(header));
-        send(CUES[i].notes, CUES[i].len);
-        send(play, sizeof(play));
-    } else if (!is_long) {
+    s_long_song_on = is_long;
+    if (!is_cue && !is_long) {
         const uint8_t cmd[] = {OP_PLAY, id};
         send(cmd, sizeof(cmd));
     }
     unlock();
-    if (is_long) xTaskNotifyGive(s_long_song_task);  // the task sends the parts
+    if (is_cue) {
+        s_cue_id = (int)(id - SONG_COUNT);
+        xTaskNotifyGive(s_cue_task);
+    } else if (is_long) {
+        xTaskNotifyGive(s_long_song_task);
+    }
 }
 
 void roomba_beep(void) {
