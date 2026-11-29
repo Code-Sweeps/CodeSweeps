@@ -1,28 +1,35 @@
 import { useEffect, useState } from "react";
-import { onFrame, startFramesClient } from "../frames/client";
+import { latestFrame, startFramesClient } from "../frames/client";
 import { createEmbedder } from "./embedder";
-import { iconForName, UNKNOWN_ICON } from "./icons";
+import {
+  matchClassroomTarget,
+  UNKNOWN_ICON,
+  type ClassroomTarget,
+} from "./icons";
 
 export type PhoneVision = {
-  /** Goal / track marker — ⭐ until MobileNet hits a mapped classroom class. */
+  /** Track / level goal marker. */
   goalIcon: string;
-  /** Top ImageNet label from the latest classified phone frame. */
+  /** Locked classroom target, or null while still on the star. */
+  target: ClassroomTarget | null;
   label: string;
   confidence: number;
   ready: boolean;
   error: string | null;
 };
 
-const MIN_CONFIDENCE = 0.15;
-/** Cap ML so it does not starve the camera paint path. */
-const CLASSIFY_EVERY_MS = 500;
+/** How often to sample the latest phone frame for MobileNet (keeps paint path free). */
+const CLASSIFY_EVERY_MS = 400;
+/** Keep a recognised target on the track briefly if the phone glances away. */
+const HOLD_MS = 2500;
 
 /**
- * Classify phone frames with MobileNet and map hits to classroom icons.
- * Keeps the star until a known object is seen with enough confidence.
+ * Recognise a fixed classroom object set from phone frames and lock it as the
+ * track goal. Vision polls `latestFrame` so CameraView stays smooth.
  */
 export function usePhoneVision(): PhoneVision {
   const [goalIcon, setGoalIcon] = useState(UNKNOWN_ICON);
+  const [target, setTarget] = useState<ClassroomTarget | null>(null);
   const [label, setLabel] = useState("");
   const [confidence, setConfidence] = useState(0);
   const [ready, setReady] = useState(false);
@@ -31,8 +38,8 @@ export function usePhoneVision(): PhoneVision {
   useEffect(() => {
     let cancelled = false;
     let busy = false;
-    let lastClassify = 0;
-    let unsub: (() => void) | undefined;
+    let holdUntil = 0;
+    let timer: ReturnType<typeof setInterval> | undefined;
 
     void (async () => {
       try {
@@ -41,29 +48,35 @@ export function usePhoneVision(): PhoneVision {
         setReady(true);
         startFramesClient();
 
-        unsub = onFrame((bitmap) => {
-          const now = performance.now();
-          if (busy || cancelled || now - lastClassify < CLASSIFY_EVERY_MS) return;
-          lastClassify = now;
+        timer = setInterval(() => {
+          if (busy || cancelled) return;
+          const frame = latestFrame();
+          if (!frame) return;
           busy = true;
-          // Copy so the shared latest bitmap can be closed/replaced for the live view.
-          void createImageBitmap(bitmap)
+          void createImageBitmap(frame)
             .then((copy) =>
-              embedder.classify(copy, 1).finally(() => {
+              embedder.classify(copy, 5).finally(() => {
                 copy.close();
               }),
             )
             .then((hits) => {
               if (cancelled) return;
-              const top = hits[0];
-              if (!top) return;
-              setLabel(top.className);
-              setConfidence(top.probability);
-              if (top.probability < MIN_CONFIDENCE) {
-                setGoalIcon(UNKNOWN_ICON);
+              const matched = matchClassroomTarget(hits);
+              const now = performance.now();
+              if (matched) {
+                holdUntil = now + HOLD_MS;
+                setTarget(matched.target);
+                setGoalIcon(matched.target.emoji);
+                setLabel(matched.target.label);
+                setConfidence(matched.confidence);
                 return;
               }
-              setGoalIcon(iconForName(top.className));
+              if (now < holdUntil) return;
+              setTarget(null);
+              setGoalIcon(UNKNOWN_ICON);
+              const top = hits[0];
+              setLabel(top?.className ?? "");
+              setConfidence(top?.probability ?? 0);
             })
             .catch((e) => {
               if (!cancelled) setError(String(e));
@@ -71,7 +84,7 @@ export function usePhoneVision(): PhoneVision {
             .finally(() => {
               busy = false;
             });
-        });
+        }, CLASSIFY_EVERY_MS);
       } catch (e) {
         if (!cancelled) setError(String(e));
       }
@@ -79,9 +92,9 @@ export function usePhoneVision(): PhoneVision {
 
     return () => {
       cancelled = true;
-      unsub?.();
+      if (timer) clearInterval(timer);
     };
   }, []);
 
-  return { goalIcon, label, confidence, ready, error };
+  return { goalIcon, target, label, confidence, ready, error };
 }

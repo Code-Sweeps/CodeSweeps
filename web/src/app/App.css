@@ -913,6 +913,7 @@ body {
   font-size: 16px;
   font-weight: 600;
   color: #1e293b;
+  min-height: 2.4em;
 }
 
 .camera-empty {

@@ -28,6 +28,14 @@ export type CreateEmbedderOptions = {
 export async function createEmbedder(
   options: CreateEmbedderOptions = {},
 ): Promise<Embedder> {
+  // Prefer WebGL in the smartboard tab; fall back to CPU if needed.
+  try {
+    await tf.setBackend("webgl");
+  } catch {
+    await tf.setBackend("cpu");
+  }
+  await tf.ready();
+
   const model = await mobilenet.load({
     version: 2,
     alpha: 1.0,

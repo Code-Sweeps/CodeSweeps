@@ -1,6 +1,6 @@
 import { centreCropRect, shouldSkipFrame } from "./crop";
 
-const FRAME_MS = 100; // ~10 fps; drop older frames on the laptop if we fall behind
+const FRAME_MS = 66; // ~15 fps; laptop drops stale frames if it falls behind
 const OUT = 224;
 const BACKOFF_MS = [500, 1000, 2000, 4000];
 
@@ -34,16 +34,14 @@ function setConnected(ok: boolean) {
   badge.classList.toggle("ok", ok);
 }
 
-function blobToBase64(blob: Blob): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => {
-      const dataUrl = reader.result as string;
-      resolve(dataUrl.slice(dataUrl.indexOf(",") + 1));
-    };
-    reader.onerror = () => reject(reader.error);
-    reader.readAsDataURL(blob);
-  });
+async function blobToBase64(blob: Blob): Promise<string> {
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  let bin = "";
+  const step = 0x8000;
+  for (let i = 0; i < bytes.length; i += step) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + step));
+  }
+  return btoa(bin);
 }
 
 function scheduleFrame() {
@@ -64,7 +62,7 @@ async function tick() {
       ctx.drawImage(video, sx, sy, s, s, 0, 0, OUT, OUT);
       const blob = await new Promise<Blob | null>((resolve) =>
         // Lower quality = smaller WS payloads = less live-view lag on Wi-Fi.
-        canvas.toBlob(resolve, "image/jpeg", 0.5),
+        canvas.toBlob(resolve, "image/jpeg", 0.4),
       );
       if (blob && ws.readyState === WebSocket.OPEN && !shouldSkipFrame(ws.bufferedAmount)) {
         const jpeg = await blobToBase64(blob);
@@ -112,8 +110,9 @@ async function startCamera() {
   const stream = await navigator.mediaDevices.getUserMedia({
     video: {
       facingMode: { ideal: "environment" },
-      width: { ideal: 640 },
-      height: { ideal: 480 },
+      // Small sensor stream — we centre-crop to 224 anyway.
+      width: { ideal: 320 },
+      height: { ideal: 240 },
     },
     audio: false,
   });

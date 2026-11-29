@@ -39,8 +39,9 @@ async function handleEnvelope(raw: string) {
   if (msg.type !== "frame" || typeof msg.jpeg !== "string") return;
 
   const bytes = b64ToBytes(msg.jpeg);
-  const copy = new Uint8Array(bytes);
-  const bitmap = await createImageBitmap(new Blob([copy], { type: "image/jpeg" }));
+  const bitmap = await createImageBitmap(
+    new Blob([bytes as BlobPart], { type: "image/jpeg" }),
+  );
   latest?.close();
   latest = bitmap;
   for (const cb of handlers) cb(bitmap);
