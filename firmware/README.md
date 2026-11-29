@@ -58,7 +58,7 @@ The wheels stop when:
 
 - **No command arrives for 500 ms** (the watchdog). The tab resends drive every 200 ms while a move runs, so this only fires when the laptop lid closes, the Wi-Fi drops or the tab crashes. The console prints `watchdog stop`.
 - **The tab disconnects.**
-- **The Roomba sees a cliff or wheel drop** (Safe mode). It stays stopped until the program asks for a different move.
+- **The Roomba sees a cliff or wheel drop** (Safe mode). It stays stopped until the program asks for a different move. The repeated drive command alone never starts it again, also not after a watchdog stop.
 
 To test without the web app: `npx wscat -c ws://192.168.x.y:81`, then send `{"cmd":"drive","left":100,"right":100}`. The wheels stop half a second later unless you keep sending.
 
@@ -98,6 +98,7 @@ Every move is timed and stops on its own. With the RX wire connected, a bumper h
 - **The tab says "Robot not answering" but the robot drives:** no sensor data is arriving. Check the RX wire and the divider, as above. If the Roomba was asleep when the tab connected, press CLEAN once and reload the tab.
 - **`status` shows "bad frames" climbing:** noise on the RX wire. Check the divider's resistors and the ground wire. A few bad frames after `init` or after the tab connects are normal.
 - **Moves stop immediately with "Passive":** the Roomba is lifted or sees a cliff. Put it flat on the floor.
+- **The robot was lifted while a program ran and now won't drive:** lifting it drops it out of Safe mode. It drives again at the program's next different move, or when the program is started again.
 - **`wifi: … network not found`:** wrong `WIFI_SSID`, or the hotspot is on 5 GHz only (see Wi-Fi setup).
 - **`wifi: … wrong password?`:** check `WIFI_PASSWORD` in `main/secrets.h`, then build and flash again.
 - **The tab can't connect but `wifi` shows an address:** check the laptop is on the same hotspot, and that the address in the app matches. Some hotspots isolate devices from each other ("client isolation"); turn that off if there is a setting.
@@ -119,10 +120,11 @@ make -C firmware/test
 - `main/protocol.c`, `main/protocol.h`: strict parser for the command messages; writes the sensor updates.
 - `main/stream.c`, `main/stream.h`: reads the Roomba's sensor stream: finds frames, checks the checksum, decodes bumps and encoders.
 - `main/watchdog.c`, `main/watchdog.h`: stops the wheels after 500 ms without a command.
+- `main/link.c`, `main/link.h`: remembers the tab's last move and decides when a drive command may re-enter Safe mode.
 - `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, songs, sensor stream).
 - `main/oi.c`, `main/oi.h`: the exact bytes of each Open Interface command, and the four songs.
 - `main/secrets.example.h`: template for `main/secrets.h` (Wi-Fi name and password, not committed).
-- `test/`: host tests for the parser, the watchdog, the stream reader and the command bytes.
+- `test/`: host tests for the parser, the watchdog, the stream reader, the command bytes and the Safe-mode rule.
 - `sdkconfig.defaults`: runs the console over the USB-JTAG port and turns on WebSocket support.
 
 ## Where this fits
