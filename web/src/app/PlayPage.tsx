@@ -83,9 +83,16 @@ const fontsReady: Promise<unknown> =
 // allows. The real robot keeps the runtime's lower reverse-speed cap.
 const RUNTIME_OPTIONS: Record<Target, { rewindMaxSpeed?: number }> = { sim: { rewindMaxSpeed: 500 }, real: {} };
 
-// The camera view is optional, so the map can use the whole width. The choice
-// lasts for the visit (across levels); nothing is saved.
-let cameraShown = false;
+// What the panel shows: the map, the camera, or both side by side. Map only
+// by default, so it can use the whole width. The choice lasts for the visit
+// (across levels); nothing is saved.
+type PanelView = "map" | "both" | "camera";
+let panelChoice: PanelView = "map";
+const PANEL_VIEWS: [PanelView, string][] = [
+  ["map", "🗺 Map"],
+  ["both", "Both"],
+  ["camera", "📷 Camera"],
+];
 
 interface Props {
   /** null = free play */
@@ -112,11 +119,13 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   // free play only: levels don't use vision.
   const [view, setView] = useState<View>("code");
   const showTeach = !level && view === "teach";
-  const [showCamera, setShowCamera] = useState(cameraShown);
-  const toggleCamera = () => {
-    cameraShown = !showCamera;
-    setShowCamera(cameraShown);
+  const [panelView, setPanelView] = useState<PanelView>(panelChoice);
+  const choosePanelView = (v: PanelView) => {
+    panelChoice = v;
+    setPanelView(v);
   };
+  const showMap = panelView !== "camera";
+  const showCamera = panelView !== "map";
   // Objects taught in Teach mode. While some exist, the robot looks for them
   // through its camera in free play, and boxes them on the camera view.
   const labels = useLabels();
@@ -544,28 +553,35 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             )}
           </div>
 
-          <div className={`panel-views ${showCamera ? "" : "map-only"}`}>
-            <button
-              type="button"
-              className="btn btn-small camera-toggle"
-              aria-pressed={showCamera}
-              onClick={toggleCamera}
-            >
-              {showCamera ? "Hide camera" : "📷 Show camera"}
-            </button>
-            <TrackView
-              path={level ? pathMm(level) : null}
-              star={level ? null : star}
-              area={level ? undefined : FREE_PLAY_AREA}
-              onStarMove={level || busy ? undefined : moveStar}
-              toleranceMm={level ? toleranceMm(level) : 0}
-              stepMm={DEFAULT_CONFIG.stepMm}
-              pose={pose}
-              trail={trail}
-              offTrack={offTrack}
-              rewinding={status === "rewinding" && backingUp}
-              stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
-            />
+          <div className={`panel-views panel-${panelView}`}>
+            <div className="view-switch panel-switch" role="radiogroup" aria-label="Show the map, the camera, or both">
+              {PANEL_VIEWS.map(([v, label]) => (
+                <button
+                  key={v}
+                  role="radio"
+                  aria-checked={panelView === v}
+                  className={panelView === v ? "on" : ""}
+                  onClick={() => choosePanelView(v)}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            {showMap && (
+              <TrackView
+                path={level ? pathMm(level) : null}
+                star={level ? null : star}
+                area={level ? undefined : FREE_PLAY_AREA}
+                onStarMove={level || busy ? undefined : moveStar}
+                toleranceMm={level ? toleranceMm(level) : 0}
+                stepMm={DEFAULT_CONFIG.stepMm}
+                pose={pose}
+                trail={trail}
+                offTrack={offTrack}
+                rewinding={status === "rewinding" && backingUp}
+                stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
+              />
+            )}
             {showCamera && <CameraView overlay={looking ? runOverlay(seeing) : undefined} />}
           </div>
           {/* Vision is for free play only. The models stay off until an object has been taught. */}
