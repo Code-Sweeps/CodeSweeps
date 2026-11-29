@@ -270,7 +270,8 @@ The repo has two ESP-IDF v5 firmware trees for the ESP32-S3:
 - Saves Wi-Fi from the console; serves `ws://roomba.local/ws` and a **test page** at `http://roomba.local/`
 - Same JSON contract and 500 ms watchdog as `firmware/`
 - Plays long songs (ids 4–8) a part at a time, to get around the Roomba's 16-note song limit
-- <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square"> pointing the web app at this address (it still uses `firmware/`)
+- The web app finds it **by itself** at `ws://roomba.local/ws` when it opens
+- Without the RX wire, sends estimated wheel counts (marked `"estimated": true`) so moves still finish
 
 </td>
 </tr>
@@ -314,7 +315,7 @@ Built for a touch screen at the front of a classroom, in a **"robot workshop sti
 
 ## 🧱 What we built so far
 
-Everything below is merged into `main` today. Six of us built it during the hackathon (first commit 28 Nov 2026), working in parallel workstreams with every task tracked as a GitHub issue: **42 merged PRs** so far.
+Everything below is merged into `main` today. Six of us built it during the hackathon (first commit 28 Nov 2026), working in parallel workstreams with every task tracked as a GitHub issue: **45 merged PRs** so far.
 
 <table>
 <tr>
@@ -323,13 +324,13 @@ Everything below is merged into `main` today. Six of us built it during the hack
 <th align="left">PRs</th>
 </tr>
 <tr><td><b>Robot link</b></td><td>ESP-IDF firmware: Wi-Fi, WebSocket command link, watchdog, sensor stream, songs, safe-mode fix, GPIO 21/42 pin move</td><td>#30 #51 #53 #55 #61 #62 #63</td></tr>
-<tr><td><b>Bring-up firmware</b></td><td>Console, Wi-Fi from the console, <code>roomba.local</code> test page, long songs played in parts</td><td>#77 #93</td></tr>
+<tr><td><b>Bring-up firmware</b></td><td>Console, Wi-Fi from the console, <code>roomba.local</code> test page, long songs played in parts, estimated wheel counts without the RX wire; the web app now connects to it at <code>roomba.local</code> by itself</td><td>#77 #93 #99</td></tr>
 <tr><td><b>Blocks</b></td><td>Blockly editor and runtime with a fake robot; 45° turns and diagonal steps; Python <i>advanced mode</i> that converts both ways</td><td>#28 #56 #73 #76</td></tr>
 <tr><td><b>Simulator + robot link</b></td><td>In-browser simulator and real-robot link behind one interface; run controls; teacher chooses which one runs</td><td>#49 #69</td></tr>
 <tr><td><b>Levels</b></td><td>Path-following levels judged by odometry, level maker, ranges, bell spots, required repeats, star goal, hints, locked answers</td><td>#46 #47 #65 #68 #79 #82</td></tr>
 <tr><td><b>Rewind + run records</b></td><td>Rewind to the start along the path; run records over WebSocket to an in-memory Go recorder</td><td>#58 #64 #86</td></tr>
 <tr><td><b>Phone capture + vision</b></td><td>Phone capture page streams 224 px JPEG frames; Node relay; teach objects by showing them; <i>when I see</i> / <i>if I see</i> blocks</td><td>#44 #45 #75 #78</td></tr>
-<tr><td><b>App shell + UI</b></td><td>Code and teach modes, map / camera / both panel, connection pill, duotone icons, landing page, free play help, code logic replay, fit-to-screen play page, hint button</td><td>#67 #80 #83 #84 #85 #87 #88 #89 #92 #94 #95</td></tr>
+<tr><td><b>App shell + UI</b></td><td>Code and teach modes, map / camera / both panel, connection pill, duotone icons, landing page, free play help, code logic replay, fit-to-screen play page, hint button, tutorial button in the play panel, CodeSweep name and robot brand mark</td><td>#67 #80 #83 #84 #85 #87 #88 #89 #92 #94 #95 #96 #100</td></tr>
 <tr><td><b>Agentic CI</b></td><td>Workstreams generated from the architecture diagram; a coding agent that builds queued issues into draft PRs; an AI reviewer that checks each PR against its issue's "Done when" list; diagram / docs / link checks</td><td>#1 #33</td></tr>
 </table>
 
@@ -340,8 +341,7 @@ Everything below is merged into `main` today. Six of us built it during the hack
 
 | | What | Where |
 |---|---|---|
-| <img alt="Open PR" src="https://img.shields.io/badge/-open%20PR-ffd166?style=flat-square"> | The smartboard plays songs 4–7 (Baby Shark, Clown Horn, Barbie, Celebrate) itself, in step with the robot, as chunks of 16 notes or fewer | [#91](https://github.com/KitheK/Roomba/pull/91) |
-| <img alt="Open PR" src="https://img.shields.io/badge/-open%20PR-ffd166?style=flat-square"> | Move the tutorial **?** into the play panel's button row | [#96](https://github.com/KitheK/Roomba/pull/96) |
+| <img alt="Open PR" src="https://img.shields.io/badge/-open%20PR-ffd166?style=flat-square"> | The smartboard plays songs 4–8 (Baby Shark, Clown Horn, Barbie, Celebrate, Tung Tung Tung Sahur) itself, in step with the robot, as chunks of 16 notes or fewer | [#91](https://github.com/KitheK/Roomba/pull/91) |
 | <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square"> | *When bumped* block; rewind to a checkpoint; CI for the relay, schemas and firmware | [#34](https://github.com/KitheK/Roomba/issues/34) [#60](https://github.com/KitheK/Roomba/issues/60) [#29](https://github.com/KitheK/Roomba/issues/29) |
 | <img alt="Needs hardware" src="https://img.shields.io/badge/-needs%20hardware-ff8fa3?style=flat-square"> | Safe reversing on the robot, phone mount, ESP32 power, tuning on the demo floor | [#57](https://github.com/KitheK/Roomba/issues/57) [#25](https://github.com/KitheK/Roomba/issues/25) [#24](https://github.com/KitheK/Roomba/issues/24) [#36](https://github.com/KitheK/Roomba/issues/36) |
 
@@ -434,7 +434,7 @@ CodeSweep proved something bigger than a classroom toy: **a retired Roomba, an E
 
 **Finish the kit** <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square">
 
-*When bumped* block, rewind to any checkpoint, safe reversing, and pointing the app at the `firmware-idf` link.
+*When bumped* block, rewind to any checkpoint, and safe reversing on the robot.
 
 </td>
 <td width="33%" valign="top">
@@ -454,12 +454,58 @@ No cloud, no accounts and no stored images means no per-school servers or data a
 </tr>
 </table>
 
-### Track 2 · Same stack, harder mission: UnderScan
+### Track 2 · Same stack, harder missions
 
-The next product reuses the same base, firmware patterns and phone-as-sensor idea for **under-car inspection**: drive a Roomba under a parked car and get a **3D rust and leak report** in minutes. Road salt on BC Interior roads corrodes brake lines, frame rails and exhausts, and almost nobody looks under the car. Design: *UnderScan PRD v1.0* and *UnderScan System Architecture v1.0* (separate documents).
+What we built this weekend is a set of parts that work beyond a classroom: a robot runtime with encoder odometry, an ESP32-S3 Wi-Fi bridge with a dead-man watchdog, in-browser phone vision, and, from our sister hackathon project [**Ultrasense**](https://github.com/rinmeng/hackattack), a camera-free sonar that turns an old laptop or phone into a motion sensor. Track 2 points those parts at three harder jobs.
 
 > [!NOTE]
-> Everything in Track 2 is **planned**. None of it is in this repo yet.
+> Everything in Track 2 is **planned**. None of it is in this repo yet. Ultrasense is a separate repo, and what it does today is described under [Mission C](#mission-c--3d-mold-risk-maps-of-walls).
+
+<table>
+<tr>
+<td width="33%" valign="top">
+
+<img alt="A" src="https://img.shields.io/badge/A-UnderScan-6fdcae?style=for-the-badge&labelColor=1f2240"> <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square">
+
+Drive a Roomba **under a parked car** and get a 3D rust and leak report in minutes.
+
+<sub><a href="#mission-a--underscan-under-car-inspection">Details ↓</a></sub>
+
+</td>
+<td width="33%" valign="top">
+
+<img alt="B" src="https://img.shields.io/badge/B-Parking%20patrol-86c5ff?style=for-the-badge&labelColor=1f2240"> <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square">
+
+A **walking robot** patrols a parking lot, checks plates and permits, and drafts tickets for a person to approve.
+
+<sub><a href="#mission-b--walking-parking-lot-patrol">Details ↓</a></sub>
+
+</td>
+<td width="33%" valign="top">
+
+<img alt="C" src="https://img.shields.io/badge/C-Wall%20mold%20map-ffab86?style=for-the-badge&labelColor=1f2240"> <img alt="Planned" src="https://img.shields.io/badge/-planned-b39cff?style=flat-square">
+
+Scan a wall with **sonar plus a camera** and build a 3D map that flags where moisture, and so mold, is likely.
+
+<sub><a href="#mission-c--3d-mold-risk-maps-of-walls">Details ↓</a></sub>
+
+</td>
+</tr>
+</table>
+
+**What each mission reuses** (✅ = reused from something already built)
+
+| Built part | A · UnderScan | B · Parking patrol | C · Wall mold map |
+|---|:---:|:---:|:---:|
+| CodeSweep runtime: programs, STOP, heartbeat, timeouts | ✅ | ✅ | ✅ |
+| ESP32-S3 Wi-Fi ↔ UART bridge with the 500 ms watchdog | ✅ | ✅ | ✅ |
+| Phone vision in the browser, frames through the relay | ✅ | ✅ | ✅ |
+| Encoder odometry and the track map | ✅ | — <sub>(legs need GPS + visual landmarks)</sub> | ✅ |
+| [Ultrasense](https://github.com/rinmeng/hackattack) sonar: tone selection, FFT echo processing, baselines | — | — | ✅ |
+
+#### Mission A · UnderScan: under-car inspection
+
+The first mission reuses the same base, firmware patterns and phone-as-sensor idea for **under-car inspection**: drive a Roomba under a parked car and get a **3D rust and leak report** in minutes. Road salt on BC Interior roads corrodes brake lines, frame rails and exhausts, and almost nobody looks under the car. Design: *UnderScan PRD v1.0* and *UnderScan System Architecture v1.0* (separate documents).
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"primaryColor":"#ebe4ff","primaryTextColor":"#1f2240","primaryBorderColor":"#1f2240","lineColor":"#1f2240","clusterBkg":"#f3f5fb","clusterBorder":"#1f2240"}}}%%
@@ -520,7 +566,7 @@ flowchart LR
 </tr>
 </table>
 
-#### Roadmap
+##### UnderScan roadmap
 
 ```mermaid
 %%{init: {"theme":"base","themeVariables":{"primaryColor":"#fff2cc","primaryTextColor":"#1f2240","primaryBorderColor":"#1f2240","lineColor":"#1f2240"}}}%%
@@ -563,6 +609,105 @@ flowchart LR
 | **Under things** | face-up, low | RVs and boat trailers, decks, warehouse racking, fleet trucks |
 
 </details>
+
+#### Mission B · Walking parking-lot patrol
+
+A legged robot walks the rows of a parking lot on a set route, reads each plate with its phone camera, checks it against the lot's permit list or paid sessions, and **drafts a ticket** with photo evidence and a map pin. A parking officer approves or rejects each draft before anything is issued, so the robot never tickets on its own.
+
+<table>
+<tr>
+<th>Reused from what we built</th>
+<th>New for the patrol</th>
+</tr>
+<tr>
+<td valign="top">
+
+- **Robot runtime:** routes written as programs, with STOP, a drive heartbeat and the "robot not answering" timeout
+- **Mapping:** the pose-from-odometry track map and path judge from the levels, reused as "did it walk the whole route"
+- **Phone vision:** frames from a phone on the robot through the relay, models running in the browser
+- **Bridge pattern:** an ESP32-S3 between Wi-Fi and the robot's own controller, with the 500 ms watchdog
+
+</td>
+<td valign="top">
+
+- A **legged base** (a Roomba can't climb curbs), with its own gait controller behind the same drive contract
+- **Plate reading** (licence-plate detection + OCR) and a permit / paid-session lookup
+- Outdoor localisation: GPS plus visual landmarks, since wheel encoders don't apply to legs
+- A ticket-review queue for officers, and a privacy policy for plate data (keep only plates that get a ticket)
+
+</td>
+</tr>
+</table>
+
+> [!IMPORTANT]
+> Ticketing needs the lot operator's or the city's authority. The robot flags and drafts; a person issues.
+
+#### Mission C · 3D mold-risk maps of walls
+
+A robot drives slowly along a wall with a phone pointed at it. A camera pass maps the wall in 3D and spots visible staining. A sonar pass adds echo data from the same spots. The map shades areas where the cues stack up: visible stains, damp-looking patches and changed echoes. Those are places where moisture, and so mold, is **likely**, so a person knows where to open the wall or take a moisture reading.
+
+<details open>
+<summary><b>🔊 What the Ultrasense sonar does today</b> <img alt="Built" src="https://img.shields.io/badge/-built%20in%20its%20own%20repo-6fdcae?style=flat-square"></summary>
+
+<br>
+
+[Ultrasense](https://github.com/rinmeng/hackattack) ([pull requests](https://github.com/rinmeng/hackattack/pulls)) turns an old laptop or phone into a **camera-free motion sensor** in the browser:
+
+| | |
+|---|---|
+| **Hardware** | Just the device's own speaker and microphone. No extra parts |
+| **Signal** | Plays a near-ultrasonic tone. It sweeps 18–20.5 kHz in 250 Hz steps and keeps the tone that comes back at least 20 dB above the noise |
+| **Processing** | A 4096-point FFT (about 11.7 Hz bins at 48 kHz) looks for **Doppler spread** around the tone. A guard band at 16–16.8 kHz ignores claps and talking, and motion has to last about 120 ms to count |
+| **Output** | A motion score and a toward / away velocity trace, plus passive sound-level features. The dashboard shows live traces, "Was this you?" alerts, an anomaly log and sensor health |
+| **Privacy** | No audio is recorded or sent. Only numbers leave the device, on the local network |
+| **Maturity** | A hackathon MVP: 21 merged PRs, MIT licence. Safari and iOS filter out these frequencies, so those devices fall back to passive sound levels only |
+
+</details>
+
+> [!WARNING]
+> **Sonar can't see mold.** Today Ultrasense measures **motion**, not distance. To map a wall it first needs **echo ranging**, for example chirps timed to measure distance. Even then, sonar shows surfaces, gaps and structure, not mold. In this plan, mold risk is **inferred** from camera evidence (staining, discolouration) plus moisture cues, and is confirmed with a moisture meter or a lab test.
+
+<table>
+<tr>
+<th>Reused from what we built</th>
+<th>New for mold mapping</th>
+</tr>
+<tr>
+<td valign="top">
+
+- **Ultrasense:** tone selection, FFT echo processing, a still-baseline calibration with robust (median / MAD) statistics, and the dashboard pattern
+- **CodeSweep:** a Roomba driving slow, straight passes with encoder odometry, so every reading has a position
+- **Phone vision + relay:** camera frames from a phone on the robot, processed in the browser
+- **Privacy by design:** no audio and no images stored, only derived numbers
+
+</td>
+<td valign="top">
+
+- **Echo ranging** (chirps or pulses timed to measure distance) in place of Doppler motion
+- Fusing sonar and camera passes into one 3D wall map, positioned by odometry
+- A stain / discolouration model, plus optional humidity or moisture-meter readings on the robot
+- A risk map that points to spots to check, with wording that never says "mold found"
+
+</td>
+</tr>
+</table>
+
+```mermaid
+%%{init: {"theme":"base","themeVariables":{"primaryColor":"#ebe4ff","primaryTextColor":"#1f2240","primaryBorderColor":"#1f2240","lineColor":"#1f2240"}}}%%
+flowchart LR
+  S0["✅ Ultrasense<br/>Doppler motion sonar<br/>built"] --> S1["Echo ranging<br/>distance from chirps"]
+  S1 --> S2["Wall passes on a Roomba<br/>sonar + camera + odometry"]
+  S2 --> S3["3D mold-risk map<br/>points to spots to check"]
+  P0["✅ CodeSweep<br/>runtime · vision · map<br/>built"] --> P1["Patrol on a wheeled base<br/>plates + permits, human review"]
+  P1 --> P2["Legged base<br/>curbs and outdoor lots"]
+  classDef done fill:#d6f5e7,stroke:#1f2240,stroke-width:3px,color:#0f6a45
+  classDef plan fill:#ebe4ff,stroke:#1f2240,stroke-width:3px,color:#4a2ea0
+  class S0,P0 done
+  class S1,S2,S3,P1,P2 plan
+```
+
+<sub>Missions B and C have no dates yet. They come after the UnderScan pilot.</sub>
+
 
 ## ♿ Accessibility
 
@@ -617,7 +762,7 @@ Deeper docs: [OVERVIEW.md](OVERVIEW.md) (system design, interfaces, privacy, ris
 </tr>
 <tr>
 <td align="center"><a href="https://github.com/GlowyBlack"><img src="https://github.com/GlowyBlack.png?size=96" width="72" alt=""><br><b>GlowyBlack</b></a><br><sub>simulator + robot link · run records · teacher setup</sub></td>
-<td align="center"><a href="https://github.com/ArmaanCheema"><img src="https://github.com/ArmaanCheema.png?size=96" width="72" alt=""><br><b>Armaan</b></a><br><sub>ESP32-S3 pins · Wi-Fi test page · toolbar</sub></td>
+<td align="center"><a href="https://github.com/ArmaanCheema"><img src="https://github.com/ArmaanCheema.png?size=96" width="72" alt=""><br><b>Armaan</b></a><br><sub>ESP32-S3 pins · Wi-Fi test page · roomba.local link · toolbar</sub></td>
 <td align="center"><a href="https://github.com/rinmeng"><img src="https://github.com/rinmeng.png?size=96" width="72" alt=""><br><b>rin</b></a><br><sub>Python mode · play-page layout · hints</sub></td>
 </tr>
 </table>
