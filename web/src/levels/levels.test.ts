@@ -51,6 +51,23 @@ describe("levels", () => {
     expect(await attempt(1, "moveSteps(5); turn(1); moveSteps(5);")).toBe("past");
   }, 30000);
 
+  it("a try right after another one is judged the same as a first try", async () => {
+    // Run pressed with the robot away from the start: it drives back, then sets
+    // off at once. Six diagonals, so a small heading error at the start adds up.
+    const mountains = LEVELS[8];
+    const zigzag = py(
+      "turn_left(45)",
+      "for count in range(3):",
+      "    move_forward(2)",
+      "    turn_right()",
+      "    move_forward(2)",
+      "    turn_left()",
+      'play_song("victory")',
+    );
+    expect(await attemptPython(mountains, zigzag, py("move_forward(1)", "turn_right()"))).toBe("goal");
+    expect(await attemptPython(mountains, zigzag, zigzag)).toBe("goal");
+  }, 40000);
+
   it("can't win the square by not moving (start = end)", async () => {
     expect(await attempt(4, "playSong(0);")).toBe("short");
   }, 20000);

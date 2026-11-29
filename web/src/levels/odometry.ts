@@ -10,9 +10,13 @@ export class Odometry {
   pose: Pose = { x: 0, y: 0, heading: 0 };
   private last: { l: number; r: number } | null = null;
 
+  /**
+   * The robot is on the start again. Only the pose goes back to zero: the
+   * wheel counters carry on from the last reading, so a move that starts
+   * before the next packet arrives is still counted in full.
+   */
   reset(): void {
     this.pose = { x: 0, y: 0, heading: 0 };
-    this.last = null;
   }
 
   /**

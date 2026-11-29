@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { bumpersAt, resolveCollisions, ROBOT_RADIUS_MM, type World } from "./simWorld";
 import { createFakeRobot } from "./fakeRobot";
+import type { Telemetry } from "./types";
 
 const R = ROBOT_RADIUS_MM;
 
@@ -102,6 +103,21 @@ describe("fake robot in a world", () => {
     robot.reset();
     expect(robot.getPose()).toEqual(world.start);
     expect(robot.getTrail()).toHaveLength(1);
+    robot.dispose();
+  });
+
+  it("reset leaves the wheel encoders alone, like a robot carried back by hand", () => {
+    const robot = createFakeRobot({ tickMs: 50 });
+    const seen: Telemetry[] = [];
+    robot.onTelemetry((t) => seen.push(t));
+    robot.drive(200, 100);
+    vi.advanceTimersByTime(1000);
+    const before = seen[seen.length - 1];
+    expect(before.encLeft).toBeGreaterThan(0);
+    robot.reset();
+    vi.advanceTimersByTime(50);
+    const after = seen[seen.length - 1];
+    expect([after.encLeft, after.encRight]).toEqual([before.encLeft, before.encRight]);
     robot.dispose();
   });
 });
