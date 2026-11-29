@@ -5,5 +5,5 @@ if(NOT EXISTS "${CMAKE_CURRENT_LIST_DIR}/secrets.h")
         "and put in the hotspot's name and password.")
 endif()
 
-idf_component_register(SRCS "main.c" "roomba.c" "protocol.c" "watchdog.c" "wifi.c" "ws_server.c"
+idf_component_register(SRCS "main.c" "roomba.c" "oi.c" "stream.c" "protocol.c" "watchdog.c" "wifi.c" "ws_server.c"
                        INCLUDE_DIRS ".")

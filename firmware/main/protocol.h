@@ -8,12 +8,20 @@
 // (see firmware/test/). Anything that is not exactly one of the shapes above
 // is CMD_INVALID: unknown cmd, missing or extra fields, repeated fields,
 // non-integers such as 150.0, and out-of-range values.
+//
+// Also writes the sensor updates that go back to the tab ("ESP32 to runtime"):
+//
+//   {"bumpLeft":false,"bumpRight":true,"encLeft":1234,"encRight":1250}
 #pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #define PROTOCOL_MAX_SPEED     500   // mm/s, the Roomba's own limit
-#define PROTOCOL_MAX_SOUND_ID  255   // [suggested] until the command schema (WS0-1) fixes the range
+// [suggested] until the command schema (WS0-1) fixes the range. Only songs
+// 0 to 3 exist; main.c ignores the other numbers.
+#define PROTOCOL_MAX_SOUND_ID  255
 
 typedef enum {
     CMD_INVALID = 0,
@@ -31,3 +39,12 @@ typedef struct {
 
 // `text` does not need to be NUL-terminated. Unused fields are 0.
 command_t parse_command(const char *text, size_t len);
+
+// Room for the longest sensor update and its NUL.
+#define SENSOR_UPDATE_MAX 80
+
+// Writes a sensor update into `buf`. The encoder values are the Roomba's raw
+// 16-bit counts written as 0..65535, which wrap around. Returns the length, or 0 if
+// `size` is too small.
+size_t format_sensor_update(char *buf, size_t size, bool bump_left, bool bump_right,
+                            uint16_t enc_left, uint16_t enc_right);
