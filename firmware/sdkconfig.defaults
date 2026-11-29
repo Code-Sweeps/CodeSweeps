@@ -1,3 +1,6 @@
 # Run the console (printf + command prompt) over the ESP32-S3's built-in
 # USB-Serial/JTAG port: the same USB cable used for JTAG flashing.
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
+
+# The smartboard tab talks to the robot over a WebSocket (main/ws_server.c).
+CONFIG_HTTPD_WS_SUPPORT=y

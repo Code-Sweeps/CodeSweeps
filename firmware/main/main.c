@@ -1,8 +1,12 @@
-// ESP32-S3 -> Roomba 650 bring-up firmware (ESP-IDF).
+// ESP32-S3 -> Roomba 650 firmware (ESP-IDF).
 //
-// Type commands at the "roomba>" prompt in the serial monitor to drive the
-// Roomba. Every move is timed and stops on its own. With the RX wire connected,
-// the robot also stops if a bumper is hit or it drops out of Safe mode.
+// Two ways to drive the Roomba:
+// - The smartboard tab, over Wi-Fi: the ESP32 joins the network in secrets.h
+//   and takes JSON commands on ws://<address>:81 (see protocol.h). If no
+//   command arrives for 500 ms, or the tab disconnects, the wheels stop.
+// - The "roomba>" prompt in the serial monitor, for checking wiring. Every
+//   console move is timed and stops on its own. With the RX wire connected,
+//   it also stops if a bumper is hit or the robot drops out of Safe mode.
 //
 // Wiring (ESP32 -> Roomba mini-DIN):
 //   GPIO 21 (TX) -> pin 3 (RXD into Roomba)
@@ -19,7 +23,12 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "nvs_flash.h"
+#include "protocol.h"
 #include "roomba.h"
+#include "watchdog.h"
+#include "wifi.h"
+#include "ws_server.h"
 
 #define ROOMBA_UART        UART_NUM_1
 #define ROOMBA_TX_PIN      21
@@ -33,10 +42,19 @@
 
 static int s_speed = DEFAULT_SPEED;  // only touched by the console task
 
-// Current timed move. Shared between the console task and motion_task.
+// What the wheels are doing, guarded by s_move_lock. Shared between the
+// console task, the web server's task (link_*) and motion_task.
 static SemaphoreHandle_t s_move_lock;
-static bool s_moving;
+static bool s_moving;            // a timed console move is running
 static int64_t s_stop_at_us;
+static bool s_link_driving;      // the tab has the wheels turning
+static int s_link_left, s_link_right;
+static watchdog_t s_watchdog;    // fed by every valid command from the tab
+static int s_invalid_count;
+
+static uint32_t now_ms(void) {
+    return (uint32_t)(esp_timer_get_time() / 1000);
+}
 
 static const char *mode_name(roomba_mode_t m) {
     switch (m) {
@@ -66,6 +84,7 @@ static void start_move(int left, int right, uint32_t duration_ms) {
     roomba_safe();
     roomba_drive_direct(left, right);
     s_moving = true;
+    s_link_driving = false;  // the console has the wheels now
     s_stop_at_us = esp_timer_get_time() + (int64_t)duration_ms * 1000;
     xSemaphoreGive(s_move_lock);
 }
@@ -73,18 +92,82 @@ static void start_move(int left, int right, uint32_t duration_ms) {
 // Stop the current move, if any. Returns true if something was moving.
 static bool stop_move(void) {
     xSemaphoreTake(s_move_lock, portMAX_DELAY);
-    const bool was_moving = s_moving;
+    const bool was_moving = s_moving || s_link_driving;
     roomba_stop();
     s_moving = false;
+    s_link_driving = false;
     xSemaphoreGive(s_move_lock);
     return was_moving;
 }
 
-// Ends timed moves, and stops on a bumper hit or a drop out of Safe mode.
+// ---- Commands from the smartboard tab --------------------------------------
+
+static void link_on_connect(void) {
+    // Start + Safe, so nobody has to type `init` before a lesson.
+    roomba_start_safe();
+}
+
+static void link_on_text(const char *text, size_t len) {
+    const command_t c = parse_command(text, len);
+    if (c.kind == CMD_INVALID) {
+        s_invalid_count++;
+        printf("link: ignored invalid message (%d so far): %.*s\n", s_invalid_count,
+               (int)(len > 80 ? 80 : len), text);
+        return;
+    }
+
+    xSemaphoreTake(s_move_lock, portMAX_DELAY);
+    watchdog_feed(&s_watchdog, now_ms());
+    switch (c.kind) {
+        case CMD_DRIVE:
+            // The tab repeats the same drive every 200 ms as a heartbeat. Only
+            // re-enter Safe when the speeds change: after a cliff or wheel drop
+            // the robot then stays stopped until the program asks for a new move.
+            if (!s_link_driving || c.left != s_link_left || c.right != s_link_right) roomba_safe();
+            roomba_drive_direct(c.left, c.right);
+            s_moving = false;  // ends any console move
+            s_link_driving = c.left != 0 || c.right != 0;
+            s_link_left = c.left;
+            s_link_right = c.right;
+            break;
+        case CMD_STOP:
+            roomba_stop();
+            s_moving = false;
+            s_link_driving = false;
+            break;
+        case CMD_SOUND:
+            roomba_beep();  // [suggested] one sound until the OI driver (WS6-2) adds songs
+            break;
+        default:
+            break;
+    }
+    xSemaphoreGive(s_move_lock);
+}
+
+static void link_on_disconnect(void) {
+    // Faster than waiting for the watchdog.
+    if (stop_move()) printf("stopped (tab disconnected)\n");
+}
+
+// ---- Safety task -----------------------------------------------------------
+
+// Ends timed moves, stops on a bumper hit or a drop out of Safe mode, and
+// stops the tab's drive when its commands go quiet.
 static void motion_task(void *arg) {
     int64_t last_poll_us = 0;
     for (;;) {
         vTaskDelay(pdMS_TO_TICKS(10));
+
+        xSemaphoreTake(s_move_lock, portMAX_DELAY);
+        // Fires once per silence. Only acts if the tab has the wheels turning,
+        // so it never cuts short a console move.
+        const bool silent = watchdog_check(&s_watchdog, now_ms()) && s_link_driving;
+        if (silent) {
+            roomba_stop();
+            s_link_driving = false;
+        }
+        xSemaphoreGive(s_move_lock);
+        if (silent) printf("watchdog stop (no command from the tab for %d ms)\n", WATCHDOG_TIMEOUT_MS);
 
         xSemaphoreTake(s_move_lock, portMAX_DELAY);
         const bool moving = s_moving;
@@ -192,6 +275,11 @@ static int cmd_status(int argc, char **argv) {
     return 0;
 }
 
+static int cmd_wifi(int argc, char **argv) {
+    wifi_print_status();
+    return 0;
+}
+
 static void add_command(const char *name, const char *hint, const char *help,
                         esp_console_cmd_func_t func) {
     const esp_console_cmd_t cmd = {
@@ -205,8 +293,24 @@ static void add_command(const char *name, const char *hint, const char *help,
 
 void app_main(void) {
     s_move_lock = xSemaphoreCreateMutex();
+    watchdog_init(&s_watchdog, WATCHDOG_TIMEOUT_MS);
     ESP_ERROR_CHECK(roomba_init(ROOMBA_UART, ROOMBA_TX_PIN, ROOMBA_RX_PIN));
     xTaskCreate(motion_task, "motion", 3072, NULL, 5, NULL);
+
+    // Wi-Fi needs NVS for its calibration data.
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        err = nvs_flash_init();
+    }
+    ESP_ERROR_CHECK(err);
+    wifi_start();  // connects in the background
+    const ws_server_callbacks_t link = {
+        .on_connect = link_on_connect,
+        .on_text = link_on_text,
+        .on_disconnect = link_on_disconnect,
+    };
+    ESP_ERROR_CHECK(ws_server_start(&link));
 
     // Command prompt over the built-in USB-Serial/JTAG port.
     esp_console_repl_t *repl = NULL;
@@ -225,6 +329,7 @@ void app_main(void) {
     add_command("speed",  "<1-500>", "Set speed in mm/s (default 150)", cmd_speed);
     add_command("beep",   NULL,      "Play a beep (tests the TX wire)", cmd_beep);
     add_command("status", NULL,      "Show OI mode, bumpers, wheel drops (tests the RX wire)", cmd_status);
+    add_command("wifi",   NULL,      "Show the Wi-Fi connection and the robot's address", cmd_wifi);
 
     printf("\nESP32 Roomba bridge ready.\n"
            "Wake the Roomba (press CLEAN once so the lights come on), then type: init\n"
