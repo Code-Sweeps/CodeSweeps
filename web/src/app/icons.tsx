@@ -29,6 +29,7 @@ import {
   MusicNotesIcon,
   PlayIcon,
   PuzzlePieceIcon,
+  QuestionIcon,
   RepeatIcon,
   RobotIcon,
   StackIcon,
@@ -79,6 +80,7 @@ export const BlockLimit = duotone(StackIcon, "peach");
 export const Party = duotone(ConfettiIcon, "pink");
 export const Hint = duotone(LightbulbIcon, "butter");
 export const Info = duotone(InfoIcon, "sky");
+export const Question = duotone(QuestionIcon, "mint");
 export const Lock = duotone(LockIcon, "lilac");
 export const LockOpen = duotone(LockOpenIcon, "mint");
 export const Check = duotone(CheckCircleIcon, "mint");
