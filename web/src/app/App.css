@@ -195,6 +195,9 @@ body {
 .btn-primary {
   background: var(--sky-key);
 }
+.btn-back {
+  background: var(--sky-key);
+}
 .btn-quiet {
   background: var(--paper);
 }
@@ -826,6 +829,9 @@ body {
 .status-running {
   background: var(--sky-key);
 }
+.status-rewinding {
+  background: var(--butter-key, #ffd166);
+}
 .status-finished {
   background: var(--mint-key);
 }
@@ -1092,4 +1098,20 @@ body {
   .panel-views {
     grid-template-columns: 1fr;
   }
+}
+
+/* ---- rewind: the robot backs along its path to the start ---- */
+@keyframes rewind-nudge {
+  from { opacity: 0.35; }
+  to { opacity: 1; }
+}
+.rewind-chevron {
+  animation: rewind-nudge 0.5s ease-in-out infinite alternate;
+}
+.result .btn {
+  align-self: flex-start;
+  margin-top: 6px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .rewind-chevron { animation: none; }
 }
