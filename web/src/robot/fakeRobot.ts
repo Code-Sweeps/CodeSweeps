@@ -96,9 +96,10 @@ export function createFakeRobot(opts: FakeRobotOptions = {}): FakeRobot {
     subs.forEach((cb) => cb(t));
   }, tickMs);
 
+  // The encoder counts stay as they are, as on a real robot carried back to
+  // the start: whoever is counting them (a move, the odometry) sees no jump.
   const reset = () => {
     left = right = 0;
-    encL = encR = 0;
     pose = startPose();
     trail = [{ x: pose.x, y: pose.y }];
     bumpers = { left: false, right: false };
