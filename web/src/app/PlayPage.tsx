@@ -3,6 +3,7 @@ import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
 import { generatePython } from "../blocks/python";
+import { describeAll, UNKNOWN_BLOCK, type BlockInfo } from "../blocks/describeBlock";
 import { compilePython, lineOfBlockId, pythonToBlocks } from "../blocks/pythonToBlocks";
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
@@ -128,6 +129,8 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   // Run records (#59): checkpoints are the corners of the level's path.
   const [checkpoints] = useState(() => new CheckpointTracker<Pose>(level ? pathMm(level) : [], level ? toleranceMm(level) : 0));
   const lastBlockRef = useRef<string | null>(null);
+  /** The running program's blocks, captured at Run (Python mode compiles to blocks that aren't on screen). */
+  const runBlocksRef = useRef<Record<string, BlockInfo>>({});
   const offTrackRef = useRef(false);
 
   const [runners] = useState(() => {
@@ -137,7 +140,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
         else workspaceRef.current?.highlightBlock(id);
         if (id && id !== lastBlockRef.current) {
-          const { kind, args } = blockInfo(workspaceRef.current, id);
+          const { kind, args } = runBlocksRef.current[id] ?? UNKNOWN_BLOCK;
           recorder.block(lastBlockRef.current, id, kind, args);
           lastBlockRef.current = id;
         }
@@ -310,9 +313,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       }
       blockCountRef.current = compiled.blockCount;
       program = compiled.program;
+      runBlocksRef.current = compiled.blocks;
     } else {
       program = generateProgram(ws);
       blockCountRef.current = ws.getAllBlocks(false).length;
+      runBlocksRef.current = describeAll(ws);
     }
     setCode(program);
     const start = () => {
@@ -542,28 +547,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
  */
 function moveToleranceMm(wantMm: number): number {
   return Math.max(20, wantMm * 0.1);
-}
-
-/** A block's type and its inputs' values, e.g. move_forward {STEPS: 3}, for run records. */
-function blockInfo(ws: Blockly.WorkspaceSvg | null, id: string): { kind: string; args: Record<string, string | number> } {
-  const block = ws?.getBlockById(id);
-  if (!block) return { kind: "unknown", args: {} };
-  const args: Record<string, string | number> = {};
-  for (const input of block.inputList) {
-    for (const field of input.fieldRow) {
-      if (field.name) args[field.name] = toArg(field.getValue());
-    }
-    // Number inputs hold a shadow block (e.g. math_number) with the value.
-    const child = input.connection?.targetBlock();
-    if (child?.isShadow()) {
-      const f = child.inputList.flatMap((i) => i.fieldRow).find((x) => x.name);
-      if (f) args[input.name] = toArg(f.getValue());
-    }
-  }
-  return { kind: block.type, args };
-}
-function toArg(v: unknown): string | number {
-  return typeof v === "number" ? v : String(v);
 }
 
 function ResultBanner({ result }: { result: NonNullable<Result> }) {

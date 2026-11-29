@@ -2,6 +2,7 @@ import * as Blockly from "blockly";
 import { parser } from "@lezer/python";
 import type { SyntaxNode } from "@lezer/common";
 import { SONGS, START_BLOCK, defineBlocks, generateProgram } from "./blocks";
+import { describeAll, type BlockInfo } from "./describeBlock";
 
 // Advanced mode, the other way: Python that kids type becomes blocks.
 // @lezer/python (the parser CodeMirror uses) reads the code; this file only
@@ -221,17 +222,27 @@ export interface CompiledCode extends ParsedCode {
   program: string;
   /** How many blocks the code stands for (for the level's bonus star). */
   blockCount: number;
+  /**
+   * Each block's type and inputs, by the block ids in `program`. The blocks
+   * themselves are thrown away after compiling, so run records (#59) read this.
+   */
+  blocks: Record<string, BlockInfo>;
 }
 
 /** Python -> blocks -> the same JavaScript the block editor would run. */
 export function compilePython(src: string, allowed: string[] | null = null): CompiledCode {
   const parsed = pythonToBlocks(src, allowed);
-  if (parsed.errors.length > 0) return { ...parsed, program: "", blockCount: 0 };
+  if (parsed.errors.length > 0) return { ...parsed, program: "", blockCount: 0, blocks: {} };
   defineBlocks();
   const ws = new Blockly.Workspace();
   try {
     Blockly.serialization.workspaces.load(parsed.json, ws);
-    return { ...parsed, program: generateProgram(ws), blockCount: ws.getAllBlocks(false).length };
+    return {
+      ...parsed,
+      program: generateProgram(ws),
+      blockCount: ws.getAllBlocks(false).length,
+      blocks: describeAll(ws),
+    };
   } finally {
     ws.dispose();
   }
