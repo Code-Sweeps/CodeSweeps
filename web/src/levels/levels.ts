@@ -1,4 +1,4 @@
-import type { Level } from "./types";
+import type { Level, LevelRange, RangeId } from "./types";
 import type { Pt } from "./pathTracker";
 import { DEFAULT_CONFIG } from "../runtime/runtime";
 
@@ -6,10 +6,18 @@ import { DEFAULT_CONFIG } from "../runtime/runtime";
 // [0, 0] facing forward; a right turn makes the second number go negative.
 // Keep every level within about 1 m x 1 m so it fits a classroom floor.
 
+export const RANGES: LevelRange[] = [
+  { id: "starter", name: "Starter", grades: "Grades K–2", focus: "Driving forward and turning" },
+  { id: "explorer", name: "Explorer", grades: "Grades 2–3", focus: "Spotting patterns and using repeat" },
+  { id: "master", name: "Master", grades: "Grades 3–5", focus: "Longer paths with as few blocks as possible" },
+];
+
 export const LEVELS: Level[] = [
   {
     id: 1,
     title: "Straight to the star",
+    range: "starter",
+    concept: "Moving forward",
     instructions: "Drive the robot forward to the star. Count the dots!",
     blocks: ["move_forward"],
     path: [
@@ -21,6 +29,8 @@ export const LEVELS: Level[] = [
   {
     id: 2,
     title: "Turn the corner",
+    range: "starter",
+    concept: "Turning",
     instructions: "Drive forward, turn, and keep going to the star.",
     blocks: ["move_forward", "turn_left", "turn_right"],
     path: [
@@ -34,6 +44,8 @@ export const LEVELS: Level[] = [
   {
     id: 3,
     title: "Up the stairs",
+    range: "explorer",
+    concept: "Patterns",
     instructions: "Climb the zigzag stairs. Can you spot the part that repeats?",
     blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
     path: [
@@ -50,6 +62,8 @@ export const LEVELS: Level[] = [
   {
     id: 4,
     title: "Square dance",
+    range: "explorer",
+    concept: "Repeat",
     instructions: "Drive all the way around the square and back to the start.",
     blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
     path: [
@@ -65,6 +79,8 @@ export const LEVELS: Level[] = [
   {
     id: 5,
     title: "Snail shell",
+    range: "master",
+    concept: "Sequencing",
     instructions: "Follow the spiral into the snail's shell, then celebrate with a song!",
     blocks: ["move_forward", "turn_left", "turn_right", "repeat_times", "play_song", "wait_seconds"],
     path: [
@@ -76,7 +92,28 @@ export const LEVELS: Level[] = [
     ],
     bonusBlocks: 9,
   },
+  {
+    id: 6,
+    title: "Around the block",
+    range: "master",
+    concept: "Repeating a bigger pattern",
+    instructions: "Drive all the way around the long rectangle and back to the start.",
+    blocks: ["move_forward", "turn_left", "turn_right", "repeat_times"],
+    path: [
+      [0, 0],
+      [8, 0],
+      [8, -4],
+      [0, -4],
+      [0, 0],
+    ],
+    bonusBlocks: 6,
+    hint: "A rectangle has two long sides and two short sides. Which part happens twice?",
+  },
 ];
+
+export function rangeOf(id: RangeId | undefined): LevelRange | undefined {
+  return RANGES.find((r) => r.id === id);
+}
 
 export const DEFAULT_TOLERANCE_CM = 15;
 
