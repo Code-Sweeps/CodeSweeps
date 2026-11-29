@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
+import CodeEditor from "../blocks/CodeEditor";
+import { generatePython } from "../blocks/python";
+import { compilePython, lineOfBlockId, pythonToBlocks } from "../blocks/pythonToBlocks";
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
 import { generateProgram } from "../blocks/blocks";
@@ -80,6 +83,16 @@ interface Props {
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const { fake, robot } = getSession();
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
+  // Advanced mode: kids type Python instead of using blocks.
+  const [mode, setMode] = useState<"blocks" | "code">("blocks");
+  const modeRef = useRef(mode); // for the runner's highlight callback
+  useEffect(() => {
+    modeRef.current = mode;
+  }, [mode]);
+  const [pythonCode, setPythonCode] = useState("");
+  const [activeLine, setActiveLine] = useState<number | null>(null);
+  const blockCountRef = useRef(0); // blocks in the program that is running
+  const allowed = level ? level.blocks : null;
   const [status, setStatus] = useState<RunStatus>("idle");
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<string[]>([]);
@@ -112,7 +125,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       new ProgramRunner(
         robot,
         {
-          onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
+          onHighlight: (id) => {
+            if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
+            else workspaceRef.current?.highlightBlock(id);
+          },
           onStatus: (s, m) => {
             if (s === "error" && rewindingRef.current) setNeedsPlacing(true);
             setStatus(s);
@@ -129,7 +145,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   function judgeFinish() {
     if (!level || !tracker || tracker.state === "off") return;
     if (tracker.reachedGoal(odometry.pose)) {
-      const blocks = workspaceRef.current?.getAllBlocks(false).length ?? 0;
+      const blocks = blockCountRef.current;
       const bonus = level.bonusBlocks !== undefined && blocks <= level.bonusBlocks;
       setResult({ kind: "success", bonus, blocks, bonusBlocks: level.bonusBlocks });
       setWins((w) => w + 1);
@@ -235,7 +251,19 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const run = () => {
     const ws = workspaceRef.current;
     if (!ws) return;
-    const program = generateProgram(ws);
+    let program: string;
+    if (mode === "code") {
+      const compiled = compilePython(pythonCode, allowed);
+      if (compiled.errors.length > 0) {
+        setMessage(compiled.errors[0].message);
+        return;
+      }
+      blockCountRef.current = compiled.blockCount;
+      program = compiled.program;
+    } else {
+      program = generateProgram(ws);
+      blockCountRef.current = ws.getAllBlocks(false).length;
+    }
     setCode(program);
     // Every try starts from the start: if the robot isn't there, drive back first.
     if (runner.canRewind) {
@@ -245,6 +273,31 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       setLog([]);
       runner.run(program);
     }
+  };
+
+  /** Blocks -> Python, or Python -> blocks. */
+  const toggleMode = () => {
+    const ws = workspaceRef.current;
+    if (!ws) return;
+    runner.stop();
+    if (mode === "blocks") {
+      setPythonCode(generatePython(ws));
+      setMode("code");
+      return;
+    }
+    const { json, errors } = pythonToBlocks(pythonCode, allowed);
+    if (errors.length > 0) {
+      const ok = window.confirm(
+        `${errors[0].message}\n\nYour code can't turn into blocks until that's fixed. Go back to the blocks you had before?`,
+      );
+      if (!ok) return;
+    } else {
+      ws.clear();
+      Blockly.serialization.workspaces.load(json, ws);
+    }
+    setMode("blocks");
+    // Blockly was hidden; let it measure its area again once it's visible.
+    requestAnimationFrame(() => Blockly.svgResize(ws));
   };
 
   const busy = status === "running" || status === "rewinding";
@@ -269,6 +322,15 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             <strong>Free play</strong>
           )}
         </div>
+        <button
+          className="btn btn-small"
+          aria-pressed={mode === "code"}
+          onClick={toggleMode}
+          disabled={!fontLoaded}
+          title={mode === "blocks" ? "Write your program as Python code" : "Turn your code back into blocks"}
+        >
+          {mode === "blocks" ? "🐍 Advanced mode" : "🧩 Back to blocks"}
+        </button>
         <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
         <button className="btn btn-run" onClick={run} disabled={busy || needsPlacing}>
           ▶ Run
@@ -282,7 +344,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </div>
 
       <main className="main">
-        {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        <div className="editor-slot" hidden={mode === "code"}>
+          {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        </div>
+        {mode === "code" && (
+          <CodeEditor value={pythonCode} onChange={setPythonCode} allowed={allowed} activeLine={activeLine} />
+        )}
 
         <aside className="panel">
           <div className="panel-goal">
