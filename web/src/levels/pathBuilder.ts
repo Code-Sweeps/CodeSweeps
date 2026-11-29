@@ -159,3 +159,25 @@ export function describeMove(m: Move): string {
   if (m.kind === "forward") return `Forward ${m.steps}`;
   return `Turn ${m.degrees > 0 ? "left" : "right"} ${Math.abs(m.degrees)}°`;
 }
+
+/**
+ * The moves as advanced-mode Python, using only the blocks kids have: a 135°
+ * turn is 90° then 45°, and more than 10 steps is split into two moves.
+ */
+export function movesToPython(moves: Move[]): string {
+  const lines: string[] = [];
+  for (const m of moves) {
+    if (m.kind === "forward") {
+      for (let left = m.steps; left > 0; left -= 10) lines.push(`move_forward(${Math.min(10, left)})`);
+      continue;
+    }
+    const side = m.degrees > 0 ? "turn_left" : "turn_right";
+    const deg = Math.abs(m.degrees);
+    if (deg === 180) lines.push("turn_around()");
+    else {
+      if (deg >= 90) lines.push(`${side}()`);
+      if (deg % 90 === 45) lines.push(`${side}(45)`);
+    }
+  }
+  return lines.join("\n") + "\n";
+}

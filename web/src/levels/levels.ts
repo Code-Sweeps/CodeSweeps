@@ -13,6 +13,9 @@ export const RANGES: LevelRange[] = [
   { id: "master", name: "Master", focus: "Longer paths with as few blocks as possible" },
 ];
 
+/** Lines of advanced-mode Python, for a level's answer. */
+const py = (...lines: string[]) => lines.join("\n") + "\n";
+
 // Every level offers a few blocks it doesn't need, so kids pick the right ones.
 // Starter levels offer the 90° turns; from Explorer on, every turn block
 // ("turn" = ⬅ ↖ ↗ ➡ ⬇).
@@ -44,7 +47,11 @@ export const LEVELS: Level[] = [
       [6, 0],
     ],
     bonusBlocks: 2,
-    hint: "Count the dots to the star. Do you need to turn?",
+    hints: [
+      "Count the dots between the robot and the star.",
+      "There are 6 dots and the path is straight. One move block is enough!",
+    ],
+    answer: py("move_forward(6)"),
   },
   {
     id: 2,
@@ -59,7 +66,11 @@ export const LEVELS: Level[] = [
       [5, -4],
     ],
     bonusBlocks: 4,
-    hint: "Which way does the path bend? Left or right?",
+    hints: [
+      "Which way does the path bend: left or right?",
+      "Count the dots up to the corner, turn right, then count the dots after the corner.",
+    ],
+    answer: py("move_forward(5)", "turn_right()", "move_forward(4)"),
   },
   {
     id: 3,
@@ -75,7 +86,11 @@ export const LEVELS: Level[] = [
     ],
     soundStops: [{ at: [4, 3], song: BEEP_BEEP }],
     bonusBlocks: 5,
-    hint: "Move, turn, move. Then put a play block at the very end.",
+    hints: [
+      "The 🔔 is on the star. Which block makes a sound?",
+      "Move, turn left, move. Then put a play block at the very end and pick “beep beep”.",
+    ],
+    answer: py("move_forward(4)", "turn_left()", "move_forward(3)", "play_song(\"beep beep\")"),
   },
 
   // ---- Explorer ----
@@ -95,7 +110,11 @@ export const LEVELS: Level[] = [
       [9, -6],
     ],
     bonusBlocks: 7,
-    hint: "forward, right, forward, left... happens twice. Then one more forward.",
+    hints: [
+      "Look at the stairs. Which moves happen more than once?",
+      "forward 3, turn right, forward 3, turn left happens twice. Put it in a repeat, then add one more forward 3.",
+    ],
+    answer: py("for count in range(2):", "    move_forward(3)", "    turn_right()", "    move_forward(3)", "    turn_left()", "move_forward(3)"),
   },
   {
     id: 5,
@@ -113,7 +132,11 @@ export const LEVELS: Level[] = [
     ],
     maxBlocks: 5,
     bonusBlocks: 4,
-    hint: "A square has 4 sides that are all the same. What do you do on each side?",
+    hints: [
+      "A square has 4 sides that are all the same.",
+      "Put one side in a repeat block: move forward 5, then turn right. Repeat it 4 times.",
+    ],
+    answer: py("for count in range(4):", "    move_forward(5)", "    turn_right()"),
   },
   {
     id: 6,
@@ -130,7 +153,11 @@ export const LEVELS: Level[] = [
     ],
     soundStops: [{ at: [8, 4], song: HAPPY }],
     bonusBlocks: 7,
-    hint: "Turn left 45° to face up the ramp. On a slope, count the dots corner to corner. Turn back 45° at the top.",
+    hints: [
+      "The ramp is a diagonal. Which turn block points the robot up it?",
+      "Turn left 45° at the bottom and right 45° at the top. On the ramp, count the dots corner to corner.",
+    ],
+    answer: py("move_forward(2)", "turn_left(45)", "move_forward(4)", "turn_right(45)", "move_forward(2)", "play_song(\"happy\")"),
   },
 
   // ---- Master ----
@@ -151,7 +178,11 @@ export const LEVELS: Level[] = [
       { at: [4, 0], song: BEEP_BEEP },
       { at: [4, -4], song: HAPPY },
     ],
-    hint: "Stop on each 🔔 before you turn, and play its song there.",
+    hints: [
+      "Stop right on each 🔔 before you turn.",
+      "Play “beep beep” on the first 🔔 and “happy” on the second. Each play block goes just before a turn.",
+    ],
+    answer: py("move_forward(4)", "play_song(\"beep beep\")", "turn_right()", "move_forward(4)", "play_song(\"happy\")", "turn_left()", "move_forward(4)"),
   },
   {
     id: 8,
@@ -169,7 +200,11 @@ export const LEVELS: Level[] = [
     ],
     maxBlocks: 6,
     bonusBlocks: 5,
-    hint: "First turn 45° to face along a side. Then every side is the same: drive, then turn 90°.",
+    hints: [
+      "Start with a 45° turn, so the robot faces along a side.",
+      "Every side is the same: move forward 3, then turn right 90°. Put that in a repeat 4 times.",
+    ],
+    answer: py("turn_left(45)", "for count in range(4):", "    move_forward(3)", "    turn_right()"),
   },
   {
     id: 9,
@@ -190,7 +225,11 @@ export const LEVELS: Level[] = [
     soundStops: [{ at: [12, 0], song: VICTORY }],
     maxBlocks: 9,
     bonusBlocks: 8,
-    hint: "Find the moves for one mountain: up, over the top, down, and face forward again. Then repeat them.",
+    hints: [
+      "Find the moves for one mountain. How many mountains are there?",
+      "One mountain: turn left 45°, forward 2, turn right 90°, forward 2, turn left 45°. Repeat it 3 times, then play “victory”.",
+    ],
+    answer: py("for count in range(3):", "    turn_left(45)", "    move_forward(2)", "    turn_right()", "    move_forward(2)", "    turn_left(45)", "play_song(\"victory\")"),
   },
 ];
 

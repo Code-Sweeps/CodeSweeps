@@ -21,7 +21,9 @@ import {
   type KeyValueStore,
 } from "./customLevels";
 import type { Level } from "./types";
-import { attempt } from "./testUtils";
+import { attempt, attemptPython } from "./testUtils";
+import { answerFor } from "./help";
+import { movesToPython } from "./pathBuilder";
 
 const F = (steps: number): Move => ({ kind: "forward", steps });
 const L: Move = left();
@@ -154,5 +156,16 @@ describe("teacher-made levels", () => {
     const lvl = levelFrom(moves);
     expect(checkPath(lvl.path).ok).toBe(true);
     expect(await attempt(lvl, solutionCode(moves))).toBe("goal");
+  }, 20000);
+
+  it("writes the answer with the blocks kids have", () => {
+    expect(movesToPython([F(12), left(135), F(2), right(180)])).toBe(
+      "move_forward(10)\nmove_forward(2)\nturn_left()\nturn_left(45)\nmove_forward(2)\nturn_around()\n",
+    );
+  });
+
+  it("a teacher level's worked-out answer solves it", async () => {
+    const lvl = { ...levelFrom([F(3), left(45), F(2), right(135), F(3)]), blocks: ["move_forward", "turn"] };
+    expect(await attemptPython(lvl, answerFor(lvl))).toBe("goal");
   }, 20000);
 });

@@ -2,48 +2,14 @@ import { describe, expect, it } from "vitest";
 import { LEVELS, RANGES } from "./levels";
 import { attempt as attemptLevel, attemptPython, blockCount } from "./testUtils";
 import { overBlockLimit } from "./judge";
+import { ANSWER_AFTER_FAILS, answerFor, hintsFor, unlockedHints } from "./help";
 
 const attempt = (levelIndex: number, code: string) => attemptLevel(LEVELS[levelIndex], code);
 
-// Python mode, so the tests see real block counts. Indent with 4 spaces.
+// Each level's answer (the one kids see after 3 tries) is its solution, in
+// Python mode, so the tests see real block counts.
 const py = (...lines: string[]) => lines.join("\n") + "\n";
-const SOLUTIONS = [
-  // Starter
-  py("move_forward(6)"),
-  py("move_forward(5)", "turn_right()", "move_forward(4)"),
-  py("move_forward(4)", "turn_left()", "move_forward(3)", 'play_song("beep beep")'),
-  // Explorer
-  py(
-    "for count in range(2):",
-    "    move_forward(3)",
-    "    turn_right()",
-    "    move_forward(3)",
-    "    turn_left()",
-    "move_forward(3)",
-  ),
-  py("for count in range(4):", "    move_forward(5)", "    turn_right()"),
-  py("move_forward(2)", "turn_left(45)", "move_forward(4)", "turn_right(45)", "move_forward(2)", 'play_song("happy")'),
-  // Master
-  py(
-    "move_forward(4)",
-    'play_song("beep beep")',
-    "turn_right()",
-    "move_forward(4)",
-    'play_song("happy")',
-    "turn_left()",
-    "move_forward(4)",
-  ),
-  py("turn_left(45)", "for count in range(4):", "    move_forward(3)", "    turn_right()"),
-  py(
-    "for count in range(3):",
-    "    turn_left(45)",
-    "    move_forward(2)",
-    "    turn_right()",
-    "    move_forward(2)",
-    "    turn_left(45)",
-    'play_song("victory")',
-  ),
-];
+const SOLUTIONS = LEVELS.map((l) => l.answer ?? "");
 
 describe("levels", () => {
   it("every built-in level has a solution and a range", () => {
@@ -157,5 +123,27 @@ describe("levels", () => {
       );
       expect(await attemptPython(mail, onlyFirst)).toBe("silent");
     }, 20000);
+  });
+
+  describe("help", () => {
+    it("every built-in level has at least two hints and an answer", () => {
+      for (const l of LEVELS) {
+        expect(hintsFor(l).length, `level ${l.id}`).toBeGreaterThanOrEqual(2);
+        expect(answerFor(l), `level ${l.id}`).not.toBe("");
+      }
+    });
+
+    it("opens one more hint per failed try", () => {
+      const l = LEVELS[0];
+      expect(unlockedHints(l, 0)).toEqual([]);
+      expect(unlockedHints(l, 1)).toEqual([hintsFor(l)[0]]);
+      expect(unlockedHints(l, 2)).toEqual(hintsFor(l).slice(0, 2));
+      expect(unlockedHints(l, 9)).toEqual(hintsFor(l));
+      expect(ANSWER_AFTER_FAILS).toBe(3);
+    });
+
+    it("a teacher level with one hint uses it", () => {
+      expect(hintsFor({ ...LEVELS[0], hints: undefined, hint: "Go up" })).toEqual(["Go up"]);
+    });
   });
 });
