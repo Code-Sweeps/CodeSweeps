@@ -12,9 +12,8 @@ import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus, type RuntimeEvents } from "../runtime/runtime";
 import type { Pose } from "../robot/fakeRobot";
 import type { ConnectionStatus } from "../robot/esp32Robot";
-import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry } from "../levels/odometry";
-import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
+import { FREE_PLAY_STAR, GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import type { Pt } from "../levels/pathTracker";
 import { LevelJudge, overBlockLimit, type StopState } from "../levels/judge";
 import { CheckpointTracker, moveResult } from "../levels/checkpoints";
@@ -25,7 +24,6 @@ import RunControls, { type Target } from "../run/RunControls";
 import RobotSees from "../run/RobotSees";
 import { linkBlocks } from "../teach/linkBlocks";
 import { onPrediction, runOverlay, useLabels, useVisionView } from "../vision";
-import SimulatorView from "../sim/SimulatorView";
 import { href } from "./routes";
 import { getSession, logListeners, useTarget } from "./robotSession";
 import ViewSwitch, { type View } from "./ViewSwitch";
@@ -37,14 +35,14 @@ import Confetti from "./Confetti";
 // on the right. Programs run on the simulator unless the teacher picked the
 // real robot in Teacher corner (robotSession); kids can't switch it here.
 //
-// Where the robot's position comes from:
-// - Levels (both robots) and free play on the real robot: odometry from the
-//   wheel encoders, drawn by TrackView. Same code for both robots.
-// - Free play in the simulator: the simulator's own pose, drawn by
-//   SimulatorView in an arena with walls and a box to bump into.
+// Where the robot is comes from odometry (the wheel encoders), drawn by
+// TrackView, for levels and free play on both robots. Free play has no path,
+// just a star to drive to (FREE_PLAY_STAR).
 
 type Result =
   | { kind: "success"; bonus: boolean; blocks: number; bonusBlocks?: number }
+  /** Free play: the run ended with the robot on the star. */
+  | { kind: "star" }
   | { kind: "off" }
   | { kind: "missed"; past: boolean }
   | { kind: "silent"; song: number }
@@ -183,7 +181,16 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const runner = runners[target];
 
   function judgeFinish() {
-    if (!level || !judge || judge.state === "off") return;
+    if (!level) {
+      // Free play: a cheer if the robot stopped on the star, nothing if not.
+      const p = odometry.pose;
+      if (Math.hypot(p.x - FREE_PLAY_STAR.x, p.y - FREE_PLAY_STAR.y) <= GOAL_RADIUS_MM) {
+        setResult({ kind: "star" });
+        setWins((w) => w + 1);
+      }
+      return;
+    }
+    if (!judge || judge.state === "off") return;
     const v = judge.finish(odometry.pose);
     if (v.kind === "goal") {
       const blocks = blockCountRef.current;
@@ -228,10 +235,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     return () => s.recorder.close();
   }, [s]);
 
-  // Levels are open floor; free play in the simulator gets the arena with walls and a box.
+  // Open floor everywhere, levels and free play: no walls or boxes in the simulator.
   useEffect(() => {
-    fake.setWorld(level ? null : DEFAULT_WORLD);
-  }, [fake, level]);
+    fake.setWorld(null);
+  }, [fake]);
 
   // Follow the robot: update the pose, the trail, and check the path.
   useEffect(() => {
@@ -425,7 +432,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const stale = linkOk && message === ASLEEP_MSG;
   const shownStatus: RunStatus = stale ? "idle" : status;
   const shownMessage = stale ? "" : message;
-  const showArena = target === "sim" && !level;
 
   const busy = status === "running" || status === "rewinding";
   const canGoBack = !busy && !needsPlacing && runner.canRewind;
@@ -510,20 +516,17 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           </div>
 
           <div className="panel-views">
-            {showArena ? (
-              <SimulatorView robot={fake} stepMm={DEFAULT_CONFIG.stepMm} />
-            ) : (
-              <TrackView
-                path={level ? pathMm(level) : null}
-                toleranceMm={level ? toleranceMm(level) : 0}
-                stepMm={DEFAULT_CONFIG.stepMm}
-                pose={pose}
-                trail={trail}
-                offTrack={offTrack}
-                rewinding={status === "rewinding" && backingUp}
-                stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
-              />
-            )}
+            <TrackView
+              path={level ? pathMm(level) : null}
+              star={level ? null : FREE_PLAY_STAR}
+              toleranceMm={level ? toleranceMm(level) : 0}
+              stepMm={DEFAULT_CONFIG.stepMm}
+              pose={pose}
+              trail={trail}
+              offTrack={offTrack}
+              rewinding={status === "rewinding" && backingUp}
+              stops={stops.map((st) => ({ at: st.at, label: songName(st.song), done: st.done }))}
+            />
             <CameraView overlay={looking ? runOverlay(seeing) : undefined} />
           </div>
           {/* Vision is for free play only. The models stay off until an object has been taught. */}
@@ -542,7 +545,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {result && (
             <div className="result-wrap">
               <ResultBanner result={result} />
-              {result.kind === "success" && <Confetti burst={wins} />}
+              {(result.kind === "success" || result.kind === "star") && <Confetti burst={wins} />}
             </div>
           )}
           {needsPlacing && (
@@ -554,7 +557,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </button>
             </div>
           )}
-          {result && result.kind !== "success" && (
+          {result && result.kind !== "success" && result.kind !== "star" && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
                 ↺ Try again
@@ -567,7 +570,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             </div>
           )}
           {showHint && level?.hint && <p className="hint">Hint: {level.hint}</p>}
-          {result?.kind === "success" && (
+          {(result?.kind === "success" || result?.kind === "star") && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
                 ↺ Do it again
@@ -645,6 +648,14 @@ function toArg(v: unknown): string | number {
 }
 
 function ResultBanner({ result }: { result: NonNullable<Result> }) {
+  if (result.kind === "star") {
+    return (
+      <div className="result result-success">
+        <strong>You reached the star! 🎉</strong>
+        <span>Can you get there a different way?</span>
+      </div>
+    );
+  }
   if (result.kind === "success") {
     return (
       <div className="result result-success">

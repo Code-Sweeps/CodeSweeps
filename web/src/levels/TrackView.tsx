@@ -17,6 +17,8 @@ interface Props {
   rewinding?: boolean;
   /** 🔔 spots: where the robot must stop and play a song. */
   stops?: { at: Pt; label: string; done: boolean }[];
+  /** A star to drive to when there is no path (free play). Levels put theirs at the path's end. */
+  star?: Pt | null;
 }
 
 const ROBOT_RADIUS = 170; // a Roomba is about 34 cm across
@@ -35,8 +37,9 @@ export default function TrackView({
   showRobot = true,
   rewinding = false,
   stops = [],
+  star = null,
 }: Props) {
-  const all = [...(path ?? []), ...trail, pose, { x: 0, y: 0 }];
+  const all = [...(path ?? []), ...(star ? [star] : []), ...trail, pose, { x: 0, y: 0 }];
   const pad = 300;
   let minX = Math.min(...all.map(sx)) - pad;
   let maxX = Math.max(...all.map(sx)) + pad;
@@ -74,7 +77,7 @@ export default function TrackView({
       className="track"
       viewBox={`${minX} ${minY} ${maxX - minX} ${maxY - minY}`}
       role="img"
-      aria-label="Map of the level path and the robot"
+      aria-label={path ? "Map of the level path and the robot" : "Map of the robot and the star"}
     >
       {path && (
         <>
@@ -139,6 +142,13 @@ export default function TrackView({
           })}
 
         </>
+      )}
+
+      {/* free play's star: no path, just somewhere to drive to */}
+      {!path && star && (
+        <text x={sx(star)} y={sy(star) + 70} fontSize={200} textAnchor="middle">
+          ⭐
+        </text>
       )}
 
       {/* start marker */}

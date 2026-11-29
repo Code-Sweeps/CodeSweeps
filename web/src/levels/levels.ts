@@ -206,6 +206,9 @@ export const DEFAULT_TOLERANCE_CM = 15;
  */
 export const GOAL_RADIUS_MM = 40;
 
+/** Free play's star: 6 steps straight ahead of the start [suggested]. Drawn like a level's star. */
+export const FREE_PLAY_STAR: Pt = { x: 6 * DEFAULT_CONFIG.stepMm, y: 0 };
+
 /** Level path in mm, in the same frame as the robot's odometry pose. */
 export function pathMm(level: Level, stepMm = DEFAULT_CONFIG.stepMm): Pt[] {
   return level.path.map(([f, l]) => ({ x: f * stepMm, y: l * stepMm }));

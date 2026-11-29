@@ -54,17 +54,17 @@ Empty folders have a README saying which issues fill them.
 | `src/run/RunControls.tsx` | Run, STOP (also Escape and space), and which robot is on (badge or connection light), for the top bar. |
 | `src/setup/SetupScreen.tsx` | Teacher setup in Teacher corner: simulator / real robot, robot address and Beep, camera test, reset. |
 | `src/app/robotSession.ts` | The robots for the visit and the teacher's simulator / real robot choice, shared by the play pages and setup. |
-| `src/robot/simWorld.ts` | Simulator arena for the fake robot: walls, boxes, collisions and front-bumper sensing. |
+| `src/robot/simWorld.ts` | Optional walls and boxes for the fake robot, with collisions and front-bumper sensing. The play page doesn't use them: the floor is open. |
 | `src/levels/odometry.ts` | Works out the robot's position from its wheel encoders; same for both robots. |
 | `src/robot/encoders.ts` | Roomba encoder maths (mm per count, turn counts, 16-bit wraparound). |
-| `src/sim/SimulatorView.tsx` | Top-down view of the simulated Roomba, its trail and bumpers. |
+| `src/sim/SimulatorView.tsx` | Top-down canvas of the simulated Roomba in a walled arena. Not shown at the moment: free play uses `TrackView` like the levels. |
 | `src/levels/` | The levels, the path tracker that judges them, and `TrackView` (map of a level's path from odometry). |
 | `src/blocks/blocks.ts` | Block definitions and the code each one generates. |
 | `src/blocks/toolbox.ts` | The block menu and the starter program. |
 | `src/runtime/runtime.ts` | Runs generated code in JS-Interpreter: encoder-based moves, 200 ms drive heartbeat, highlighting, STOP, "robot not answering" timeout. |
 | `src/blocks/BlocklyWorkspace.tsx` | Mounts Blockly (zelos renderer, local media so it works offline). |
 | `src/app/App.tsx` | The app shell: picks the page from the URL hash (home, play, free play, teacher corner, level maker). |
-| `src/app/PlayPage.tsx` | One level or free play: the runners, the track or arena, camera and results. Runs on the robot the teacher chose. |
+| `src/app/PlayPage.tsx` | One level or free play: the runners, the track view (free play has a star to drive to), camera and results. Runs on the robot the teacher chose. |
 
 ### Plugging in the simulator or the real robot
 

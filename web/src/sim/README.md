@@ -8,3 +8,7 @@ Owned by **WS10 Simulator** (`stream:simulator`): the top-down Roomba on a grid 
 
 - **Receives:** `getPose()` and telemetry from `../robot/fakeRobot.ts`.
 - **Shown by:** `../app/PlayPage.tsx`, in free play on the simulator (levels use `TrackView`).
+
+**Not shown at the moment.** Free play draws the same `TrackView` as the levels (`../levels/`),
+with a star to drive to instead of the walled arena and box, so the two look the same.
+`SimulatorView` and the arena in `../robot/simWorld.ts` are kept for #43.
