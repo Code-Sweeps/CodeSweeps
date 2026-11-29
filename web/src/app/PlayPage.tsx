@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Info, MapView, Party, Repeat, Star, type AppIcon } from "./icons";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Hint, Info, MapView, Party, Repeat, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -647,7 +647,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           )}
 
           <div className={`panel-views panel-${panelView}`} data-help="play-arena">
-            {/* What to do (info) and the bonus or free play's star (star) open as dialogs. */}
+            {/* What to do (info), hints after a failed try, and the bonus or free play's star open as dialogs. */}
             <div className="panel-bar" data-help="play-goal">
               <InfoButton
                 icon={Info}
@@ -669,6 +669,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               {!level && (
                 <InfoButton icon={Star} label="The star" tone="star" title="Drive to the star">
                   <p className="info-goal">Tap the map to move the star, then drive the robot to it.</p>
+                </InfoButton>
+              )}
+              {/* Hints (then the answer) open up after a failed try. */}
+              {level && fails > 0 && (
+                <InfoButton icon={Hint} label="Hints" tone="hint" title="Need a hand?">
+                  <LevelHelp level={level} fails={fails} mode={mode} theme={kidsTheme} />
                 </InfoButton>
               )}
               {level?.bonusBlocks !== undefined && (
@@ -744,7 +750,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </button>
             </div>
           )}
-          {level && <LevelHelp level={level} fails={fails} mode={mode} theme={kidsTheme} />}
           {(result?.kind === "success" || result?.kind === "star") && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
