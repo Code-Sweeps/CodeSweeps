@@ -2,6 +2,7 @@ import { LEVELS, RANGES } from "../levels/levels";
 import type { LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { href } from "./routes";
+import HeroPlayground from "./HeroPlayground";
 
 interface Props {
   customLevels: Level[];
@@ -16,10 +17,10 @@ export default function HomePage({ customLevels, progress }: Props) {
     <main className="page">
       <section className="hero">
         <div className="hero-text">
-          <p className="eyebrow">An old Roomba, a new job</p>
           <h1>Teach the robot where to go.</h1>
           <p className="lede">
-            Snap blocks together, press Run, and watch the robot drive your path across the classroom floor.
+            Snap blocks together, press Run, and a real robot drives your path across the classroom floor. Try it here
+            first: drive to the star.
           </p>
           <div className="hero-actions">
             <a className="btn btn-primary btn-big" href={href({ page: "play", levelId: firstUnfinished.id })}>
@@ -35,7 +36,7 @@ export default function HomePage({ customLevels, progress }: Props) {
             </p>
           )}
         </div>
-        <HeroPicture />
+        <HeroPlayground />
       </section>
 
       <section className="howto" aria-label="How it works">
@@ -146,28 +147,6 @@ function MiniPath({ level }: { level: Level }) {
       />
       <circle cx={0} cy={0} r={size / 14} fill="#16a34a" />
       <circle cx={end[0]} cy={end[1]} r={size / 12} fill="#f59e0b" />
-    </svg>
-  );
-}
-
-function HeroPicture() {
-  return (
-    <svg className="hero-pic" viewBox="0 0 320 240" role="img" aria-label="A robot following a dotted path to a star">
-      <rect x="0" y="0" width="320" height="240" rx="28" fill="#dcebff" />
-      <circle cx="270" cy="200" r="46" fill="#ebe1ff" />
-      <circle cx="40" cy="40" r="30" fill="#fff3c4" />
-      <path d="M60 190 H150 V80 H250" fill="none" stroke="#ffffff" strokeWidth="22" strokeLinecap="round" strokeLinejoin="round" />
-      <path d="M60 190 H150 V80 H250" fill="none" stroke="#8fb4ff" strokeWidth="5" strokeDasharray="2 14" strokeLinecap="round" strokeLinejoin="round" />
-      <text x="252" y="96" fontSize="44" textAnchor="middle">
-        ⭐
-      </text>
-      <circle cx="60" cy="190" r="10" fill="#9be3b4" />
-      <g transform="translate(150 140)">
-        <circle r="36" fill="#5f6377" />
-        <circle r="28" fill="#7b8098" />
-        <circle r="8" fill="#9be3b4" />
-        <path d="M0 -36 V-22" stroke="#fffaf2" strokeWidth="6" strokeLinecap="round" />
-      </g>
     </svg>
   );
 }
