@@ -86,7 +86,8 @@ export default function LandingPage({ onDone }: Props) {
     });
     const total = WAKE_MS + sweepDuration(layout);
     const began = performance.now();
-    // The motor spins up now; each letter pops as it goes in, one note higher than the last.
+    // The motor spins up now; each letter pops as it goes in, one note higher than the
+    // last, and the final letter ends the tune on a high note.
     const sound = startSweepSound(total);
     soundRef.current = sound;
     const swallowed = things.map(() => false);
@@ -103,7 +104,10 @@ export default function LandingPage({ onDone }: Props) {
         el.style.visibility = pose.swallowed ? "hidden" : "";
         if (pose.swallowed && !swallowed[i]) {
           swallowed[i] = true;
-          if (el.classList.contains("landing-letter")) sound?.pop(lettersIn++);
+          if (el.classList.contains("landing-letter")) {
+            sound?.pop(lettersIn, lettersIn === TITLE.length - 1);
+            lettersIn++;
+          }
         }
       });
       page.style.opacity = String(Math.min(1, Math.max(0, (total - elapsed) / FADE_MS)));

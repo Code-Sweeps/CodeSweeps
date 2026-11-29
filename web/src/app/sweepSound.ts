@@ -4,8 +4,11 @@
 // load and it works offline in class.
 
 export interface SweepSound {
-  /** Play the pop for the `step`-th letter swallowed (0 is the first). Each one is a note higher. */
-  pop(step: number): void;
+  /**
+   * Play the pop for the `step`-th letter swallowed (0 is the first). Each one
+   * is a note higher. The `last` one jumps up to a high note and rings, to finish the tune.
+   */
+  pop(step: number, last?: boolean): void;
   /** Fade out and let go of the audio device. Safe to call more than once. */
   stop(): void;
 }
@@ -19,6 +22,12 @@ export function popPitch(step: number): number {
   const n = Math.max(0, Math.floor(step));
   const semitones = 12 * Math.floor(n / SCALE.length) + SCALE[n % SCALE.length];
   return C5 * Math.pow(2, semitones / 12);
+}
+
+/** The pitch of the note the tune ends on, in Hz: the next C above where the run had got to. */
+export function endPitch(step: number): number {
+  const n = Math.max(0, Math.floor(step));
+  return C5 * Math.pow(2, Math.floor(n / SCALE.length) + 1);
 }
 
 /**
@@ -48,7 +57,7 @@ export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<Sw
   air.frequency.setValueAtTime(260, t0);
   air.frequency.exponentialRampToValueAtTime(1100, t0 + 0.4);
   const airLevel = ctx.createGain();
-  hold(airLevel.gain, 0.3, t0, end);
+  hold(airLevel.gain, 0.15, t0, end);
   hiss.connect(air).connect(airLevel).connect(out);
   hiss.start(t0);
   hiss.stop(end + 0.05);
@@ -62,17 +71,24 @@ export function buildSweepSound(ctx: BaseAudioContext, driveMs: number): Pick<Sw
   soften.type = "lowpass";
   soften.frequency.value = 420;
   const humLevel = ctx.createGain();
-  hold(humLevel.gain, 0.12, t0, end);
+  hold(humLevel.gain, 0.06, t0, end);
   hum.connect(soften).connect(humLevel).connect(out);
   hum.start(t0);
   hum.stop(end + 0.05);
 
   return {
     out,
-    pop(step) {
+    pop(step, last = false) {
+      const now = ctx.currentTime;
+      if (last) {
+        // The last letter: slide up from where the run was to a high note, and let it ring.
+        blip(ctx, out, now, { from: popPitch(step), to: endPitch(step), glide: 0.06, length: 0.55, level: 0.3, type: "triangle" });
+        return;
+      }
       const pitch = popPitch(step);
-      // The pitch slides up as the letter goes in, like a slurp.
-      blip(ctx, out, ctx.currentTime, { from: pitch, to: pitch * 1.5, glide: 0.08, length: 0.16, level: 0.3, type: "triangle" });
+      // The pitch slides up a little as the letter goes in, like a slurp. It stays
+      // well under the note the tune ends on.
+      blip(ctx, out, now, { from: pitch, to: pitch * 1.26, glide: 0.08, length: 0.16, level: 0.3, type: "triangle" });
     },
   };
 }
@@ -94,8 +110,8 @@ export function startSweepSound(driveMs: number): SweepSound | null {
   const sound = buildSweepSound(ctx, driveMs);
   let stopped = false;
   return {
-    pop(step) {
-      if (!stopped) sound.pop(step);
+    pop(step, last) {
+      if (!stopped) sound.pop(step, last);
     },
     stop() {
       if (stopped) return;
@@ -103,8 +119,8 @@ export function startSweepSound(driveMs: number): SweepSound | null {
       const now = ctx.currentTime;
       sound.out.gain.cancelScheduledValues(now);
       sound.out.gain.setValueAtTime(sound.out.gain.value, now);
-      sound.out.gain.linearRampToValueAtTime(0, now + 0.08);
-      setTimeout(() => void ctx.close().catch(() => {}), 150);
+      sound.out.gain.linearRampToValueAtTime(0, now + 0.3); // long enough for the last note to ring out
+      setTimeout(() => void ctx.close().catch(() => {}), 400);
     },
   };
 }
