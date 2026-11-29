@@ -366,7 +366,7 @@ export class ProgramRunner {
     if (!this.inHandler) this.interrupt?.();
   }
 
-  /** `silenceSong` cuts a smartboard mp3. A program that finishes lets it play out. */
+  /** `silenceSong` cuts the smartboard beeps. A program that finishes lets them play out. */
   private halt(silenceSong = false): void {
     this.runId++;
     if (this.tickTimer) clearTimeout(this.tickTimer);

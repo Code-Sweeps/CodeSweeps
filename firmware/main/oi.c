@@ -31,9 +31,8 @@ const oi_song_t OI_SONGS[OI_SONG_COUNT] = {
     SONG("oh no", OH_NO),
 };
 
-// Short cues for the smartboard songs. The mp3 plays in the browser; the
-// Roomba cannot play a file, and slots 0 to 3 are already full, so these load
-// into slot 4 when asked for. Original cues, not the recordings' melodies.
+// Short beeps for ids 4 to 7, the same notes as web/src/robot/songs.ts.
+// Slots 0 to 3 are already full, so these load into slot 4 when asked for.
 // shortcut: the Roomba ignores a Song command while a song is still playing,
 // so a second of these sent immediately can repeat the previous cue. Wait for
 // it to finish before sending the next, if that matters.

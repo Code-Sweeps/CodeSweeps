@@ -23,8 +23,8 @@
 //
 // The web app's play-song block sends {"cmd":"sound","id":N}. Slots 0 to 3 hold
 // its songs, in the order of SONGS in web/src/blocks/blocks.ts: happy, beep
-// beep, victory, oh no. Ids 4 to 7 load a short cue into slot 4 (the smartboard
-// also plays the mp3). Slot 4 is shared with the long song further down.
+// beep, victory, oh no. Ids 4 to 7 load short beeps into slot 4 (the smartboard
+// beeps the same notes). Slot 4 is shared with the long song further down.
 //
 // [suggested] The tunes are made up; only their names and order come from the
 // web app. Each song is [note][duration] pairs. Notes are MIDI numbers (72 = C5), and a
@@ -48,8 +48,8 @@ static const struct {
 
 #define BEEP_SONG 1  // "beep beep"
 
-// Short cues for web ids 4 to 7. Same notes as firmware/main/oi.c. The mp3
-// plays on the smartboard; these load into slot 4 when the packet arrives.
+// Short beeps for web ids 4 to 7. Same notes as web/src/robot/songs.ts.
+// Loaded into slot 4 when the packet arrives. The smartboard beeps them too.
 // shortcut: a Song command is ignored while a song is still playing, so a
 // second cue sent immediately can repeat the previous one.
 static const uint8_t CUE_BABY_SHARK[] = {67, 6, 67, 6, 71, 8, 0, 6, 74, 6, 74, 6, 79, 16};

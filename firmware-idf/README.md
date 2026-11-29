@@ -75,7 +75,7 @@ The web app doesn't use this address yet: its robot link still points at `firmwa
 
 How the link behaves:
 
-- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, stored on the Roomba; ids 4 to 7: baby shark, clown horn, barbie, celebrate, a short Roomba cue in slot 4 plus the mp3 on the smartboard; id 8 is a firmware-only test tune, see below). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
+- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, stored on the Roomba; ids 4 to 7: baby shark, clown horn, barbie, celebrate, short beeps in slot 4 and on the smartboard; id 8 is a firmware-only test tune, see below). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
 - **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
 - **One controller at a time.** A new connection takes over and the old one is dropped.
 - **No `init` needed.** Connecting sends Start + Safe automatically.

@@ -1498,26 +1498,26 @@
         {
           "id": "WS5-4",
           "title": "Smartboard songs on the sound packet",
-          "summary": "Add baby shark, clown horn, barbie and celebrate to the play-song block (WS4, `SONGS` in `web/src/blocks/blocks.ts`). Ids 4 to 7 go out as `{\"cmd\":\"sound\",\"id\":N}` on the existing runtime-to-ESP32 link (WS5). The smartboard plays the mp3. The firmware (WS6) loads a short cue for that id into the Roomba's free song slot and plays it. STOP, a new Run, rewind and errors cut the mp3; a program that finishes lets it play out.",
-          "runs_on": "The smartboard tab, and the ESP32 firmware. The mp3 plays in the tab. The same sound packet makes the Roomba play a short cue.",
+          "summary": "Add baby shark, clown horn, barbie and celebrate to the play-song block (WS4, `SONGS` in `web/src/blocks/blocks.ts`). Ids 4 to 7 go out as `{\"cmd\":\"sound\",\"id\":N}` on the existing runtime-to-ESP32 link (WS5). The smartboard beeps the same short notes, and the firmware (WS6) loads them into the Roomba's free song slot and plays them. STOP, a new Run, rewind and errors cut the beeps; a program that finishes lets them play out.",
+          "runs_on": "The smartboard tab, and the ESP32 firmware. Both beep the notes. The sound packet is what starts the Roomba.",
           "inputs": [
             "The play-song block and `SONGS` (WS4)",
             "`Robot.sound` on the simulator and the ESP32 link (WS5-2)"
           ],
           "outputs": [
             "Four extra choices on the play-song block",
-            "An mp3 on the smartboard for ids 4 to 7, the same id on the sound packet, and a short Roomba cue from the firmware"
+            "Short beeps on the smartboard for ids 4 to 7, the same notes on the sound packet, and the same beeps from the Roomba"
           ],
           "steps": [
-            "Copy the four mp3s into `web/public/sounds/` and add them to `SONGS` as ids 4 to 7, leaving 0 to 3 as the Roomba songs.",
-            "When `sound(id)` runs, play `/sounds/<name>.mp3` for ids 4 to 7. On the real robot, play only after the sound packet is sent.",
-            "Unlock audio from the Run click. STOP, a new Run, rewind and a failed run stop the mp3.",
+            "Add baby shark, clown horn, barbie and celebrate to `SONGS` as ids 4 to 7, as note lists of at most 16 notes, not sound files.",
+            "When `sound(id)` runs, beep those notes. On the real robot, beep only after the sound packet is sent.",
+            "Unlock audio from the Run click. STOP, a new Run, rewind and a failed run stop the beeps.",
             "In the firmware, ids 4 to 7 load a short note cue into Roomba song slot 4 and play it. Ids 0 to 3 stay in their own slots."
           ],
           "decisions": [
             {
-              "choice": "Play the mp3 in the browser and a short note cue on the Roomba, both from the same sound id",
-              "why": "The Roomba cannot play an mp3, and it only has five song slots. Slots 0 to 3 stay the existing tunes. Ids 4 to 7 reuse slot 4, loaded when the packet arrives, so the packet shape in OVERVIEW.md stays the same."
+              "choice": "Store the four new songs as notes and beep them, on the smartboard and on the Roomba",
+              "why": "The Roomba cannot play a sound file, and it only has five song slots. Slots 0 to 3 stay the existing tunes. Ids 4 to 7 are at most 16 notes, loaded into slot 4 when the packet arrives, so the packet shape in OVERVIEW.md stays the same."
             },
             {
               "choice": "Leave songs 0 to 3 on the Roomba",
@@ -1525,7 +1525,6 @@
             }
           ],
           "files": [
-            "web/public/sounds/",
             "web/src/blocks/blocks.ts",
             "web/src/robot/songs.ts",
             "web/src/robot/songs.test.ts",
@@ -1540,12 +1539,12 @@
           ],
           "done_when": [
             "The play-song block lists baby shark, clown horn, barbie and celebrate after the four Roomba songs",
-            "Choosing one plays that mp3 on the smartboard and sends {\"cmd\":\"sound\",\"id\":N} with the same id",
-            "Songs 0 to 3 are unchanged, and STOP cuts a smartboard song",
+            "Choosing one beeps its notes on the smartboard and sends {\"cmd\":\"sound\",\"id\":N} with the same id",
+            "Songs 0 to 3 are unchanged, and STOP cuts the beeps",
             "A sound packet for ids 4 to 7 makes the firmware load that cue into Roomba slot 4 and play it"
           ],
           "test_plan": [
-            "`npm test` in web/: the song test checks each SONGS id plays its file, or no file for 0 to 3",
+            "`npm test` in web/: ids 4 to 7 are note lists of at most 16 short beeps, and 0 to 3 have none",
             "Run a program with play baby shark: the speakers play it, and the command list shows sound 4",
             "`make -C firmware/test`: ids 4 to 7 name the four cues and address Roomba slot 4"
           ],

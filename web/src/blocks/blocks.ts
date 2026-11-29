@@ -21,7 +21,7 @@ export const COLOURS = {
   see: "#0FBD8C",
 } as const;
 
-/** Ids 0–3 match the songs stored on the Roomba. Ids 4–7 play on the smartboard; the same id is sent in the sound packet. */
+/** Ids 0–3 match the songs stored on the Roomba. Ids 4–7 are short beeps on the smartboard and the Roomba; the same id is sent in the sound packet. */
 export const SONGS: [string, string][] = [
   ["happy", "0"],
   ["beep beep", "1"],
@@ -164,7 +164,7 @@ export function defineBlocks(): void {
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.sound,
-      tooltip: "Play a song. The first four play on the robot; the others play from this screen.",
+      tooltip: "Play a tune. The last four are short beeps.",
     },
     {
       type: "repeat_times",
