@@ -24,6 +24,7 @@ import Confetti from "./Confetti";
 const STATUS_TEXT: Record<RunStatus, string> = {
   idle: "Ready",
   running: "Running…",
+  rewinding: "Going back…",
   finished: "Done!",
   stopped: "Stopped",
   error: "Oops",
@@ -52,6 +53,10 @@ const fontsReady: Promise<unknown> =
         new Promise((r) => setTimeout(r, 1500)),
       ])
     : Promise.resolve();
+
+// The fake robot drives at real speed, so it can rewind as fast as the runtime
+// allows. The real robot keeps the runtime's lower reverse-speed cap.
+const RUNTIME_OPTIONS = { rewindMaxSpeed: 500 };
 
 // One robot for the whole visit, shared by every level, so switching levels
 // doesn't start extra timers (and the real robot keeps one connection).
@@ -86,6 +91,8 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [showHint, setShowHint] = useState(false);
   const [fontLoaded, setFontLoaded] = useState(false);
   const [wins, setWins] = useState(0); // replays the confetti on each win
+  const [needsPlacing, setNeedsPlacing] = useState(false); // a rewind couldn't finish
+  const [backingUp, setBackingUp] = useState(false); // both wheels in reverse
 
   useEffect(() => {
     let alive = true;
@@ -98,18 +105,25 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [odometry] = useState(() => new Odometry());
   const [tracker] = useState(() => (level ? new PathTracker(pathMm(level), toleranceMm(level)) : null));
   const runningRef = useRef(false);
+  const rewindingRef = useRef(false);
 
   const [runner] = useState(
     () =>
-      new ProgramRunner(robot, {
-        onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
-        onStatus: (s, m) => {
-          setStatus(s);
-          setMessage(m ?? "");
-          runningRef.current = s === "running";
-          if (s === "finished") judgeFinish();
+      new ProgramRunner(
+        robot,
+        {
+          onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
+          onStatus: (s, m) => {
+            if (s === "error" && rewindingRef.current) setNeedsPlacing(true);
+            setStatus(s);
+            setMessage(m ?? "");
+            runningRef.current = s === "running";
+            rewindingRef.current = s === "rewinding";
+            if (s === "finished") judgeFinish();
+          },
         },
-      }),
+        RUNTIME_OPTIONS,
+      ),
   );
 
   function judgeFinish() {
@@ -142,6 +156,16 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     return robot.onTelemetry((t) => {
       const p = odometry.update(t, robot.lastLeft, robot.lastRight);
       setPose({ ...p });
+      setBackingUp(robot.lastLeft < 0 && robot.lastRight < 0);
+      if (rewindingRef.current) {
+        // Rub out the line behind the robot as it backs along it.
+        setTrail((tr) => {
+          let n = tr.length;
+          while (n > 0 && Math.hypot(tr[n - 1].x - p.x, tr[n - 1].y - p.y) < 25) n--;
+          return n === tr.length ? tr : tr.slice(0, n);
+        });
+        return;
+      }
       if (!runningRef.current) return;
       setTrail((tr) => {
         const last = tr[tr.length - 1];
@@ -155,18 +179,40 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     });
   }, [robot, odometry, runner, tracker]);
 
-  /** Put the robot back at the start and clear the last attempt. */
-  const resetAttempt = useCallback(() => {
-    runner.stop();
-    fake.reset(); // the real robot gets carried back to the start instead
+  /** Clear the last attempt. The robot is at the start. */
+  const clearAttempt = useCallback(() => {
     odometry.reset();
     tracker?.reset();
     setPose(ORIGIN);
     setTrail([]);
     setOffTrack(false);
     setResult(null);
+    setNeedsPlacing(false);
+  }, [odometry, tracker]);
+
+  /** The robot was put on the start by hand (or a new level opened). */
+  const placedOnStart = useCallback(() => {
+    runner.stop();
+    runner.clearHistory();
+    fake.reset(); // the pretend robot "gets carried"; the real one is moved by hand
+    clearAttempt();
     setLog([]);
-  }, [runner, fake, odometry, tracker]);
+  }, [runner, fake, clearAttempt]);
+
+  /** Drive back along the path to the start, then maybe do something. */
+  const goBack = useCallback(
+    (then?: () => void) => {
+      setResult(null);
+      setOffTrack(false);
+      setNeedsPlacing(false);
+      runner.rewind(() => {
+        fake.reset(); // the pretend robot ends within a few mm; snap away the rounding
+        clearAttempt();
+        then?.();
+      });
+    },
+    [runner, fake, clearAttempt],
+  );
 
   const onReady = useCallback(
     (ws: Blockly.WorkspaceSvg) => {
@@ -178,22 +224,31 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           loadProgram: (json: object) => Blockly.serialization.workspaces.load(json, ws),
         });
       }
-      resetAttempt();
+      placedOnStart();
       ws.updateToolbox(toolboxFor(level ? level.blocks : null));
       ws.clear();
       Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
     },
-    [level, resetAttempt],
+    [level, placedOnStart],
   );
 
   const run = () => {
     const ws = workspaceRef.current;
     if (!ws) return;
-    resetAttempt();
     const program = generateProgram(ws);
     setCode(program);
-    runner.run(program);
+    // Every try starts from the start: if the robot isn't there, drive back first.
+    if (runner.canRewind) {
+      goBack(() => runner.run(program));
+    } else {
+      clearAttempt();
+      setLog([]);
+      runner.run(program);
+    }
   };
+
+  const busy = status === "running" || status === "rewinding";
+  const canGoBack = !busy && !needsPlacing && runner.canRewind;
 
   const range = rangeOf(level?.range);
 
@@ -215,8 +270,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           )}
         </div>
         <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
-        <button className="btn btn-run" onClick={run} disabled={status === "running"}>
+        <button className="btn btn-run" onClick={run} disabled={busy || needsPlacing}>
           ▶ Run
+        </button>
+        <button className="btn btn-back" onClick={() => goBack()} disabled={!canGoBack}>
+          ↺ Back to start
         </button>
         <button className="btn btn-stop" onClick={() => runner.stop()}>
           ■ STOP
@@ -242,6 +300,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               pose={pose}
               trail={trail}
               offTrack={offTrack}
+              rewinding={status === "rewinding" && backingUp}
             />
             <CameraView />
           </div>
@@ -252,9 +311,18 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               {result.kind === "success" && <Confetti burst={wins} />}
             </div>
           )}
+          {needsPlacing && (
+            <div className="result result-fail">
+              <strong>The robot stopped on the way back.</strong>
+              <span>Carry it to the start, facing the same way, then press the button.</span>
+              <button className="btn btn-small" onClick={placedOnStart}>
+                It's on the start
+              </button>
+            </div>
+          )}
           {result && result.kind !== "success" && (
             <div className="row">
-              <button className="btn btn-small" onClick={resetAttempt}>
+              <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
                 ↺ Try again
               </button>
               {level?.hint && !showHint && (
@@ -265,6 +333,13 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             </div>
           )}
           {showHint && level?.hint && <p className="hint">Hint: {level.hint}</p>}
+          {result?.kind === "success" && (
+            <div className="row">
+              <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
+                ↺ Do it again
+              </button>
+            </div>
+          )}
           {result?.kind === "success" &&
             (nextLevel ? (
               <a className="btn btn-run btn-next" href={href({ page: "play", levelId: nextLevel.id })}>
@@ -276,7 +351,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </a>
             ))}
           {message && <p className="message">{message}</p>}
-          {level && <p className="reset-note">Using the real robot? Put it back on the start, facing the same way, before each try.</p>}
+          <p className="reset-note">
+            The robot drives itself back to the start along its path. Keep the space behind it clear: it can't see
+            backwards.
+          </p>
 
           <details className="debug">
             <summary>For grown-ups: commands and code</summary>
