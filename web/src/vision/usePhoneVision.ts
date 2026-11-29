@@ -1,29 +1,37 @@
 import { useEffect, useState } from "react";
 import { latestFrame, startFramesClient } from "../frames/client";
-import { createEmbedder } from "./embedder";
 import { UNKNOWN_ICON, type ClassroomTarget } from "./icons";
+import {
+  bestHandheldTarget,
+  createYoloDetector,
+  filterHandheld,
+  type YoloBox,
+} from "./yolo";
 
 export type PhoneVision = {
   goalIcon: string;
   target: ClassroomTarget | null;
   label: string;
   confidence: number;
+  /** Boxes to draw on the camera (handheld / person-associated). */
+  boxes: YoloBox[];
   ready: boolean;
   error: string | null;
 };
 
-const CLASSIFY_EVERY_MS = 350;
+const DETECT_EVERY_MS = 280;
 const HOLD_MS = 2500;
 
 /**
- * Recognise only the classroom object set (masked MobileNet) and lock the
- * match as the track goal.
+ * YOLOv8n detects classroom objects in the handheld field of view, draws boxes,
+ * and locks the best match as the track goal.
  */
 export function usePhoneVision(): PhoneVision {
   const [goalIcon, setGoalIcon] = useState(UNKNOWN_ICON);
   const [target, setTarget] = useState<ClassroomTarget | null>(null);
   const [label, setLabel] = useState("");
   const [confidence, setConfidence] = useState(0);
+  const [boxes, setBoxes] = useState<YoloBox[]>([]);
   const [ready, setReady] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -35,7 +43,7 @@ export function usePhoneVision(): PhoneVision {
 
     void (async () => {
       try {
-        const embedder = await createEmbedder();
+        const yolo = await createYoloDetector();
         if (cancelled) return;
         setReady(true);
         startFramesClient();
@@ -46,20 +54,25 @@ export function usePhoneVision(): PhoneVision {
           if (!frame) return;
           busy = true;
           void createImageBitmap(frame)
-            .then((copy) =>
-              embedder.classifyClassroom(copy).finally(() => {
+            .then(async (copy) => {
+              try {
+                const all = await yolo.detect(copy);
+                return filterHandheld(all, copy.width, copy.height);
+              } finally {
                 copy.close();
-              }),
-            )
-            .then((matched) => {
+              }
+            })
+            .then((handheld) => {
               if (cancelled) return;
+              setBoxes(handheld.filter((b) => b.target || b.classId === 0));
+              const best = bestHandheldTarget(handheld);
               const now = performance.now();
-              if (matched) {
+              if (best?.target) {
                 holdUntil = now + HOLD_MS;
-                setTarget(matched.target);
-                setGoalIcon(matched.target.emoji);
-                setLabel(matched.target.label);
-                setConfidence(matched.confidence);
+                setTarget(best.target);
+                setGoalIcon(best.target.emoji);
+                setLabel(best.target.label);
+                setConfidence(best.score);
                 return;
               }
               if (now < holdUntil) return;
@@ -74,7 +87,7 @@ export function usePhoneVision(): PhoneVision {
             .finally(() => {
               busy = false;
             });
-        }, CLASSIFY_EVERY_MS);
+        }, DETECT_EVERY_MS);
       } catch (e) {
         if (!cancelled) setError(String(e));
       }
@@ -86,5 +99,5 @@ export function usePhoneVision(): PhoneVision {
     };
   }, []);
 
-  return { goalIcon, target, label, confidence, ready, error };
+  return { goalIcon, target, label, confidence, boxes, ready, error };
 }

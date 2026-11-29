@@ -1,8 +1,12 @@
-# MobileNet model files (WS2-1)
+# Vision model files (WS2)
 
-Offline **lite** MobileNet v2 (alpha **0.5**, 224) for classroom recognition.
-Served as `/models/mobilenet_v2_0.5_224/…`. The app soft-maxes only over a fixed
-classroom ImageNet id list (bottles, cup, book, backpack, pens, …).
+Offline weights served by the laptop (never from a CDN at runtime).
+
+| Path | What |
+| --- | --- |
+| `yolov8n/yolov8n.onnx` | YOLOv8n — handheld classroom object boxes |
+| `mobilenet_v2_0.5_224/` | Lite MobileNet (optional / legacy) |
+| `../ort/` | `onnxruntime-web` wasm binaries |
 
 ## Fetch once
 
@@ -10,5 +14,4 @@ classroom ImageNet id list (bottles, cup, book, backpack, pens, …).
 npm run fetch-model
 ```
 
-That downloads into `mobilenet_v2_0.5_224/` (gitignored). The kit must not load
-the model from a CDN at runtime.
+That downloads YOLO + MobileNet and copies ORT wasm into `public/ort/` (gitignored).

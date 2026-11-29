@@ -1,19 +1,16 @@
 /**
- * Download MobileNet v2 alpha 0.5 (224) — lite / faster for classroom use.
- * Run once: npm run fetch-model
+ * Download offline models for vision:
+ * - MobileNet v2 alpha 0.5 (optional / legacy classify)
+ * - YOLOv8n ONNX (handheld detection + boxes)
+ * - onnxruntime-web wasm bits into public/ort/
  *
- * Graph matches @tensorflow-models/mobilenet (embedding + 1000-class logits).
- * The app then soft-maxes only over classroom ImageNet ids.
+ * Run once: npm run fetch-model
  */
-import { mkdir, writeFile } from "node:fs/promises";
+import { cp, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const OUT = path.join(ROOT, "public", "models", "mobilenet_v2_0.5_224");
-
-const BASE =
-  "https://tfhub.dev/google/imagenet/mobilenet_v2_050_224/classification/2";
 
 async function fetchBytes(url) {
   const res = await fetch(url);
@@ -21,25 +18,50 @@ async function fetchBytes(url) {
   return Buffer.from(await res.arrayBuffer());
 }
 
-async function main() {
+async function fetchMobilenet() {
+  const OUT = path.join(ROOT, "public", "models", "mobilenet_v2_0.5_224");
+  const BASE =
+    "https://tfhub.dev/google/imagenet/mobilenet_v2_050_224/classification/2";
   await mkdir(OUT, { recursive: true });
   const modelJsonUrl = `${BASE}/model.json?tfjs-format=file`;
   console.log("Fetching", modelJsonUrl);
   const modelBuf = await fetchBytes(modelJsonUrl);
   const model = JSON.parse(modelBuf.toString("utf8"));
   await writeFile(path.join(OUT, "model.json"), JSON.stringify(model));
-
   const paths = new Set();
   for (const w of model.weightsManifest ?? []) {
     for (const p of w.paths ?? []) paths.add(p);
   }
   for (const rel of paths) {
-    const url = `${BASE}/${rel}?tfjs-format=file`;
     console.log("Fetching", rel);
-    const buf = await fetchBytes(url);
-    await writeFile(path.join(OUT, rel), buf);
+    await writeFile(path.join(OUT, rel), await fetchBytes(`${BASE}/${rel}?tfjs-format=file`));
   }
-  console.log(`Wrote ${paths.size + 1} files to ${OUT}`);
+  console.log(`MobileNet → ${OUT}`);
+}
+
+async function fetchYolo() {
+  const OUT = path.join(ROOT, "public", "models", "yolov8n");
+  await mkdir(OUT, { recursive: true });
+  // Small YOLOv8n ONNX used by onnxruntime-web demos (offline after fetch).
+  const url =
+    "https://cdn.jsdelivr.net/gh/Hyuto/yolov8-onnxruntime-web@master/public/model/yolov8n.onnx";
+  console.log("Fetching", url);
+  await writeFile(path.join(OUT, "yolov8n.onnx"), await fetchBytes(url));
+  console.log(`YOLOv8n → ${OUT}`);
+}
+
+async function copyOrtWasm() {
+  const src = path.join(ROOT, "node_modules", "onnxruntime-web", "dist");
+  const dest = path.join(ROOT, "public", "ort");
+  await mkdir(dest, { recursive: true });
+  await cp(src, dest, { recursive: true });
+  console.log(`onnxruntime wasm → ${dest}`);
+}
+
+async function main() {
+  await fetchMobilenet();
+  await fetchYolo();
+  await copyOrtWasm();
 }
 
 main().catch((err) => {

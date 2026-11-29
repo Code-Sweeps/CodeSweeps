@@ -12,9 +12,11 @@ dist
 dist-ssr
 *.local
 
-# MobileNet weights (fetch with npm run fetch-model)
+# Model weights + ORT wasm (fetch with npm run fetch-model)
 public/models/mobilenet_v2_1.0_224/
 public/models/mobilenet_v2_0.5_224/
+public/models/yolov8n/
+public/ort/
 
 # Editor directories and files
 .vscode/*
