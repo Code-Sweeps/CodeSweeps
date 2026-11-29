@@ -156,6 +156,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const poseRef = useRef<Pose>(ORIGIN);
   const trailRef = useRef<Pt[]>([]);
   const auditSeq = useRef(1);
+  const [replayOpen, setReplayOpen] = useState(false);
   const [code, setCode] = useState("");
   const [pose, setPose] = useState<Pose>(ORIGIN);
   const [trail, setTrail] = useState<Pt[]>([]);
@@ -748,37 +749,48 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             backwards.
           </p>
 
-          <details className="debug">
-            <summary className="replay-title">
-              <Repeat aria-hidden /> Code logic replay
-            </summary>
-            <p className="pose">{audit ? formatPose(audit.pose) : `${formatPose(pose)} (wheel encoders)`}</p>
-            {audit && (
-              <button className="btn btn-small sync-back" type="button" onClick={backInSync}>
-                Back in sync
-              </button>
-            )}
-            {target === "sim" && (
-              <button className="btn btn-small" onClick={() => fake.bump("both")}>
-                Pretend bump
-              </button>
-            )}
-            <ol className="log">
-              {log.map((entry) => (
-                <li key={entry.id}>
-                  <button
-                    type="button"
-                    className={`btn ${commandTone(entry.text)}${audit?.id === entry.id ? " is-on" : ""}`}
-                    aria-pressed={audit?.id === entry.id}
-                    onClick={() => lookAt(entry)}
-                  >
-                    {entry.text}
+          <div className="debug">
+            <button
+              type="button"
+              className={`btn replay-toggle${replayOpen ? " is-open" : ""}`}
+              aria-expanded={replayOpen}
+              onClick={() => setReplayOpen((open) => !open)}
+            >
+              <Repeat aria-hidden />
+              Code logic replay
+              <Chevron open={replayOpen} />
+            </button>
+            {replayOpen && (
+              <div className="replay-panel">
+                <p className="pose">{audit ? formatPose(audit.pose) : `${formatPose(pose)} (wheel encoders)`}</p>
+                {audit && (
+                  <button className="btn btn-small sync-back" type="button" onClick={backInSync}>
+                    Back in sync
                   </button>
-                </li>
-              ))}
-            </ol>
-            <pre className="code">{code || "(press Run)"}</pre>
-          </details>
+                )}
+                {target === "sim" && (
+                  <button className="btn btn-small" onClick={() => fake.bump("both")}>
+                    Pretend bump
+                  </button>
+                )}
+                <ol className="log">
+                  {log.map((entry) => (
+                    <li key={entry.id}>
+                      <button
+                        type="button"
+                        className={`btn ${commandTone(entry.text)}${audit?.id === entry.id ? " is-on" : ""}`}
+                        aria-pressed={audit?.id === entry.id}
+                        onClick={() => lookAt(entry)}
+                      >
+                        {entry.text}
+                      </button>
+                    </li>
+                  ))}
+                </ol>
+                <pre className="code">{code || "(press Run)"}</pre>
+              </div>
+            )}
+          </div>
         </aside>
       </main>
     </div>
@@ -816,6 +828,15 @@ function toArg(v: unknown): string | number {
 }
 
 /** Colour for one websocket command, using the site palette. */
+/** Down mark on the replay button. It flips up while the list is open. */
+function Chevron({ open }: { open: boolean }) {
+  return (
+    <svg className={`replay-chevron${open ? " is-open" : ""}`} viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
+}
+
 function commandTone(line: string): string {
   const drive = /^drive left=(-?\d+) right=(-?\d+)$/.exec(line.trim());
   if (drive) {

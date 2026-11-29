@@ -1199,22 +1199,28 @@ svg.track {
   color: var(--muted);
 }
 .debug {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
   font-size: 15px;
 }
-.debug summary {
-  cursor: pointer;
-  color: var(--muted);
-  font-weight: 700;
+.replay-toggle {
+  margin-top: 8px;
 }
-.replay-title {
-  color: var(--ink);
-  font-weight: 800;
+.replay-toggle svg,
+.replay-chevron {
+  width: 22px;
+  height: 22px;
+  flex: none;
 }
-.replay-title svg {
-  width: 1.35em;
-  height: 1.35em;
-  margin-right: 6px;
-  vertical-align: -0.2em;
+.replay-chevron {
+  transition: transform 0.12s;
+}
+.replay-chevron.is-open {
+  transform: rotate(180deg);
+}
+.replay-panel {
+  align-self: stretch;
 }
 .pose {
   margin: 8px 0;
