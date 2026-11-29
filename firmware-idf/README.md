@@ -49,6 +49,7 @@ Command line equivalent: `idf.py set-target esp32s3 && idf.py build && idf.py -p
 | `s` | stop |
 | `speed 100` | set speed in mm/s (default 150, max 500) |
 | `beep` | test the TX wire without moving |
+| `song 2` | play a song: 0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark, 5 clown horn, 6 barbie, 7 celebrate, 8 like that (a test tune) |
 | `status` | OI mode, bumpers, wheel drops, encoders (needs the RX wire), and Wi-Fi |
 | `wifi <name> <password>` | save a Wi-Fi network and join it (see below) |
 | `wifi` / `wifi forget` | show the connection / forget the saved network |
@@ -70,15 +71,32 @@ The web app doesn't use this address yet: its robot link still points at `firmwa
    wifi "My Hotspot" "pass with spaces"
    ```
    It prints `wifi: connected to "MyHotspot", ip 172.20.10.3` when it joins.
-3. **Test it.** On the laptop (or a phone on the same network), open **http://roomba.local/**, hold the arrow buttons, and try the four song buttons (the same songs as the web app's play-song block). If `roomba.local` doesn't load, use the IP address it printed instead.
+3. **Test it.** On the laptop (or a phone on the same network), open **http://roomba.local/**, hold the arrow buttons, and try the song buttons (the same songs as the web app's play-song block, plus a test tune). If `roomba.local` doesn't load, use the IP address it printed instead.
 
 How the link behaves:
 
-- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 3: happy, beep beep, victory, oh no, the same order as the web app's play-song block). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
+- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}` (songs 0 to 7: happy, beep beep, victory, oh no, baby shark, clown horn, barbie, celebrate, the same order as the web app's play-song block; id 8 is a firmware-only test tune, see below). Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
 - **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
 - **One controller at a time.** A new connection takes over and the old one is dropped.
 - **No `init` needed.** Connecting sends Start + Safe automatically.
 - The password is stored unencrypted in the ESP32's flash, so use a hotspot or router just for the kit.
+
+## Long songs
+
+A Roomba song holds at most 16 notes, and a rest counts as one. Songs 4 to 8 are longer, so the firmware sends them a part at a time: it stores up to 16 notes in a song slot, plays them, waits for them to end, then overwrites the slot with the next part. The parts borrow slot 3, and "oh no" is put back the next time song 3 is asked for. Asking for another song cuts a long one short.
+
+| Song | Tune | Length | Where the notes come from |
+|---|---|---|---|
+| 4 baby shark | three "baby shark, doo doo…" lines and the ending | 8 s | **[assumed]** the well-known melody; rhythm from memory |
+| 5 clown horn | two honks | 2 s | **[suggested]** made up to match the web app's clip |
+| 6 barbie | the "I'm a Barbie girl" hook of "Barbie Girl" (Aqua), twice | 7 s | **[assumed]** from memory, not checked against a score |
+| 7 celebrate | a fanfare | 3 s | **[suggested]** made up; the web app's clip is cheering, not a tune |
+| 8 like that | the intro riff of "Like That" (Future, Metro Boomin, Kendrick Lamar), twice | 12 s | a guitar tab of the intro; **[assumed]** even sixteenth notes at about 80 beats a minute |
+
+- Songs 4 to 7 are the web app's extra play-song choices. Song 8 is a test tune the web app doesn't list.
+- **[suggested]** The 30 ms wait between parts and the 20 ms wait before each part plays aren't tuned on a robot. If a later part doesn't play, raise `LONG_SONG_GAP_MS` in `main/roomba.c`.
+- The spec lists song slots 0 to 4, but a song stored in slot 4 played nothing on our Roomba, which is why the parts use slot 3.
+- Baby shark, barbie and like that are other people's melodies: decide whether they may stay before they go into the kit.
 
 ## Checking the web app without driving
 
@@ -109,7 +127,7 @@ How it works:
 
 ## Files
 
-- `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, the web app's four songs, sensor query).
+- `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, the songs, sensor query).
 - `main/main.c`: the command console and start-up.
 - `main/motion.c`, `main/motion.h`: owns the wheels. Ends timed moves, stops on bumps and cliffs, reads the sensors.
 - `main/wifi.c`, `main/wifi.h`: joins the saved network, reconnects, and announces `roomba.local`.
