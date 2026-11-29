@@ -1,8 +1,9 @@
-// Tiny hash router: #/ (home), #/play/3, #/free, #/teacher, #/teacher/new,
-// #/teacher/edit/1001. Hash URLs need no server setup, work offline, and the
+// Tiny hash router: #/ (landing), #/levels (home), #/play/3, #/free, #/teacher,
+// #/teacher/new, #/teacher/edit/1001. Hash URLs need no server setup, work offline, and the
 // browser's back button just works.
 
 export type Route =
+  | { page: "landing" }
   | { page: "home" }
   | { page: "play"; levelId: number }
   | { page: "free" }
@@ -19,13 +20,16 @@ export function parseRoute(hash: string): Route {
     return { page: "maker", editId: num(parts[2]) };
   }
   if (parts[0] === "teacher") return { page: "teacher" };
-  return { page: "home" };
+  if (parts[0] === "levels") return { page: "home" };
+  return { page: "landing" };
 }
 
 export function href(route: Route): string {
   switch (route.page) {
-    case "home":
+    case "landing":
       return "#/";
+    case "home":
+      return "#/levels";
     case "play":
       return `#/play/${route.levelId}`;
     case "free":

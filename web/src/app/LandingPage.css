@@ -1,0 +1,218 @@
+/* The landing page: a robot, the name, and one Go block, on the classroom floor.
+   Everything is sized in em from one number (--size), so the whole picture
+   scales together from a phone to a smartboard. */
+
+.landing {
+  flex: 1;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  position: relative;
+  overflow: hidden; /* the robot drives off the right edge */
+}
+.landing-lockup {
+  --size: clamp(52px, min(13.4vw, 30vh), 250px);
+  font-size: var(--size);
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+}
+.landing-row {
+  display: flex;
+  align-items: center;
+  gap: 0.1em;
+}
+
+/* ---- the robot ---- */
+.landing-robot {
+  flex: none;
+  width: 1.08em;
+  position: relative;
+  z-index: 2; /* it drives over the letters */
+  transform-origin: 48% 46%;
+  will-change: transform;
+}
+.landing-robot svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.landing-eye {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: blink 4s infinite;
+}
+.landing-light {
+  fill: var(--butter-key); /* waiting */
+}
+.landing.is-running .landing-light {
+  fill: var(--mint-key); /* going */
+}
+/* ---- the title: sticker letters lying on the floor ---- */
+.landing-title {
+  font-family: var(--display);
+  font-weight: 400;
+  font-size: 1em;
+  line-height: 1;
+  letter-spacing: 0.03em;
+  margin: 0;
+  display: flex;
+  white-space: nowrap;
+  position: relative;
+}
+.landing-letter {
+  position: relative;
+  isolation: isolate;
+  display: block;
+  color: var(--fill);
+  -webkit-text-stroke: 0.075em var(--ink);
+  paint-order: stroke fill;
+  will-change: transform;
+}
+/* a second copy of the letter, in ink, is its solid sticker shadow */
+.landing-letter::before {
+  content: attr(data-ch);
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: -1;
+  color: var(--ink);
+  translate: 0.035em 0.045em;
+}
+.landing .is-sky {
+  --fill: var(--sky-key);
+}
+.landing .is-butter {
+  --fill: var(--butter-key);
+}
+.landing .is-rose {
+  --fill: var(--rose-key);
+}
+.landing .is-mint {
+  --fill: var(--mint-key);
+}
+.landing .is-lilac {
+  --fill: var(--lilac-key);
+}
+.landing .is-peach {
+  --fill: var(--peach-key);
+}
+/* paper scraps on the floor: the robot sweeps these up too */
+.landing-scrap-spot {
+  position: absolute;
+  will-change: transform;
+}
+.landing-scrap {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: var(--fill);
+  border: 0.014em solid var(--ink);
+  border-radius: 0.012em;
+}
+.landing-scrap.is-round {
+  border-radius: 50%;
+}
+
+/* ---- the Go block ---- */
+.go-block {
+  font: inherit;
+  font-size: 1em;
+  width: 1.45em;
+  min-width: 150px;
+  margin: 0.2em 0 0 0.02em;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  border-radius: 20px;
+  -webkit-tap-highlight-color: transparent;
+}
+.go-block svg {
+  display: block;
+  width: 100%;
+  overflow: visible;
+}
+.go-block-drop {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.go-block-shape {
+  fill: var(--mint-key);
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.go-block-shine {
+  fill: none;
+  stroke: rgba(255, 255, 255, 0.5);
+  stroke-width: 5;
+  stroke-linecap: round;
+}
+.go-block-play {
+  fill: var(--ink);
+  stroke: var(--ink);
+  stroke-width: 4;
+  stroke-linejoin: round;
+}
+.go-block-label {
+  font-family: var(--display);
+  font-size: 46px;
+  fill: var(--ink);
+}
+.go-block-face {
+  transition: transform 0.08s ease-out;
+}
+@media (hover: hover) and (pointer: fine) {
+  .go-block:hover:not(:disabled) .go-block-face {
+    transform: translateY(-2px);
+  }
+}
+.go-block:active:not(:disabled) .go-block-face,
+.go-block:disabled .go-block-face {
+  transform: translateY(6px); /* pressed, and it stays down while the robot drives */
+}
+.go-block:disabled {
+  cursor: default;
+}
+.go-block:focus-visible {
+  outline: 4px solid #4c8dff;
+  outline-offset: 6px;
+}
+
+/* ---- a quiet way past the drive ---- */
+.landing-skip {
+  position: absolute;
+  right: 24px;
+  bottom: 20px;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 14px;
+  border-radius: 999px;
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--muted);
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+.landing-skip:hover {
+  color: var(--ink);
+}
+.landing-skip:focus-visible {
+  outline: 4px solid #4c8dff;
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-eye {
+    animation: none;
+  }
+  .go-block-face {
+    transition: none;
+  }
+}

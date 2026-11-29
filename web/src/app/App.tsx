@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import HomePage from "./HomePage";
+import LandingPage from "./LandingPage";
 import PlayPage from "./PlayPage";
 import TeacherCorner from "../levels/TeacherCorner";
 import SetupScreen from "../setup/SetupScreen";
@@ -37,6 +38,15 @@ export default function App() {
   }, []);
 
   const refreshCustom = useCallback(() => setCustomLevels(loadCustomLevels()), []);
+
+  // The landing page has the whole screen to itself: no top bar.
+  if (route.page === "landing") {
+    return (
+      <div className="app">
+        <LandingPage onDone={() => go({ page: "home" })} />
+      </div>
+    );
+  }
   const allLevels = [...LEVELS, ...customLevels];
 
   let page;
