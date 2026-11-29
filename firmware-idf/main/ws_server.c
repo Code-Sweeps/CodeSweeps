@@ -25,6 +25,10 @@
 #define MAX_MESSAGE_LEN 256
 #define MAX_WATCHERS    3    // test pages watching at once; a 4th replaces the oldest
 #define TICK_MS         66   // watchdog check and dry-run sensors, ~15 per second
+// [suggested] No real sensor reading for this long (no RX wire, or the Roomba
+// is asleep): send estimated wheel counts instead, so the web app's moves
+// still finish. Real readings come every 66 ms, so this allows a few misses.
+#define REAL_SENSORS_STALE_MS 500
 
 // Same maths as web/src/robot/encoders.ts: 72 mm wheel, 508.8 counts per turn.
 #define MM_PER_COUNT (3.14159265f * 72.0f / 508.8f)
@@ -34,6 +38,8 @@ static atomic_int s_client_fd = -1;  // the one controlling connection, -1 = non
 static atomic_int s_watch_fd[MAX_WATCHERS] = {[0 ... MAX_WATCHERS - 1] = -1};  // -1 = free
 static atomic_int s_next_evict;
 static atomic_bool s_dry_run;
+static atomic_uint s_real_sensors_ms;     // when the last real reading went out (wraps; compare by subtracting)
+static atomic_bool s_estimating;           // sending estimated counts (no RX)
 
 static long long now_ms(void) { return esp_timer_get_time() / 1000; }
 
@@ -105,10 +111,13 @@ static void tell_watchers(const char *fmt, ...) {
 
 #define TELEMETRY_FMT "{\"bumpLeft\":%s,\"bumpRight\":%s,\"encLeft\":%u,\"encRight\":%u%s}"
 
-static void send_telemetry(bool bump_left, bool bump_right, unsigned enc_left, unsigned enc_right) {
+// `estimated`: the counts are worked out from the speeds asked for, not read
+// from the Roomba (no RX wire). Bumps are then always false.
+static void send_telemetry(bool bump_left, bool bump_right, unsigned enc_left, unsigned enc_right,
+                           bool estimated) {
     const char *bl = bump_left ? "true" : "false";
     const char *br = bump_right ? "true" : "false";
-    const char *extra = atomic_load(&s_dry_run) ? ",\"dryRun\":true" : "";
+    const char *extra = atomic_load(&s_dry_run) ? ",\"dryRun\":true" : estimated ? ",\"estimated\":true" : "";
     send_json(TELEMETRY_FMT, bl, br, enc_left, enc_right, extra);
     tell_watchers(TELEMETRY_FMT, bl, br, enc_left, enc_right, extra);
 }
@@ -116,7 +125,9 @@ static void send_telemetry(bool bump_left, bool bump_right, unsigned enc_left, u
 // Runs on the motion task, ~15 times a second, with real readings (RX wire).
 static void on_telemetry(const roomba_status_t *st) {
     if (atomic_load(&s_dry_run)) return;  // the pretend wheels report instead
-    send_telemetry(st->bump_left, st->bump_right, st->enc_left, st->enc_right);
+    atomic_store(&s_real_sensors_ms, (unsigned)now_ms());
+    if (atomic_exchange(&s_estimating, false)) printf("\nws: sensor readings from the Roomba again\n");
+    send_telemetry(st->bump_left, st->bump_right, st->enc_left, st->enc_right, false);
 }
 
 // ---- What the controller asked for ------------------------------------------
@@ -181,8 +192,17 @@ static void tick(void *arg) {
     taskEXIT_CRITICAL(&s_drive_mux);
 
     if (watchdog_at_ms >= 0) tell_watchers("{\"type\":\"watchdog\",\"t\":%lld}", watchdog_at_ms);
-    if (atomic_load(&s_dry_run) && atomic_load(&s_client_fd) >= 0) {
-        send_telemetry(false, false, enc_left, enc_right);
+    if (atomic_load(&s_client_fd) < 0) return;
+    if (atomic_load(&s_dry_run)) {
+        send_telemetry(false, false, enc_left, enc_right, false);
+    } else if ((unsigned)(now / 1000) - atomic_load(&s_real_sensors_ms) > REAL_SENSORS_STALE_MS) {
+        // No RX wire, or the Roomba is asleep: the pretend wheels stand in, as in
+        // dry run, while the commands still go to the Roomba.
+        if (!atomic_exchange(&s_estimating, true)) {
+            printf("\nws: no sensor readings from the Roomba (RX wire?): sending estimated wheel counts,"
+                   " no bumps\n");
+        }
+        send_telemetry(false, false, enc_left, enc_right, true);
     }
 }
 
@@ -354,6 +374,7 @@ static esp_err_t ws_handler(httpd_req_t *req) {
         }
         note_drive(0, 0);
         link_init(&s_link);  // this controller's first drive is a new move
+        atomic_store(&s_real_sensors_ms, (unsigned)now_ms());  // wait for real readings first
         if (!atomic_load(&s_dry_run)) {
             motion_stop();
             roomba_start_safe();  // so nobody has to type `init`
