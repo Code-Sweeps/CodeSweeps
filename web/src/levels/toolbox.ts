@@ -13,7 +13,7 @@ export function toolboxFor(allowed: string[] | null, taught: string[] = []): Too
   return {
     ...toolbox,
     contents: toolbox.contents
-      .map((cat) => ({ ...cat, contents: cat.contents.filter((b) => keep.has(b.type)) }))
+      .map((cat) => ({ ...cat, contents: cat.contents.filter((b) => b.kind === "block" && keep.has(b.type)) }))
       .filter((cat) => cat.contents.length > 0),
   };
 }

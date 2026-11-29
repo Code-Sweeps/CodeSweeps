@@ -26,10 +26,7 @@ export function fillEmptySeeingBlocks(workspace: Blockly.Workspace, taught: stri
   const first = taught[0];
   if (first === undefined) return;
   for (const block of seeingBlocks(workspace)) {
-    if (block.getFieldValue("OBJECT")) continue;
-    // Re-read the choices first: Blockly checks a new value against its cached list.
-    (block.getField("OBJECT") as Blockly.FieldDropdown | null)?.getOptions(false);
-    block.setFieldValue(first, "OBJECT");
+    if (!block.getFieldValue("OBJECT")) block.setFieldValue(first, "OBJECT");
   }
 }
 

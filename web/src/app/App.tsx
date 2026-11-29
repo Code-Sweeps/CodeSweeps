@@ -87,11 +87,9 @@ export default function App() {
           <a className={active === "home" || active === "play" ? "active" : ""} href={href({ page: "home" })}>
             Levels
           </a>
-          <a className={active === "free" ? "active" : ""} href={href({ page: "free" })}>
+          {/* Teaching is part of free play: its button there opens the Teach page. */}
+          <a className={active === "free" || active === "teach" ? "active" : ""} href={href({ page: "free" })}>
             Free play
-          </a>
-          <a className={active === "teach" ? "active" : ""} href={href({ page: "teach" })}>
-            Teach
           </a>
           <a className={active === "teacher" ? "active" : ""} href={href({ page: "teacher" })}>
             Teacher corner

@@ -8,10 +8,17 @@ interface Props {
   onReady: (workspace: Blockly.WorkspaceSvg) => void;
   /** Extra inject options from the app shell, e.g. a theme or zoom level. */
   options?: Blockly.BlocklyOptions;
+  /** Called just before the workspace goes away, while its blocks can still be read. */
+  onDispose?: (workspace: Blockly.WorkspaceSvg) => void;
 }
 
-export default function BlocklyWorkspace({ onReady, options }: Props) {
+export default function BlocklyWorkspace({ onReady, options, onDispose }: Props) {
   const divRef = useRef<HTMLDivElement>(null);
+  // Read through a ref, so a new callback does not rebuild the workspace.
+  const onDisposeRef = useRef(onDispose);
+  useEffect(() => {
+    onDisposeRef.current = onDispose;
+  }, [onDispose]);
 
   useEffect(() => {
     if (!divRef.current) return;
@@ -28,7 +35,10 @@ export default function BlocklyWorkspace({ onReady, options }: Props) {
     });
     Blockly.serialization.workspaces.load(starterProgram, workspace);
     onReady(workspace);
-    return () => workspace.dispose();
+    return () => {
+      onDisposeRef.current?.(workspace);
+      workspace.dispose();
+    };
   }, [onReady, options]);
 
   return <div ref={divRef} className="blockly-area" />;

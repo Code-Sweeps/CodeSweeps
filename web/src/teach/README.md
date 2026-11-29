@@ -8,7 +8,7 @@ Owned by **WS3 Teach panel** (`stream:teach`). In the diagram: the Teach panel; 
 | WS3-1 Teach panel UI               | #12   | `TeachPanel.tsx`, `TeachPanel.css`, `validate.ts`  |
 | WS3-2 New variable becomes a block | #13   | `linkBlocks.ts`                                    |
 
-How a student teaches an object:
+How a student teaches an object, starting from Teach the robot in Free play:
 
 1. First use: point the robot's camera at the empty room and tap Ready. This is the nothing class.
    It can be skipped when the robot's phone is not connected yet.
@@ -20,13 +20,14 @@ How a student teaches an object:
 5. Tap Test it on the robot and put the object in front of the robot. The page switches to the
    robot's camera and shows "Robot sees: water_bottle (100%)" with a blue box.
 
-6. Tap Code with it. The object is in the block editor's Seeing menu, as a ready-made
+6. Tap Back to coding or Code with it. The object is in the block editor's Seeing menu, as a ready-made
    "when I see water_bottle" block and as a choice in every Seeing dropdown.
 
 `linkBlocks.ts` keeps the block editor in step with the taught objects (step T5). A new object
 appears in the Seeing menu without a reload. A block placed before anything was taught picks up the
 first object. Forgetting an object leaves its blocks in place with a "Teach this object again"
-warning.
+warning. While nothing is taught, the Seeing blocks stay in the menu under the line "Teach the robot
+an object first".
 
 Teaching uses the screen's webcam because that is where the student stands; the robot recognises
 through the phone mounted on it **[suggested]**. A label above the picture says which camera is
@@ -36,5 +37,7 @@ showing.
   `../vision/`.
 - **Sends:** `startCapture(name)`, `stopCapture()`, `captureNothing(frames)` and `clearLabel(name)`
   to the vision module.
-- Mounted by the app shell in `../app/App.tsx` at `#/teach`.
+- Mounted by the app shell in `../app/App.tsx` at `#/teach`. There is no Teach tab: it opens from
+  the Teach the robot button in Free play (and from the Seeing menu), and Back to coding returns
+  there. Free play keeps the student's blocks while they are away.
 - Typing the name of a variable that already exists adds more pictures to it **[suggested]**.

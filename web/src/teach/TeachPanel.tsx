@@ -114,6 +114,9 @@ export default function TeachPanel() {
             code, and the robot looks for it with its own camera.
           </p>
         </div>
+        <a className="btn btn-primary" href={href({ page: "free" })}>
+          ← Back to coding
+        </a>
       </header>
 
       <div className="teach-grid">

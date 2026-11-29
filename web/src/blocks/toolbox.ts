@@ -1,10 +1,17 @@
 import { COLOURS, IF_I_SEE, START_BLOCK, WHEN_I_SEE } from "./blocks";
 
 type ToolboxBlock = { kind: "block"; type: string; fields?: Record<string, string> };
-type ToolboxCategory = { kind: "category"; name: string; colour: string; contents: ToolboxBlock[] };
+/** A line of text in a block menu. */
+type ToolboxLabel = { kind: "label"; text: string };
+/** A button in a block menu. The page registers what `callbackKey` does. */
+type ToolboxButton = { kind: "button"; text: string; callbackKey: string };
+export type ToolboxItem = ToolboxBlock | ToolboxLabel | ToolboxButton;
+type ToolboxCategory = { kind: "category"; name: string; colour: string; contents: ToolboxItem[] };
 export type Toolbox = { kind: "categoryToolbox"; contents: ToolboxCategory[] };
 
 const SEEING = "Seeing";
+/** The key of the Seeing menu's button that opens the Teach page. */
+export const TEACH_BUTTON = "teach";
 
 // The block menu on the left. Add the Sensing group here later.
 export const toolbox: Toolbox = {
@@ -55,15 +62,24 @@ export const toolbox: Toolbox = {
 };
 
 /**
- * The block menu with one ready-made "when I see" for each taught object, so a
- * kid can drag out their own object without opening a dropdown.
+ * The block menu for what the robot has been taught. The Seeing blocks are
+ * always there. While nothing is taught, the menu says to teach the robot an
+ * object first. After that it has one ready-made "when I see" for each object,
+ * so a kid can drag out their own object without opening a dropdown. A button
+ * leads to the Teach page either way.
  */
 export function toolboxWith(taught: string[]): Toolbox {
   const chips: ToolboxBlock[] = taught.map((name) => ({ kind: "block", type: WHEN_I_SEE, fields: { OBJECT: name } }));
+  const hint: ToolboxItem[] = taught.length === 0 ? [{ kind: "label", text: "Teach the robot an object first" }] : [];
+  const teach: ToolboxButton = {
+    kind: "button",
+    text: taught.length === 0 ? "Teach the robot" : "Teach another object",
+    callbackKey: TEACH_BUTTON,
+  };
   return {
     ...toolbox,
     contents: toolbox.contents.map((cat) =>
-      cat.name === SEEING ? { ...cat, contents: [...cat.contents, ...chips] } : cat,
+      cat.name === SEEING ? { ...cat, contents: [...hint, ...cat.contents, ...chips, teach] } : cat,
     ),
   };
 }

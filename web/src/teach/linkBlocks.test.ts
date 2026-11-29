@@ -84,7 +84,12 @@ describe("linkBlocks", () => {
     // A headless workspace has no toolbox to redraw; record what it would be given.
     const svg = Object.assign(ws, { updateToolbox: (t: Toolbox) => void toolboxes.push(t) });
     const unlink = linkBlocks(svg as unknown as Blockly.WorkspaceSvg, { labels, toolbox: toolboxWith });
-    const chips = () => toolboxes.at(-1)!.contents.find((c) => c.name === "Seeing")!.contents.slice(2);
+    const chips = () =>
+      toolboxes
+        .at(-1)!
+        .contents.find((c) => c.name === "Seeing")!
+        .contents.filter((i) => i.kind === "block")
+        .slice(2);
     return { labels, ws, toolboxes, unlink, chips };
   }
 

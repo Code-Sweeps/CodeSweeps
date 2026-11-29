@@ -55,6 +55,29 @@ function objectOptions(this: Blockly.FieldDropdown): Blockly.MenuOption[] {
   return names.length > 0 ? names.map((n): Blockly.MenuOption => [n, n]) : [[NOTHING_TAUGHT, ""]];
 }
 
+/**
+ * A dropdown of taught objects. A stock dropdown refuses any value that is not
+ * in its list when it is set, which would rename the object in a saved program
+ * if that object has since been forgotten. This one keeps whatever name it is
+ * given; linkBlocks puts a warning on blocks whose object is not taught.
+ */
+class ObjectDropdown extends Blockly.FieldDropdown {
+  constructor() {
+    super(objectOptions);
+  }
+
+  protected override doClassValidation_(newValue?: string): string | null {
+    return typeof newValue === "string" ? newValue : null;
+  }
+
+  protected override doValueUpdate_(newValue: string): void {
+    // Rebuild the list with the new name in it, so the block shows that name.
+    this.value_ = newValue;
+    this.getOptions(false);
+    super.doValueUpdate_(newValue);
+  }
+}
+
 let defined = false;
 
 export function defineBlocks(): void {
@@ -140,7 +163,7 @@ export function defineBlocks(): void {
     init(this: Blockly.Block) {
       this.appendDummyInput()
         .appendField("👁 when I see")
-        .appendField(new Blockly.FieldDropdown(objectOptions), "OBJECT");
+        .appendField<string>(new ObjectDropdown(), "OBJECT");
       this.setNextStatement(true);
       this.setColour(COLOURS.see);
       this.setTooltip("Runs the blocks below when the robot sees this object.");
@@ -150,7 +173,7 @@ export function defineBlocks(): void {
     init(this: Blockly.Block) {
       this.appendDummyInput()
         .appendField("👁 if I see")
-        .appendField(new Blockly.FieldDropdown(objectOptions), "OBJECT");
+        .appendField<string>(new ObjectDropdown(), "OBJECT");
       this.appendStatementInput("DO");
       this.appendDummyInput().appendField("else");
       this.appendStatementInput("ELSE");

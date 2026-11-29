@@ -4,7 +4,7 @@ import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
 import { generateProgram } from "../blocks/blocks";
-import { starterProgram } from "../blocks/toolbox";
+import { TEACH_BUTTON, starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus } from "../runtime/runtime";
 import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
@@ -15,7 +15,8 @@ import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { onPrediction, runOverlay, useLabels, useVisionStatus, useVisionView } from "../vision";
 import { linkBlocks } from "../teach/linkBlocks";
-import { href } from "./routes";
+import { recallFreePlay, rememberFreePlay } from "./freePlay";
+import { go, href } from "./routes";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 
@@ -195,14 +196,25 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         });
       }
       resetAttempt();
-      // The block menu, with a ready-made "when I see" for each object taught
-      // on the Teach page, kept up to date as objects are taught or forgotten.
+      ws.clear();
+      // Free play picks up where the kid left off, such as after teaching the robot an object.
+      Blockly.serialization.workspaces.load(level ? emptyProgram : (recallFreePlay() ?? starterProgram), ws);
+      // The Seeing menu's button goes to the Teach page.
+      ws.registerButtonCallback(TEACH_BUTTON, () => go({ page: "teach" }));
+      // The block menu, with a ready-made "when I see" for each taught object,
+      // kept up to date as objects are taught or forgotten.
       unlinkRef.current?.();
       unlinkRef.current = linkBlocks(ws, { toolbox: (taught) => toolboxFor(level ? level.blocks : null, taught) });
-      ws.clear();
-      Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
     },
     [level, resetAttempt],
+  );
+
+  /** Leaving free play: keep the blocks for when the kid comes back. */
+  const onDispose = useCallback(
+    (ws: Blockly.WorkspaceSvg) => {
+      if (!level) rememberFreePlay(Blockly.serialization.workspaces.save(ws));
+    },
+    [level],
   );
 
   const run = () => {
@@ -233,6 +245,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             <strong>Free play</strong>
           )}
         </div>
+        {/* Teaching makes a variable. The kid comes back here to code with it. */}
+        {!level && (
+          <a className="btn btn-teach" href={href({ page: "teach" })}>
+            📷 Teach the robot
+          </a>
+        )}
         <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
         <button className="btn btn-run" onClick={run} disabled={status === "running"}>
           ▶ Run
@@ -243,12 +261,20 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </div>
 
       <main className="main">
-        {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        {fontLoaded ? (
+          <BlocklyWorkspace onReady={onReady} onDispose={onDispose} options={WORKSPACE_OPTIONS} />
+        ) : (
+          <div className="blockly-area" />
+        )}
 
         <aside className="panel">
           <div className="panel-goal">
             <p className="instructions">
-              {level ? level.instructions : "Build anything you like!"}
+              {level
+                ? level.instructions
+                : labels.length > 0
+                  ? "Build anything you like!"
+                  : "Build anything you like! To use the Seeing blocks, teach the robot an object first."}
             </p>
             {level?.bonusBlocks !== undefined && (
               <p className="bonus-goal">⭐ Bonus: use {level.bonusBlocks} blocks or fewer</p>

@@ -198,6 +198,9 @@ body {
 .btn-quiet {
   background: var(--paper);
 }
+.btn-teach {
+  background: var(--peach-key);
+}
 .btn-big {
   min-height: 64px;
   font-size: 22px;

@@ -3,7 +3,7 @@ import * as Blockly from "blockly";
 import Interpreter from "js-interpreter";
 import { toolboxFor } from "../levels/toolbox";
 import { IF_I_SEE, WHEN_I_SEE, defineBlocks, generateProgram, setTaughtObjects } from "./blocks";
-import { toolboxWith } from "./toolbox";
+import { TEACH_BUTTON, toolboxWith } from "./toolbox";
 
 function loadWorkspace(json: object): Blockly.Workspace {
   defineBlocks();
@@ -56,6 +56,23 @@ describe("Seeing blocks", () => {
     setTaughtObjects(() => ["apple"]);
     expect(block.getFieldValue("OBJECT")).toBe("water_bottle");
     expect(options(block)).toEqual(["apple", "water_bottle"]);
+  });
+
+  it("keeps the name in a saved program whose object is not taught any more", () => {
+    // Nothing is taught when the program comes back, such as after a visit to the Teach page.
+    const ws = loadWorkspace(program({ type: WHEN_I_SEE, fields: { OBJECT: "water_bottle" } }));
+    const block = ws.getAllBlocks(false)[0]!;
+    expect(block.getFieldValue("OBJECT")).toBe("water_bottle");
+    expect(block.getField("OBJECT")!.getText()).toBe("water_bottle");
+    expect(options(block)).toEqual(["water_bottle"]);
+  });
+
+  it("shows a newly chosen object's name on the block", () => {
+    const ws = loadWorkspace(program({ type: WHEN_I_SEE }));
+    const block = ws.getAllBlocks(false)[0]!;
+    setTaughtObjects(() => ["apple"]);
+    block.setFieldValue("apple", "OBJECT");
+    expect(block.getField("OBJECT")!.getText()).toBe("apple");
   });
 });
 
@@ -140,22 +157,40 @@ describe("Seeing code generation", () => {
 
 describe("Seeing toolbox", () => {
   const seeing = (tb: ReturnType<typeof toolboxWith>) => tb.contents.find((c) => c.name === "Seeing");
+  const blocks = (tb: ReturnType<typeof toolboxWith>) => seeing(tb)!.contents.filter((i) => i.kind === "block");
+  const labels = (tb: ReturnType<typeof toolboxWith>) =>
+    seeing(tb)!.contents.flatMap((i) => (i.kind === "label" ? [i.text] : []));
+  const buttons = (tb: ReturnType<typeof toolboxWith>) =>
+    seeing(tb)!.contents.flatMap((i) => (i.kind === "button" ? [i.callbackKey] : []));
 
-  it("has a Seeing group with both blocks", () => {
-    const types = seeing(toolboxWith([]))!.contents.map((b) => b.type);
-    expect(types).toEqual([WHEN_I_SEE, IF_I_SEE]);
+  it("has a Seeing group with both blocks, even before anything is taught", () => {
+    expect(blocks(toolboxWith([])).map((b) => b.type)).toEqual([WHEN_I_SEE, IF_I_SEE]);
+  });
+
+  it("tells the kid to teach the robot an object while nothing is taught", () => {
+    expect(labels(toolboxWith([]))).toEqual(["Teach the robot an object first"]);
+    expect(labels(toolboxWith(["apple"]))).toEqual([]);
+  });
+
+  it("always offers a way to the Teach page", () => {
+    expect(buttons(toolboxWith([]))).toEqual([TEACH_BUTTON]);
+    expect(buttons(toolboxWith(["apple"]))).toEqual([TEACH_BUTTON]);
   });
 
   it("adds one ready-made 'when I see' per taught object", () => {
-    const chips = seeing(toolboxWith(["water_bottle", "apple"]))!.contents.slice(2);
-    expect(chips).toEqual([
+    expect(blocks(toolboxWith(["water_bottle", "apple"])).slice(2)).toEqual([
       { kind: "block", type: WHEN_I_SEE, fields: { OBJECT: "water_bottle" } },
       { kind: "block", type: WHEN_I_SEE, fields: { OBJECT: "apple" } },
     ]);
   });
 
   it("is in free play, and left out of levels that don't list the Seeing blocks", () => {
-    expect(seeing(toolboxFor(null, ["apple"]))!.contents).toHaveLength(3);
+    expect(blocks(toolboxFor(null, ["apple"]))).toHaveLength(3);
     expect(seeing(toolboxFor(["move_forward"], ["apple"]))).toBeUndefined();
+  });
+
+  it("keeps only blocks in a level that does list a Seeing block", () => {
+    const tb = toolboxFor([IF_I_SEE], []);
+    expect(seeing(tb)!.contents).toEqual([{ kind: "block", type: IF_I_SEE }]);
   });
 });
