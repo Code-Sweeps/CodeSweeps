@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, MapView, Party, Star, type AppIcon } from "./icons";
+import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Info, MapView, Party, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import CodeEditor from "../blocks/CodeEditor";
@@ -32,6 +32,7 @@ import ViewSwitch, { type View } from "./ViewSwitch";
 import TeachSlot from "./TeachSlot";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
+import InfoButton from "./InfoButton";
 
 // One level (or free play): blocks on the left, the track, camera and results
 // on the right. Programs run on the simulator unless the teacher picked the
@@ -566,39 +567,57 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         </div>
 
         <aside className="panel">
-          <div className="panel-goal" data-help="play-goal">
-            <p className="instructions">
-              {level
-                ? level.instructions
-                : labels.length > 0
-                  ? "Build anything you like, then press Run!"
-                  : "Build anything you like, then press Run! To use the Seeing blocks, train the robot to see an object first."}
+          {/* A level's block limit stays in view: going over it fails the try. */}
+          {level?.maxBlocks !== undefined && (
+            <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
+              <BlockLimit className="icon" aria-hidden /> Use {level.maxBlocks} blocks or fewer
+              {mode === "blocks" && <span className="block-count"> (you have {blocksUsed})</span>}
             </p>
-            {!level && <p className="bonus-goal"><Star className="icon" aria-hidden /> Tap the map to move the star, then drive the robot to it</p>}
-            {level?.maxBlocks !== undefined && (
-              <p className={`block-limit ${mode === "blocks" && blocksUsed > level.maxBlocks ? "is-over" : ""}`}>
-                <BlockLimit className="icon" aria-hidden /> Use {level.maxBlocks} blocks or fewer
-                {mode === "blocks" && <span className="block-count"> (you have {blocksUsed})</span>}
-              </p>
-            )}
-            {level?.bonusBlocks !== undefined && (
-              <p className="bonus-goal"><Star className="icon" aria-hidden /> Bonus: use {level.bonusBlocks} blocks or fewer</p>
-            )}
-          </div>
+          )}
 
           <div className={`panel-views panel-${panelView}`} data-help="play-arena">
-            <div className="view-switch panel-switch" role="radiogroup" aria-label="Show the map, the camera, or both">
-              {PANEL_VIEWS.map(([v, label, ViewIcon]) => (
-                <button
-                  key={v}
-                  role="radio"
-                  aria-checked={panelView === v}
-                  className={panelView === v ? "on" : ""}
-                  onClick={() => choosePanelView(v)}
-                >
-                  <ViewIcon aria-hidden /> {label}
-                </button>
-              ))}
+            {/* What to do (info) and the bonus or free play's star (star) open as dialogs. */}
+            <div className="panel-bar" data-help="play-goal">
+              <InfoButton
+                icon={Info}
+                label="What to do"
+                title={level ? `${level.custom ? "Class level" : `Level ${level.id}`}: ${level.title}` : "Free play"}
+              >
+                <p className="info-goal">
+                  {level
+                    ? level.instructions
+                    : labels.length > 0
+                      ? "Build anything you like, then press Run!"
+                      : "Build anything you like, then press Run! To use the Seeing blocks, train the robot to see an object first."}
+                </p>
+                <p className="reset-note">
+                  The robot drives itself back to the start along its path. Keep the space behind it clear: it can't
+                  see backwards.
+                </p>
+              </InfoButton>
+              {!level && (
+                <InfoButton icon={Star} label="The star" tone="star" title="Drive to the star">
+                  <p className="info-goal">Tap the map to move the star, then drive the robot to it.</p>
+                </InfoButton>
+              )}
+              {level?.bonusBlocks !== undefined && (
+                <InfoButton icon={Star} label="Bonus star" tone="star" title="Bonus star">
+                  <p className="info-goal">Finish the level with {level.bonusBlocks} blocks or fewer to earn a bonus star.</p>
+                </InfoButton>
+              )}
+              <div className="view-switch panel-switch" role="radiogroup" aria-label="Show the map, the camera, or both">
+                {PANEL_VIEWS.map(([v, label, ViewIcon]) => (
+                  <button
+                    key={v}
+                    role="radio"
+                    aria-checked={panelView === v}
+                    className={panelView === v ? "on" : ""}
+                    onClick={() => choosePanelView(v)}
+                  >
+                    <ViewIcon aria-hidden /> {label}
+                  </button>
+                ))}
+              </div>
             </div>
             {showMap && (
               <TrackView
@@ -673,10 +692,6 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </a>
             ))}
           {shownMessage && <p className="message">{shownMessage}</p>}
-          <p className="reset-note">
-            The robot drives itself back to the start along its path. Keep the space behind it clear: it can't see
-            backwards.
-          </p>
 
           <details className="debug">
             <summary>For grown-ups: commands and code</summary>

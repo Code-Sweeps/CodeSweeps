@@ -778,12 +778,20 @@ body {
 }
 
 /* ---- play page ---- */
+/* The play page fits the screen: the page itself never scrolls, only the
+   panels inside it (the side panel, the Train panel, the code editor). */
+.app.app-fit {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 0;
+  overflow: hidden;
+}
 .play {
   flex: 1;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  height: calc(100vh - 70px);
+  overflow: hidden;
 }
 .toolbar {
   display: flex;
@@ -937,6 +945,7 @@ body {
 .editor-wrap {
   flex: 1;
   min-width: 0;
+  min-height: 0;
   display: flex;
   position: relative;
 }
@@ -957,40 +966,19 @@ body {
 }
 .panel {
   width: clamp(460px, 46vw, 900px);
+  min-height: 0;
   padding: 20px;
   overflow-y: auto;
+  overscroll-behavior: contain;
   background: transparent;
   border-left: var(--line);
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
-.panel-goal {
-  background: var(--sky);
-  border: var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--sticker);
-  padding: 16px 18px;
-}
-.instructions {
-  font-size: 21px;
-  font-weight: 700;
-  line-height: 1.4;
-  margin: 0;
-}
-.bonus-goal {
-  display: inline-block;
-  margin: 12px 0 0;
-  font-weight: 700;
-  font-size: 16px;
-  background: var(--butter-key);
-  border: 2px solid var(--ink);
-  padding: 3px 12px;
-  border-radius: 999px;
-}
 .block-limit {
-  display: inline-block;
-  margin: 12px 10px 0 0;
+  align-self: flex-start;
+  margin: 0;
   font-weight: 800;
   font-size: 16px;
   background: var(--peach-key, #ffb38a);
@@ -1056,9 +1044,75 @@ svg.track {
   aspect-ratio: 4 / 3;
   max-height: 62vh;
 }
-.view-switch.panel-switch {
+/* The row above the views: the info and star buttons, then the map / both / camera switch. */
+.panel-bar {
   grid-column: 1 / -1;
-  justify-self: end;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.panel-bar .panel-switch {
+  margin-left: auto;
+}
+.info-btn {
+  width: 48px;
+  height: 48px;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  box-shadow: 0 3px 0 var(--ink);
+  color: var(--ink);
+  cursor: pointer;
+}
+.info-btn-star {
+  background: var(--butter-key);
+}
+.info-btn svg {
+  width: 28px;
+  height: 28px;
+}
+.info-btn:active {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+.info-btn:focus-visible {
+  outline: 4px solid #4c8dff;
+  outline-offset: 2px;
+}
+/* What to do, opened from the info button. */
+.info-dialog {
+  width: min(560px, calc(100vw - 32px));
+  padding: 0;
+  border: var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  color: var(--ink);
+  box-shadow: var(--sticker-lg);
+}
+.info-dialog::backdrop {
+  background: rgba(31, 34, 64, 0.45);
+}
+.info-dialog-body {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 14px;
+  padding: 22px 24px;
+}
+.info-dialog h2 {
+  margin: 0;
+  font-size: 24px;
+  font-weight: 800;
+}
+.info-goal {
+  margin: 0;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
 }
 .view-switch.panel-switch button {
   font-size: 16px;
@@ -1428,7 +1482,7 @@ svg.track {
 .btn > svg.after {
   margin: 0 0 0 0.35em;
 }
-.bonus-goal .icon,
+.block-limit .icon,
 .result .icon,
 .level-badges .icon,
 .level-status .icon {
