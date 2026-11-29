@@ -16,6 +16,8 @@ import { DEFAULT_WORLD } from "../robot/simWorld";
 import { Odometry, withCommandTracking, type TrackedRobot } from "../levels/odometry";
 import { GOAL_RADIUS_MM, pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import { PathTracker, type Pt } from "../levels/pathTracker";
+import { CheckpointTracker, moveResult } from "../levels/checkpoints";
+import { endRunOnStatus, RunRecorder } from "../levels/runRecorder";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import RunControls, { type Target } from "../run/RunControls";
@@ -108,6 +110,8 @@ interface Session {
   tracked: Record<Target, TrackedRobot>;
   /** Which robot programs run on; kept across levels. */
   target: Target;
+  /** Sends run records to the Go recorder (#59) while a play page is open. */
+  recorder: RunRecorder;
 }
 let session: Session | null = null;
 function getSession(): Session {
@@ -115,7 +119,7 @@ function getSession(): Session {
     const onCommand = (m: string) => logListeners.forEach((f) => f(m));
     const fake = createFakeRobot({ onCommand });
     const real = createEsp32Robot(null, { onCommand });
-    session = { fake, real, tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) }, target: "sim" };
+    session = { fake, real, tracked: { sim: withCommandTracking(fake), real: withCommandTracking(real) }, target: "sim", recorder: new RunRecorder() };
   }
   return session;
 }
@@ -177,12 +181,24 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const rewindingRef = useRef(false);
 
   // One runner per robot; the active one follows the toolbar switch.
+  // Run records (#59): checkpoints are the corners of the level's path.
+  const [checkpoints] = useState(() => new CheckpointTracker<Pose>(level ? pathMm(level) : [], level ? toleranceMm(level) : 0));
+  const lastBlockRef = useRef<string | null>(null);
+  const offTrackRef = useRef(false);
+
   const [runners] = useState(() => {
+    const { recorder } = s;
     const events: RuntimeEvents = {
       onHighlight: (id) => {
         if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
         else workspaceRef.current?.highlightBlock(id);
+        if (id && id !== lastBlockRef.current) {
+          const { kind, args } = blockInfo(workspaceRef.current, id);
+          recorder.block(lastBlockRef.current, id, kind, args);
+          lastBlockRef.current = id;
+        }
       },
+      onMove: (mv) => recorder.moveEnd(mv, moveResult(mv.wantMm, mv.gotMm, moveToleranceMm(mv.wantMm))),
       onStatus: (st, m) => {
         if (st === "error" && rewindingRef.current) setNeedsPlacing(true);
         setStatus(st);
@@ -190,6 +206,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         runningRef.current = st === "running";
         rewindingRef.current = st === "rewinding";
         if (st === "finished") judgeFinish();
+        endRunOnStatus(recorder, checkpoints, st, offTrackRef.current);
       },
     };
     return {
@@ -233,6 +250,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   // The real robot's connection light.
   useEffect(() => real.onStatus(setLink), [real]);
 
+  // Talk to the run recorder only while a play page is open.
+  useEffect(() => {
+    s.recorder.connect();
+    return () => s.recorder.close();
+  }, [s]);
+
   // Levels are open floor; free play in the simulator gets the arena with walls and a box.
   useEffect(() => {
     fake.setWorld(level ? null : DEFAULT_WORLD);
@@ -254,28 +277,34 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         return;
       }
       if (!runningRef.current) return;
+      const hit = checkpoints.update(p);
+      if (hit) s.recorder.checkpoint(hit.index, hit.pose, hit.distanceMm);
       setTrail((tr) => {
         const last = tr[tr.length - 1];
         return !last || Math.hypot(last.x - p.x, last.y - p.y) > 10 ? [...tr, { x: p.x, y: p.y }] : tr;
       });
       if (tracker && tracker.state === "on" && tracker.update(p).state === "off") {
+        offTrackRef.current = true;
         setOffTrack(true);
         setResult({ kind: "off" });
         runner.stop();
       }
     });
-  }, [robot, odometry, runner, tracker]);
+  }, [s, robot, odometry, runner, tracker, checkpoints]);
 
   /** Clear the last attempt. The robot is at the start. */
   const clearAttempt = useCallback(() => {
     odometry.reset();
     tracker?.reset();
+    checkpoints.reset();
+    offTrackRef.current = false;
+    lastBlockRef.current = null;
     setPose(ORIGIN);
     setTrail([]);
     setOffTrack(false);
     setResult(null);
     setNeedsPlacing(false);
-  }, [odometry, tracker]);
+  }, [odometry, tracker, checkpoints]);
 
   /** The robot was put on the start by hand (or a new level opened). */
   const placedOnStart = useCallback(() => {
@@ -342,13 +371,17 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       blockCountRef.current = ws.getAllBlocks(false).length;
     }
     setCode(program);
+    const start = () => {
+      s.recorder.start(level ? level.id : null, target, level ? pathMm(level) : []);
+      runner.run(program);
+    };
     // Every try starts from the start: if the robot isn't there, drive back first.
     if (runner.canRewind) {
-      goBack(() => runner.run(program));
+      goBack(start);
     } else {
       clearAttempt();
       setLog([]);
-      runner.run(program);
+      start();
     }
   };
 
@@ -591,6 +624,36 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </main>
     </div>
   );
+}
+
+/**
+ * How far a move may end from its target and still count as on target [suggested]:
+ * 2 cm, or 10% of the move for long moves and turns.
+ */
+function moveToleranceMm(wantMm: number): number {
+  return Math.max(20, wantMm * 0.1);
+}
+
+/** A block's type and its inputs' values, e.g. move_forward {STEPS: 3}, for run records. */
+function blockInfo(ws: Blockly.WorkspaceSvg | null, id: string): { kind: string; args: Record<string, string | number> } {
+  const block = ws?.getBlockById(id);
+  if (!block) return { kind: "unknown", args: {} };
+  const args: Record<string, string | number> = {};
+  for (const input of block.inputList) {
+    for (const field of input.fieldRow) {
+      if (field.name) args[field.name] = toArg(field.getValue());
+    }
+    // Number inputs hold a shadow block (e.g. math_number) with the value.
+    const child = input.connection?.targetBlock();
+    if (child?.isShadow()) {
+      const f = child.inputList.flatMap((i) => i.fieldRow).find((x) => x.name);
+      if (f) args[input.name] = toArg(f.getValue());
+    }
+  }
+  return { kind: block.type, args };
+}
+function toArg(v: unknown): string | number {
+  return typeof v === "number" ? v : String(v);
 }
 
 function ResultBanner({ result }: { result: NonNullable<Result> }) {
