@@ -16,6 +16,8 @@
 // Sensor packet IDs.
 #define PKT_BUMPS_WHEELDROPS  7   // 1 byte
 #define PKT_OI_MODE           35  // 1 byte
+#define PKT_ENC_LEFT          43  // 2 bytes, unsigned, big-endian
+#define PKT_ENC_RIGHT         44  // 2 bytes, unsigned, big-endian
 
 #define BEEP_SONG 0
 
@@ -106,16 +108,22 @@ void roomba_stop(void) {
     roomba_drive_direct(0, 0);
 }
 
-void roomba_beep(void) {
-    const uint8_t cmd[] = {OP_PLAY, BEEP_SONG};
+void roomba_play_song(uint8_t id) {
+    if (id > 4) return;  // the OI has song slots 0..4
+    const uint8_t cmd[] = {OP_PLAY, id};
     lock();
     send(cmd, sizeof(cmd));
     unlock();
 }
 
+void roomba_beep(void) {
+    roomba_play_song(BEEP_SONG);
+}
+
 bool roomba_read_status(roomba_status_t *out, uint32_t timeout_ms) {
-    const uint8_t cmd[] = {OP_QUERY_LIST, 2, PKT_BUMPS_WHEELDROPS, PKT_OI_MODE};
-    uint8_t reply[2];
+    const uint8_t cmd[] = {OP_QUERY_LIST, 4, PKT_BUMPS_WHEELDROPS, PKT_OI_MODE,
+                           PKT_ENC_LEFT, PKT_ENC_RIGHT};
+    uint8_t reply[6];  // 1 + 1 + 2 + 2 bytes, in the order asked for
 
     lock();
     uart_flush_input(s_port);  // drop any stale bytes
@@ -130,6 +138,8 @@ bool roomba_read_status(roomba_status_t *out, uint32_t timeout_ms) {
     out->wheel_drop_right = reply[0] & 0x04;
     out->wheel_drop_left  = reply[0] & 0x08;
     out->mode = reply[1] <= ROOMBA_MODE_FULL ? (roomba_mode_t)reply[1] : ROOMBA_MODE_UNKNOWN;
+    out->enc_left  = (uint16_t)((reply[2] << 8) | reply[3]);
+    out->enc_right = (uint16_t)((reply[4] << 8) | reply[5]);
     return true;
 }
 

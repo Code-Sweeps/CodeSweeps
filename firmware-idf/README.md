@@ -49,10 +49,33 @@ Command line equivalent: `idf.py set-target esp32s3 && idf.py build && idf.py -p
 | `s` | stop |
 | `speed 100` | set speed in mm/s (default 150, max 500) |
 | `beep` | test the TX wire without moving |
-| `status` | OI mode, bumpers, wheel drops (needs the RX wire) |
+| `status` | OI mode, bumpers, wheel drops, encoders (needs the RX wire), and Wi-Fi |
+| `wifi <name> <password>` | save a Wi-Fi network and join it (see below) |
+| `wifi` / `wifi forget` | show the connection / forget the saved network |
 | `help` | list commands |
 
 Every move is timed and stops on its own. With the RX wire connected, a bumper hit, or a cliff or wheel drop, also stops it. Turns are timed, not measured, so expect a few degrees of error.
+
+## Driving over Wi-Fi
+
+The ESP32 joins a Wi-Fi network and the web app drives it at `ws://roomba.local/ws`. The USB console keeps working alongside it.
+
+1. **Pick a network.** The laptop and the ESP32 must be on the same one, and it must be **2.4 GHz** (the ESP32-S3 can't see 5 GHz). Use a phone hotspot or a travel router: school Wi-Fi usually blocks devices from talking to each other, and the ESP32 can't do login pages. On an iPhone hotspot, turn on **Maximize Compatibility**.
+2. **Save it once** at the `roomba>` prompt. The board remembers it across resets and reflashes:
+   ```
+   wifi MyHotspot mypassword
+   wifi "My Hotspot" "pass with spaces"
+   ```
+   It prints `wifi: connected to "MyHotspot", ip 172.20.10.3` when it joins.
+3. **Test it.** On the laptop (or a phone on the same network), open **http://roomba.local/** and hold the arrow buttons. If `roomba.local` doesn't load, use the IP address it printed instead.
+
+How the link behaves:
+
+- **Messages** are JSON and match the contract in [OVERVIEW.md](../OVERVIEW.md#interfaces). In: `{"cmd":"drive","left":150,"right":150}`, `{"cmd":"stop"}`, `{"cmd":"sound","id":0}`. Out, about 15 times a second: `{"bumpLeft":false,"bumpRight":false,"encLeft":1234,"encRight":1250}`. Telemetry needs the RX wire.
+- **Watchdog:** if no command arrives for 500 ms, the wheels stop. Keep driving by repeating the `drive` message, as the web app does every 200 ms. Closing the tab or losing Wi-Fi stops the robot too.
+- **One controller at a time.** A new connection takes over and the old one is dropped.
+- **No `init` needed.** Connecting sends Start + Safe automatically.
+- The password is stored unencrypted in the ESP32's flash, so use a hotspot or router just for the kit.
 
 ## Troubleshooting
 
@@ -64,9 +87,16 @@ Every move is timed and stops on its own. With the RX wire connected, a bumper h
   5. Still nothing: pull the battery for 10 s to reset the Roomba's baud rate to 115200.
 - **`status` says "no reply":** check the RX wire and the divider on GPIO 42. This is expected if RX isn't connected; driving still works.
 - **Moves stop immediately with "Passive":** the Roomba is lifted or sees a cliff. Put it flat on the floor.
+- **`wifi: can't join` with "network not found":** wrong name (it's case-sensitive), or a 5 GHz-only network.
+- **`wifi: can't join` with "wrong password?":** re-type it with `wifi <name> <password>`.
+- **Build fails with "WebSocket support is off":** your `sdkconfig` is older than the Wi-Fi settings. Delete `firmware-idf/sdkconfig` and build again.
 
 ## Files
 
 - `main/roomba.c`, `main/roomba.h`: Roomba Open Interface driver (start, Safe mode, Drive Direct, beep, sensor query).
-- `main/main.c`: the command console, and the task that times moves and stops on bumps.
-- `sdkconfig.defaults`: runs the console over the USB-JTAG port.
+- `main/main.c`: the command console and start-up.
+- `main/motion.c`, `main/motion.h`: owns the wheels. Ends timed moves, stops on bumps and cliffs, reads the sensors.
+- `main/wifi.c`, `main/wifi.h`: joins the saved network, reconnects, and announces `roomba.local`.
+- `main/ws_server.c`, `main/ws_server.h`: the WebSocket robot link and the test page.
+- `main/idf_component.yml`: pulls in the `espressif/mdns` component (downloaded on the first build, needs internet once).
+- `sdkconfig.defaults`: console over USB-JTAG, WebSocket support, 4 MB flash with a 1.5 MB app partition.

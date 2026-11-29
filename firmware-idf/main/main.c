@@ -1,7 +1,10 @@
 // ESP32-S3 -> Roomba 650 bring-up firmware (ESP-IDF).
 //
-// Type commands at the "roomba>" prompt in the serial monitor to drive the
-// Roomba. Every move is timed and stops on its own. With the RX wire connected,
+// Drive the Roomba two ways:
+//   - USB: type commands at the "roomba>" prompt in the serial monitor.
+//   - Wi-Fi: the web app connects to ws://roomba.local/ws (see ws_server.h).
+//     Save the network once with: wifi <name> <password>
+// Every move is timed and stops on its own. With the RX wire connected,
 // the robot also stops if a bumper is hit or it drops out of Safe mode.
 //
 // Wiring (ESP32 -> Roomba mini-DIN):
@@ -13,13 +16,13 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "esp_console.h"
 #include "esp_err.h"
-#include "esp_timer.h"
-#include "freertos/FreeRTOS.h"
-#include "freertos/semphr.h"
-#include "freertos/task.h"
+#include "motion.h"
 #include "roomba.h"
+#include "wifi.h"
+#include "ws_server.h"
 
 #define ROOMBA_UART        UART_NUM_1
 #define ROOMBA_TX_PIN      21
@@ -28,15 +31,9 @@
 #define DEFAULT_SPEED      150     // mm/s, slow enough for a classroom
 #define DEFAULT_MOVE_MS    1000
 #define DEFAULT_TURN_DEG   90.0f
-#define BUMP_POLL_MS       100
-#define STATUS_TIMEOUT_MS  50      // the 2-byte reply normally arrives in ~1 ms
+#define STATUS_TIMEOUT_MS  50      // the reply normally arrives in ~1 ms
 
 static int s_speed = DEFAULT_SPEED;  // only touched by the console task
-
-// Current timed move. Shared between the console task and motion_task.
-static SemaphoreHandle_t s_move_lock;
-static bool s_moving;
-static int64_t s_stop_at_us;
 
 static const char *mode_name(roomba_mode_t m) {
     switch (m) {
@@ -54,67 +51,9 @@ static void print_status(void) {
         printf("no reply from Roomba (check it is awake, and the RX wire on GPIO 42)\n");
         return;
     }
-    printf("mode=%s bumpL=%d bumpR=%d dropL=%d dropR=%d\n",
+    printf("mode=%s bumpL=%d bumpR=%d dropL=%d dropR=%d encL=%u encR=%u\n",
            mode_name(st.mode), st.bump_left, st.bump_right,
-           st.wheel_drop_left, st.wheel_drop_right);
-}
-
-// Start a timed move. The Roomba falls back to Passive mode after a cliff or
-// wheel drop and then ignores drive commands, so re-enter Safe first.
-static void start_move(int left, int right, uint32_t duration_ms) {
-    xSemaphoreTake(s_move_lock, portMAX_DELAY);
-    roomba_safe();
-    roomba_drive_direct(left, right);
-    s_moving = true;
-    s_stop_at_us = esp_timer_get_time() + (int64_t)duration_ms * 1000;
-    xSemaphoreGive(s_move_lock);
-}
-
-// Stop the current move, if any. Returns true if something was moving.
-static bool stop_move(void) {
-    xSemaphoreTake(s_move_lock, portMAX_DELAY);
-    const bool was_moving = s_moving;
-    roomba_stop();
-    s_moving = false;
-    xSemaphoreGive(s_move_lock);
-    return was_moving;
-}
-
-// Ends timed moves, and stops on a bumper hit or a drop out of Safe mode.
-static void motion_task(void *arg) {
-    int64_t last_poll_us = 0;
-    for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(10));
-
-        xSemaphoreTake(s_move_lock, portMAX_DELAY);
-        const bool moving = s_moving;
-        const bool expired = moving && esp_timer_get_time() >= s_stop_at_us;
-        if (expired) {
-            roomba_stop();
-            s_moving = false;
-        }
-        xSemaphoreGive(s_move_lock);
-
-        if (expired) {
-            printf("stopped (done)\n");
-            continue;
-        }
-        if (!moving) continue;
-
-        const int64_t now = esp_timer_get_time();
-        if (now - last_poll_us < BUMP_POLL_MS * 1000) continue;
-        last_poll_us = now;
-
-        roomba_status_t st;
-        if (!roomba_read_status(&st, STATUS_TIMEOUT_MS)) continue;  // no RX wire: timer only
-
-        const char *reason = NULL;
-        if (st.bump_left)                        reason = "left bumper";
-        else if (st.bump_right)                  reason = "right bumper";
-        else if (st.mode == ROOMBA_MODE_PASSIVE) reason = "Roomba dropped to Passive: cliff or wheel drop";
-
-        if (reason && stop_move()) printf("stopped (%s)\n", reason);
-    }
+           st.wheel_drop_left, st.wheel_drop_right, st.enc_left, st.enc_right);
 }
 
 // ---- Console commands ------------------------------------------------------
@@ -138,14 +77,14 @@ static int cmd_init(int argc, char **argv) {
 static int cmd_forward(int argc, char **argv) {
     const uint32_t ms = arg_ms(argc, argv);
     printf("forward %d mm/s for %lu ms\n", s_speed, (unsigned long)ms);
-    start_move(s_speed, s_speed, ms);
+    motion_drive(s_speed, s_speed, ms, "done");
     return 0;
 }
 
 static int cmd_backward(int argc, char **argv) {
     const uint32_t ms = arg_ms(argc, argv);
     printf("backward %d mm/s for %lu ms\n", s_speed, (unsigned long)ms);
-    start_move(-s_speed, -s_speed, ms);
+    motion_drive(-s_speed, -s_speed, ms, "done");
     return 0;
 }
 
@@ -153,7 +92,7 @@ static int cmd_left(int argc, char **argv) {
     const float deg = arg_deg(argc, argv);
     const uint32_t ms = roomba_spin_time_ms(deg, s_speed);
     printf("turn left %.0f deg (%lu ms)\n", deg, (unsigned long)ms);
-    start_move(-s_speed, s_speed, ms);
+    motion_drive(-s_speed, s_speed, ms, "done");
     return 0;
 }
 
@@ -161,12 +100,12 @@ static int cmd_right(int argc, char **argv) {
     const float deg = arg_deg(argc, argv);
     const uint32_t ms = roomba_spin_time_ms(deg, s_speed);
     printf("turn right %.0f deg (%lu ms)\n", deg, (unsigned long)ms);
-    start_move(s_speed, -s_speed, ms);
+    motion_drive(s_speed, -s_speed, ms, "done");
     return 0;
 }
 
 static int cmd_stop(int argc, char **argv) {
-    stop_move();
+    motion_stop();
     printf("stopped\n");
     return 0;
 }
@@ -189,6 +128,44 @@ static int cmd_beep(int argc, char **argv) {
 
 static int cmd_status(int argc, char **argv) {
     print_status();
+    wifi_print_status();
+    return 0;
+}
+
+static int cmd_wifi(int argc, char **argv) {
+    if (argc == 1) {
+        wifi_print_status();
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "scan") == 0) {
+        wifi_scan();
+        return 0;
+    }
+    if (argc == 2 && strcmp(argv[1], "forget") == 0) {
+        if (wifi_forget() != ESP_OK) {
+            printf("couldn't erase the saved network\n");
+            return 1;
+        }
+        printf("wifi: network forgotten\n");
+        return 0;
+    }
+    if (argc > 3) {
+        printf("too many words. Put a name or password with spaces in quotes:\n"
+               "  wifi \"My Hotspot\" password123\n");
+        return 1;
+    }
+    const char *ssid = argv[1];
+    const char *pass = argc == 3 ? argv[2] : "";
+    const esp_err_t err = wifi_set_network(ssid, pass);
+    if (err == ESP_ERR_INVALID_ARG) {
+        printf("network name must be 1-32 characters, password 8-63 (or none for an open network)\n");
+        return 1;
+    }
+    if (err != ESP_OK) {
+        printf("couldn't save the network: %s\n", esp_err_to_name(err));
+        return 1;
+    }
+    printf("wifi: saved \"%s\", connecting...\n", ssid);
     return 0;
 }
 
@@ -204,9 +181,8 @@ static void add_command(const char *name, const char *hint, const char *help,
 }
 
 void app_main(void) {
-    s_move_lock = xSemaphoreCreateMutex();
     ESP_ERROR_CHECK(roomba_init(ROOMBA_UART, ROOMBA_TX_PIN, ROOMBA_RX_PIN));
-    xTaskCreate(motion_task, "motion", 3072, NULL, 5, NULL);
+    motion_start();
 
     // Command prompt over the built-in USB-Serial/JTAG port.
     esp_console_repl_t *repl = NULL;
@@ -224,11 +200,16 @@ void app_main(void) {
     add_command("s",      NULL,      "Stop", cmd_stop);
     add_command("speed",  "<1-500>", "Set speed in mm/s (default 150)", cmd_speed);
     add_command("beep",   NULL,      "Play a beep (tests the TX wire)", cmd_beep);
-    add_command("status", NULL,      "Show OI mode, bumpers, wheel drops (tests the RX wire)", cmd_status);
+    add_command("status", NULL,      "Show OI mode, bumpers, wheel drops, encoders, and Wi-Fi", cmd_status);
+    add_command("wifi",   "[<name> [password] | scan | forget]",
+                "Save a Wi-Fi network and join it; scan lists networks; no arguments shows the connection", cmd_wifi);
 
     printf("\nESP32 Roomba bridge ready.\n"
            "Wake the Roomba (press CLEAN once so the lights come on), then type: init\n"
            "Type 'help' for all commands.\n\n");
+
+    ESP_ERROR_CHECK(wifi_start());
+    ESP_ERROR_CHECK(ws_server_start());
 
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }

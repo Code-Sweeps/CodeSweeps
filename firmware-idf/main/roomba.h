@@ -26,6 +26,8 @@ typedef struct {
     bool bump_right;
     bool wheel_drop_left;
     bool wheel_drop_right;
+    uint16_t enc_left;   // raw wheel encoder counts, 0..65535, wrap around
+    uint16_t enc_right;
 } roomba_status_t;
 
 // Open the UART at 115200 8N1, the Roomba 600 default.
@@ -46,7 +48,11 @@ void roomba_stop(void);
 // Short beep. Checks the TX wire without moving the robot.
 void roomba_beep(void);
 
-// Read bumpers, wheel drops and OI mode. Returns false if the Roomba did not
+// Play song slot 0..4. Only slot 0 (the beep) is stored by roomba_start_safe();
+// an empty slot plays nothing.
+void roomba_play_song(uint8_t id);
+
+// Read bumpers, wheel drops, OI mode and wheel encoders. Returns false if the Roomba did not
 // answer within timeout_ms (asleep, or the RX wire is missing).
 bool roomba_read_status(roomba_status_t *out, uint32_t timeout_ms);
 
