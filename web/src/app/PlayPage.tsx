@@ -5,6 +5,7 @@ import CodeEditor from "../blocks/CodeEditor";
 import { generatePython } from "../blocks/python";
 import { compilePython, lineOfBlockId, pythonToBlocks } from "../blocks/pythonToBlocks";
 import TrackView from "../levels/TrackView";
+import LevelHelp from "../levels/LevelHelp";
 import CameraView from "../frames/CameraView";
 import { generateProgram, SONGS } from "../blocks/blocks";
 import { TEACH_BUTTON, starterProgram } from "../blocks/toolbox";
@@ -136,7 +137,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [trail, setTrail] = useState<Pt[]>([]);
   const [offTrack, setOffTrack] = useState(false);
   const [result, setResult] = useState<Result>(null);
-  const [showHint, setShowHint] = useState(false);
+  const [fails, setFails] = useState(0); // failed tries at this level, for hints and the answer
+  /** Show a failed try's result and count it. */
+  const failTry = (r: NonNullable<Result>) => {
+    setResult(r);
+    setFails((f) => f + 1);
+  };
   const [fontLoaded, setFontLoaded] = useState(false);
   const [wins, setWins] = useState(0); // replays the confetti on each win
   const [needsPlacing, setNeedsPlacing] = useState(false); // a rewind couldn't finish
@@ -227,11 +233,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       setWins((w) => w + 1);
       onProgress(recordProgress(level.id, bonus));
     } else if (v.kind === "short" || v.kind === "past") {
-      setResult({ kind: "missed", past: v.kind === "past" });
+      failTry({ kind: "missed", past: v.kind === "past" });
     } else if (v.kind === "silent") {
-      setResult({ kind: "silent", song: v.song });
+      failTry({ kind: "silent", song: v.song });
     } else if (v.kind === "wrong-song") {
-      setResult({ kind: "wrong-song", song: v.song, played: v.played });
+      failTry({ kind: "wrong-song", song: v.song, played: v.played });
     }
   }
 
@@ -293,7 +299,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       if (tracker && tracker.state === "on" && tracker.update(p).state === "off") {
         offTrackRef.current = true;
         setOffTrack(true);
-        setResult({ kind: "off" });
+        failTry({ kind: "off" });
         runner.stop();
       }
     });
@@ -403,7 +409,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     // Levels with a block limit: check before the robot moves.
     const max = level ? overBlockLimit(level, blockCountRef.current) : null;
     if (level && max !== null) {
-      setResult({ kind: "too-many", blocks: blockCountRef.current, max });
+      failTry({ kind: "too-many", blocks: blockCountRef.current, max });
       return;
     }
     const start = () => {
@@ -601,14 +607,9 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
                 ↺ Try again
               </button>
-              {level?.hint && !showHint && (
-                <button className="btn btn-small" onClick={() => setShowHint(true)}>
-                  💡 Show a hint
-                </button>
-              )}
             </div>
           )}
-          {showHint && level?.hint && <p className="hint">Hint: {level.hint}</p>}
+          {level && <LevelHelp level={level} fails={fails} mode={mode} theme={kidsTheme} />}
           {(result?.kind === "success" || result?.kind === "star") && (
             <div className="row">
               <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>

@@ -41,7 +41,15 @@ export interface Level {
   maxBlocks?: number;
   /** 🔔 spots, in the order the path reaches them. */
   soundStops?: SoundStop[];
+  /** One hint (teacher-made levels). Built-in levels use `hints`. */
   hint?: string;
+  /** Hints from a gentle nudge to nearly the answer; one more opens after each failed try. */
+  hints?: string[];
+  /**
+   * The answer, in advanced-mode Python (4-space indents). Shown as blocks
+   * after 3 failed tries. Teacher-made levels get one worked out from the path.
+   */
+  answer?: string;
   range?: RangeId;
   /** Short name of the idea the level teaches, e.g. "Loops". */
   concept?: string;
