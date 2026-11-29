@@ -1,7 +1,7 @@
 import * as Blockly from "blockly";
 import { parser } from "@lezer/python";
 import type { SyntaxNode } from "@lezer/common";
-import { SONGS, START_BLOCK, defineBlocks, generateProgram } from "./blocks";
+import { SONGS, START_BLOCK, TURN_DEGREES, blockAllowed, defineBlocks, generateProgram } from "./blocks";
 
 // Advanced mode, the other way: Python that kids type becomes blocks.
 // @lezer/python (the parser CodeMirror uses) reads the code; this file only
@@ -13,7 +13,8 @@ import { SONGS, START_BLOCK, defineBlocks, generateProgram } from "./blocks";
 // editor can light up line N instead.
 //
 // Supported, one per block: move_forward(n), move_backward(n), turn_left(),
-// turn_right(), play_song('name'), wait(seconds), `for x in range(n):`, pass
+// turn_right() (a quarter turn) or turn_left(45) / turn_right(135) etc.,
+// play_song('name'), wait(seconds), `for x in range(n):`, pass
 // and comments. Keep this in step with python.ts (blocks -> Python).
 
 export interface CodeError {
@@ -31,9 +32,14 @@ type BlockJson = {
   next?: { block: BlockJson };
 };
 
+type ArgKind = "count" | "seconds" | "song" | "degrees";
+
 interface Command {
   type: string;
-  arg?: { field: string; kind: "count" | "seconds" | "song" };
+  /** Fields the command always sets, e.g. the turn direction. */
+  fixed?: Record<string, string>;
+  /** `optional` = may be left out, and then `fallback` is used. */
+  arg?: { field: string; kind: ArgKind; optional?: boolean; fallback?: string };
   example: string;
 }
 
@@ -41,8 +47,18 @@ interface Command {
 export const COMMANDS: Record<string, Command> = {
   move_forward: { type: "move_forward", arg: { field: "STEPS", kind: "count" }, example: "move_forward(3)" },
   move_backward: { type: "move_backward", arg: { field: "STEPS", kind: "count" }, example: "move_backward(3)" },
-  turn_left: { type: "turn_left", example: "turn_left()" },
-  turn_right: { type: "turn_right", example: "turn_right()" },
+  turn_left: {
+    type: "turn",
+    fixed: { DIR: "L" },
+    arg: { field: "DEG", kind: "degrees", optional: true, fallback: "90" },
+    example: "turn_left(45)",
+  },
+  turn_right: {
+    type: "turn",
+    fixed: { DIR: "R" },
+    arg: { field: "DEG", kind: "degrees", optional: true, fallback: "90" },
+    example: "turn_right()",
+  },
   play_song: { type: "play_song", arg: { field: "SONG", kind: "song" }, example: "play_song('happy')" },
   wait: { type: "wait_seconds", arg: { field: "SECONDS", kind: "seconds" }, example: "wait(1)" },
 };
@@ -50,7 +66,7 @@ const LOOP_EXAMPLE = "for count in range(4):";
 
 /** Examples of what can be typed, limited to the blocks a level allows. */
 export function examplesFor(allowed: string[] | null): string[] {
-  const ok = (type: string) => !allowed || allowed.includes(type);
+  const ok = (type: string) => blockAllowed(allowed, type);
   const list = Object.values(COMMANDS)
     .filter((c) => ok(c.type))
     .map((c) => c.example);
@@ -93,7 +109,7 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
     return id;
   };
   const allowedHere = (type: string, n: SyntaxNode, name: string) => {
-    if (!allowed || allowed.includes(type)) return true;
+    if (blockAllowed(allowed, type)) return true;
     fail(n, `this level doesn't use ${name}. Try: ${examplesFor(allowed).join(", ")}`);
     return false;
   };
@@ -136,8 +152,13 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
 
     const args = readArgs(call);
     const block: BlockJson = { type: cmd.type, id: idFor(stmt) };
+    if (cmd.fixed) block.fields = { ...cmd.fixed };
     if (!cmd.arg) {
       if (args.length > 0) fail(call, `${name}() doesn't need anything in the brackets.`);
+      return block;
+    }
+    if (args.length === 0 && cmd.arg.optional) {
+      block.fields = { ...block.fields, [cmd.arg.field]: cmd.arg.fallback ?? "" };
       return block;
     }
     if (args.length !== 1) {
@@ -146,11 +167,19 @@ export function pythonToBlocks(src: string, allowed: string[] | null = null): Pa
     }
     const value = readValue(args[0], cmd.arg.kind, name, cmd.example);
     if (value === null) return null;
-    block.fields = { [cmd.arg.field]: value };
+    block.fields = { ...block.fields, [cmd.arg.field]: value };
     return block;
   };
 
-  const readValue = (arg: SyntaxNode, kind: "count" | "seconds" | "song", name: string, example: string) => {
+  const readValue = (arg: SyntaxNode, kind: ArgKind, name: string, example: string) => {
+    if (kind === "degrees") {
+      const n = arg.name === "Number" ? Number(text(arg)) : NaN;
+      if (!TURN_DEGREES.includes(n)) {
+        fail(arg, `${name} turns by 45, 90, 135, 180, 225, 270, 315 or 360, like ${name}(45)`);
+        return null;
+      }
+      return String(n);
+    }
     if (kind === "song") {
       const song = arg.name === "String" ? text(arg).slice(1, -1) : null;
       const match = SONGS.find(([label]) => label === song);

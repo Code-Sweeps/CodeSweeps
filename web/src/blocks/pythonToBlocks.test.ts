@@ -75,11 +75,24 @@ describe("advanced mode: Python back to blocks", () => {
     expect(messages("turn_left()\nmove_forward(")[0]).toMatch(/^Line 2: something isn't finished/);
     expect(messages("move_forward(20)")[0]).toMatch(/whole number from 1 to 10/);
     expect(messages("move_forward()")[0]).toMatch(/needs one thing/);
-    expect(messages("turn_left(3)")[0]).toMatch(/doesn't need anything/);
+    expect(messages("turn_left(3)")[0]).toMatch(/turns by 45, 90, 135/);
+    expect(messages("turn_right(30)")[0]).toMatch(/turns by 45, 90, 135/);
+    expect(messages("play_song('happy', 2)")[0]).toMatch(/needs one thing/);
     expect(messages("wait(0.3)")[0]).toMatch(/seconds from 0.5 to 10/);
     expect(messages("play_song('jazz')")[0]).toMatch(/pick a song: 'happy'/);
     expect(messages("x = 5")[0]).toMatch(/only knows robot commands and for loops/);
     expect(messages("for i in [1, 2]:\n    turn_left()")[0]).toMatch(/a loop looks like this/);
+  });
+
+  it("turns by 90 degrees unless told otherwise", () => {
+    const code = compilePython("turn_left()\nturn_right(45)\nturn_left(360)\n").program;
+    expect(code).toContain("turn(-1, 90);");
+    expect(code).toContain("turn(1, 45);");
+    expect(code).toContain("turn(-1, 360);");
+  });
+
+  it("old levels that list turn_left / turn_right still allow turns", () => {
+    expect(messages("turn_right(45)\nturn_left()", ["move_forward", "turn_left", "turn_right"])).toEqual([]);
   });
 
   it("keeps to the blocks a level allows", () => {

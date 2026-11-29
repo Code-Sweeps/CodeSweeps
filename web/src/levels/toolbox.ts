@@ -1,4 +1,4 @@
-import { START_BLOCK } from "../blocks/blocks";
+import { START_BLOCK, blockAllowed } from "../blocks/blocks";
 import { toolbox } from "../blocks/toolbox";
 
 /**
@@ -7,11 +7,10 @@ import { toolbox } from "../blocks/toolbox";
  */
 export function toolboxFor(allowed: string[] | null) {
   if (!allowed) return toolbox;
-  const keep = new Set([START_BLOCK, ...allowed]);
   return {
     ...toolbox,
     contents: toolbox.contents
-      .map((cat) => ({ ...cat, contents: cat.contents.filter((b) => keep.has(b.type)) }))
+      .map((cat) => ({ ...cat, contents: cat.contents.filter((b) => b.type === START_BLOCK || blockAllowed(allowed, b.type)) }))
       .filter((cat) => cat.contents.length > 0),
   };
 }

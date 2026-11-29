@@ -32,6 +32,12 @@ function defineGenerators(): void {
   g.forBlock["move_backward"] = (b) => `move_backward(${Number(b.getFieldValue("STEPS"))})\n`;
   g.forBlock["turn_left"] = () => "turn_left()\n";
   g.forBlock["turn_right"] = () => "turn_right()\n";
+  // A quarter turn stays turn_right(), like before; other sizes show the degrees.
+  g.forBlock["turn"] = (b) => {
+    const name = b.getFieldValue("DIR") === "L" ? "turn_left" : "turn_right";
+    const deg = Number(b.getFieldValue("DEG"));
+    return deg === 90 ? `${name}()\n` : `${name}(${deg})\n`;
+  };
   g.forBlock["play_song"] = (b) => `play_song(${g.quote_(songName(b.getFieldValue("SONG")))})\n`;
   g.forBlock["wait_seconds"] = (b) => `wait(${Number(b.getFieldValue("SECONDS"))})\n`;
   g.forBlock["repeat_times"] = (b, gen) => {

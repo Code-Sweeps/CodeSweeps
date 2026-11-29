@@ -17,8 +17,7 @@ export const toolbox = {
       contents: [
         { kind: "block", type: "move_forward" },
         { kind: "block", type: "move_backward" },
-        { kind: "block", type: "turn_left" },
-        { kind: "block", type: "turn_right" },
+        { kind: "block", type: "turn" },
       ],
     },
     {
@@ -57,7 +56,7 @@ export const starterProgram = {
                 block: {
                   type: "move_forward",
                   fields: { STEPS: 3 },
-                  next: { block: { type: "turn_right" } },
+                  next: { block: { type: "turn", fields: { DIR: "R", DEG: "90" } } },
                 },
               },
             },
