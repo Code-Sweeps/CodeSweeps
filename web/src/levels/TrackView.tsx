@@ -67,7 +67,7 @@ export default function TrackView({
           <polyline
             points={toPts(path)}
             fill="none"
-            stroke="#dbeafe"
+            stroke="#dcebff"
             strokeWidth={toleranceMm * 2}
             strokeLinejoin="round"
             strokeLinecap="round"
@@ -75,13 +75,13 @@ export default function TrackView({
           <polyline
             points={toPts(path)}
             fill="none"
-            stroke="#3b82f6"
+            stroke="#7aa2ec"
             strokeWidth={14}
             strokeDasharray="40 30"
             strokeLinejoin="round"
           />
           {dots.map((d, i) => (
-            <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#1d4ed8" />
+            <circle key={i} cx={sx(d)} cy={sy(d)} r={16} fill="#4f74c4" />
           ))}
           {end && (
             <text
@@ -102,7 +102,7 @@ export default function TrackView({
         cy={0}
         r={60}
         fill="none"
-        stroke="#16a34a"
+        stroke="#3fae6a"
         strokeWidth={14}
       />
 
@@ -111,7 +111,7 @@ export default function TrackView({
         <polyline
           points={toPts(trail)}
           fill="none"
-          stroke={offTrack ? "#dc2626" : "#f97316"}
+          stroke={offTrack ? "#e07272" : "#f2a65a"}
           strokeWidth={22}
           strokeLinejoin="round"
           strokeLinecap="round"
@@ -125,9 +125,9 @@ export default function TrackView({
             cx={sx(pose)}
             cy={sy(pose)}
             r={ROBOT_RADIUS}
-            fill={offTrack ? "#fecaca" : "#e2e8f0"}
+            fill={offTrack ? "#ffe0e0" : "#e2e8f0"}
             fillOpacity={0.5}
-            stroke={offTrack ? "#dc2626" : "#334155"}
+            stroke={offTrack ? "#e07272" : "#334155"}
             strokeWidth={14}
           />
           <line
@@ -135,7 +135,7 @@ export default function TrackView({
             y1={sy(pose)}
             x2={sx(nose)}
             y2={sy(nose)}
-            stroke={offTrack ? "#dc2626" : "#334155"}
+            stroke={offTrack ? "#e07272" : "#334155"}
             strokeWidth={24}
             strokeLinecap="round"
           />
