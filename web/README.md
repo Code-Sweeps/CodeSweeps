@@ -15,7 +15,7 @@ npm run build    # typecheck + production build
 ```
 
 The app connects to the robot by itself when it opens, at `ws://roomba.local/ws`
-(the robot link in `firmware-idf/`). Programs still run in the simulator until
+(the robot link in `firmware/`). Programs still run in the simulator until
 you choose **Real robot** in **Teacher corner**. If `roomba.local` isn't found,
 type the robot's IP address there, or open `http://localhost:5173/?robot=<esp32-ip>`.
 

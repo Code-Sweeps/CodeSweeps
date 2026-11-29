@@ -3,4 +3,5 @@ sdkconfig
 sdkconfig.old
 managed_components/
 .vscode/
+# The earlier firmware kept the Wi-Fi password here. Stay ignored so an old copy is never committed.
 main/secrets.h

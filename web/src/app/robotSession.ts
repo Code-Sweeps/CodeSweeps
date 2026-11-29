@@ -72,7 +72,7 @@ export function useTarget(): Target {
 // ---------------------------------------------------------------- the address
 
 /**
- * The robot's link (firmware-idf): it announces itself on the Wi-Fi as
+ * The robot's link (firmware): it announces itself on the Wi-Fi as
  * roomba.local, whatever IP the hotspot gives it, so nobody types an address.
  */
 export const DEFAULT_ESP32_URL = "ws://roomba.local/ws";

@@ -21,7 +21,7 @@ Replaces the ESP32 in the topology: the web app's robot link (`web/src/robot/wsR
 to it exactly as it would to the firmware.
 
 ```bash
-npm run fake-esp32            # ws://localhost:81, the firmware's port
+npm run fake-esp32            # ws://localhost:81
 npm run fake-esp32 -- 8181    # another port
 ```
 

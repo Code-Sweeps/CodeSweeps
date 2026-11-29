@@ -244,38 +244,17 @@ From the [iRobot Roomba 600 Open Interface Spec](https://anrg.usc.edu/ee579/spri
 
 ## 📡 Firmware
 
-The repo has two ESP-IDF v5 firmware trees for the ESP32-S3:
-
-<table>
-<tr>
-<td width="50%" valign="top">
-
-**[`firmware/`](firmware/README.md): the smartboard bridge**
-<img alt="Built" src="https://img.shields.io/badge/-built-6fdcae?style=flat-square">
-
-- Joins Wi-Fi and serves the robot link at `ws://<ip>:81`
-- Puts the Roomba in Safe mode when the tab connects
-- Streams bumps + encoders from the Roomba's sensor stream
-- **500 ms watchdog**: wheels stop if commands stop, if the tab disconnects, or on a cliff / wheel drop
-- Loads the web app's songs onto the Roomba
-- Host unit tests (`make -C firmware/test`, with ASan/UBSan) for the protocol, watchdog, stream, OI and link code
-
-</td>
-<td width="50%" valign="top">
-
-**[`firmware-idf/`](firmware-idf/README.md): bring-up + Wi-Fi test page**
+One ESP-IDF v5 project for the ESP32-S3: [`firmware/`](firmware/README.md)
 <img alt="Built" src="https://img.shields.io/badge/-built-6fdcae?style=flat-square">
 
 - Serial console: `init`, `f` / `b` / `l` / `r`, `speed`, `beep`, `song`, `status`, `dryrun`
-- Saves Wi-Fi from the console; serves `ws://roomba.local/ws` and a **test page** at `http://roomba.local/`
-- Same JSON contract and 500 ms watchdog as `firmware/`
-- Plays long songs (ids 4–8) a part at a time, to get around the Roomba's 16-note song limit
+- Saves Wi-Fi from the console; serves the robot link at `ws://roomba.local/ws` and a **test page** at `http://roomba.local/`
 - The web app finds it **by itself** at `ws://roomba.local/ws` when it opens
+- Puts the Roomba in Safe mode when the tab connects, and sends bumps + encoders back
+- **500 ms watchdog**: wheels stop if commands stop or the tab disconnects
+- Plays long songs (ids 4–8) a part at a time, to get around the Roomba's 16-note song limit
 - Without the RX wire, sends estimated wheel counts (marked `"estimated": true`) so moves still finish
-
-</td>
-</tr>
-</table>
+- Host unit tests for the link code (`make -C firmware/test`, with ASan/UBSan)
 
 ## 💻 The smartboard web app
 
@@ -323,8 +302,7 @@ Everything below is merged into `main` today. Six of us built it during the hack
 <th align="left">What exists</th>
 <th align="left">PRs</th>
 </tr>
-<tr><td><b>Robot link</b></td><td>ESP-IDF firmware: Wi-Fi, WebSocket command link, watchdog, sensor stream, songs, safe-mode fix, GPIO 21/42 pin move</td><td>#30 #51 #53 #55 #61 #62 #63</td></tr>
-<tr><td><b>Bring-up firmware</b></td><td>Console, Wi-Fi from the console, <code>roomba.local</code> test page, long songs played in parts, estimated wheel counts without the RX wire; the web app now connects to it at <code>roomba.local</code> by itself</td><td>#77 #93 #99</td></tr>
+<tr><td><b>Robot link</b></td><td>ESP-IDF firmware: console, Wi-Fi from the console, WebSocket command link, watchdog, sensor data, songs (long ones played in parts), <code>roomba.local</code> test page, estimated wheel counts without the RX wire, GPIO 21/42 pin move; the web app connects to it at <code>roomba.local</code> by itself. An earlier bridge firmware was replaced by this one</td><td>#30 #51 #53 #55 #61 #62 #63 #77 #93 #99</td></tr>
 <tr><td><b>Blocks</b></td><td>Blockly editor and runtime with a fake robot; 45° turns and diagonal steps; Python <i>advanced mode</i> that converts both ways</td><td>#28 #56 #73 #76</td></tr>
 <tr><td><b>Simulator + robot link</b></td><td>In-browser simulator and real-robot link behind one interface; run controls; teacher chooses which one runs</td><td>#49 #69</td></tr>
 <tr><td><b>Levels</b></td><td>Path-following levels judged by odometry, level maker, ranges, bell spots, required repeats, star goal, hints, locked answers</td><td>#46 #47 #65 #68 #79 #82</td></tr>
@@ -384,12 +362,11 @@ In **Teacher corner**, choose **Real robot** and connect to `localhost`.
 <summary><b>3 · Flash the ESP32-S3</b> <sub>(ESP-IDF v5)</sub></summary>
 
 ```bash
-cp firmware/main/secrets.example.h firmware/main/secrets.h   # add your 2.4 GHz Wi-Fi name and password
 cd firmware
 idf.py set-target esp32s3 && idf.py build && idf.py -p /dev/cu.usbmodemXXXX flash monitor
 ```
 
-Plug into the board's **USB** port (not "UART"). Take the Roomba off the dock, press **CLEAN** once, then open `http://localhost:5173/?robot=<esp32-ip>`. Firmware host tests: `make -C firmware/test`. VS Code steps are in [firmware/README.md](firmware/README.md).
+Plug into the board's **USB** port (not "UART"). At the `roomba>` prompt, save your 2.4 GHz Wi-Fi once with `wifi <name> <password>`. Take the Roomba off the dock, press **CLEAN** once, then open the web app: it finds the robot at `roomba.local` by itself (or open `http://localhost:5173/?robot=<esp32-ip>`). Firmware host tests: `make -C firmware/test`. VS Code steps are in [firmware/README.md](firmware/README.md).
 
 </details>
 
@@ -741,8 +718,7 @@ flowchart LR
 
 ```text
 web/            React 19 + Vite smartboard app: blocks, runtime, levels, teach, vision, simulator
-firmware/       ESP-IDF smartboard bridge (WebSocket :81, watchdog, sensor stream) + host tests
-firmware-idf/   ESP-IDF bring-up firmware: console, Wi-Fi, roomba.local test page, long songs
+firmware/       ESP-IDF firmware: console, Wi-Fi, robot link + test page at roomba.local, watchdog, songs, host tests
 relay/          Node relay: phone HTTPS capture → loopback WebSocket for the tab
 recorder/       Go run-record server (in memory only)
 shared/         Contracts and stubs, including a fake ESP32 + Roomba

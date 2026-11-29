@@ -3,7 +3,7 @@
 // same 500 ms watchdog, so the web app's robot link can be tested with no hardware.
 //
 //   cd shared && npm install
-//   npm run fake-esp32            # listens on ws://localhost:81, like the firmware
+//   npm run fake-esp32            # listens on ws://localhost:81
 //   npm run fake-esp32 -- 8181    # another port
 //
 // Keys while running: b = bump both, l = bump left, r = bump right,
