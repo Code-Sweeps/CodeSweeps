@@ -1264,18 +1264,17 @@ svg.track {
 /* ---- Blockly, matched to the floor ---- */
 .blocklyToolbox {
   border-right: var(--line);
-  padding: 12px 10px;
+  padding: 4px 0;
 }
-/* Each category is a big, finger-sized row with space around it, for the smartboard. */
+/* Each category is a full-width row, with a little space above and below so they are easier to tap. */
 .blocklyToolboxCategoryContainer {
-  margin-bottom: 10px;
+  margin: 6px 0;
 }
 .blocklyToolboxCategory {
   display: flex;
   align-items: center;
-  min-height: 56px;
-  padding: 0 18px 0 12px;
-  border-radius: 14px;
+  min-height: 38px;
+  padding: 0 14px 0 10px;
   background: var(--paper);
   cursor: pointer;
 }
@@ -1285,7 +1284,7 @@ svg.track {
 .blocklyToolboxCategoryLabel,
 .blocklyTreeLabel {
   font-family: "Lexend Variable", "Lexend", system-ui, sans-serif !important;
-  font-size: 22px !important;
+  font-size: 19px !important;
   font-weight: 700;
   color: var(--ink) !important;
 }
