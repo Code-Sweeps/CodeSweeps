@@ -77,6 +77,21 @@ How the link behaves:
 - **No `init` needed.** Connecting sends Start + Safe automatically.
 - The password is stored unencrypted in the ESP32's flash, so use a hotspot or router just for the kit.
 
+## Camera stream
+
+If the OV2640 camera is plugged in, the ESP32 streams it over Wi-Fi on its own port, so video never delays a drive or stop command. If there's no camera, it prints `camera: not found` and everything else still works.
+
+| Address | What you get |
+|---|---|
+| `ws://roomba.local:81/camera` | One binary WebSocket message per JPEG frame: 320x240, about 10 per second, up to 3 viewers |
+| `http://roomba.local:81/capture` | A single JPEG (try `curl -o frame.jpg http://roomba.local:81/capture`) |
+
+The test page at `http://roomba.local/` shows the feed above the drive buttons. The `camera` command shows the frame rate and how many are watching. It only captures while someone is watching.
+
+Frames are held in memory only while being sent. Nothing is saved, to flash or to the SD card, which keeps to the privacy rules in [OVERVIEW.md](../OVERVIEW.md#privacy). The phone camera from the overview is still an option: this is the same kind of feed (small JPEGs over a WebSocket), so the vision code can read either.
+
+Camera pins (Freenove ESP32-S3 layout): XCLK 15, SIOD 4, SIOC 5, D0–D7 = 11, 9, 8, 10, 12, 18, 17, 16, VSYNC 6, HREF 7, PCLK 13. That's why GPIO 17/18 couldn't be used for the Roomba.
+
 ## Troubleshooting
 
 - **No sound from `beep` and `f` does nothing:** the Roomba isn't receiving. Check, in order:
@@ -89,6 +104,7 @@ How the link behaves:
 - **Moves stop immediately with "Passive":** the Roomba is lifted or sees a cliff. Put it flat on the floor.
 - **`wifi: can't join` with "network not found":** wrong name (it's case-sensitive), or a 5 GHz-only network.
 - **`wifi: can't join` with "wrong password?":** re-type it with `wifi <name> <password>`.
+- **`camera: not found`:** the ribbon cable isn't fully in, or its latch is open. Power off before reseating it.
 - **Build fails with "WebSocket support is off":** your `sdkconfig` is older than the Wi-Fi settings. Delete `firmware-idf/sdkconfig` and build again.
 
 ## Files
@@ -98,5 +114,6 @@ How the link behaves:
 - `main/motion.c`, `main/motion.h`: owns the wheels. Ends timed moves, stops on bumps and cliffs, reads the sensors.
 - `main/wifi.c`, `main/wifi.h`: joins the saved network, reconnects, and announces `roomba.local`.
 - `main/ws_server.c`, `main/ws_server.h`: the WebSocket robot link and the test page.
-- `main/idf_component.yml`: pulls in the `espressif/mdns` component (downloaded on the first build, needs internet once).
-- `sdkconfig.defaults`: console over USB-JTAG, WebSocket support, 4 MB flash with a 1.5 MB app partition.
+- `main/camera.c`, `main/camera.h`: the OV2640 camera and its stream on port 81.
+- `main/idf_component.yml`: pulls in the `espressif/mdns` and `espressif/esp32-camera` components (downloaded on the first build, needs internet once).
+- `sdkconfig.defaults`: console over USB-JTAG, WebSocket support, 4 MB flash with a 1.5 MB app partition, PSRAM for camera frames, more sockets for the second server.

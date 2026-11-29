@@ -146,8 +146,9 @@ static const char TEST_PAGE[] =
     "<title>Roomba test</title>"
     "<style>body{font:16px system-ui;max-width:420px;margin:2em auto;text-align:center}"
     "button{font-size:1.4em;width:4.5em;height:3em;margin:.25em;touch-action:none}"
-    "pre{text-align:left;background:#eee;padding:.6em}</style>"
-    "<h2>Roomba test</h2><p id=st>connecting...</p>"
+    "pre{text-align:left;background:#eee;padding:.6em}"
+    "#cam{width:100%;aspect-ratio:4/3;background:#222;display:block}</style>"
+    "<h2>Roomba test</h2><img id=cam alt='camera (port 81)'><p id=st>connecting...</p>"
     "<div><button data-l=150 data-r=150>&uarr;</button></div>"
     "<div><button data-l=-150 data-r=150>&larr;</button>"
     "<button id=stop>stop</button>"
@@ -168,7 +169,12 @@ static const char TEST_PAGE[] =
     "b.onpointerup=b.onpointerleave=b.onpointercancel=stop});"
     "document.getElementById('stop').onclick=stop;"
     "document.getElementById('beep').onclick=()=>send({cmd:'sound',id:0});"
-    "open()</script>";
+    "const cam=document.getElementById('cam');"
+    "function openCam(){const c=new WebSocket('ws://'+location.hostname+':81/camera');"
+    "c.binaryType='blob';"
+    "c.onmessage=e=>{const u=URL.createObjectURL(e.data);cam.onload=()=>URL.revokeObjectURL(u);cam.src=u};"
+    "c.onclose=()=>setTimeout(openCam,2000)}"
+    "open();openCam()</script>";
 
 static esp_err_t page_handler(httpd_req_t *req) {
     httpd_resp_set_type(req, "text/html");

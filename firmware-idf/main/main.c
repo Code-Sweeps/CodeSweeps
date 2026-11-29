@@ -4,6 +4,7 @@
 //   - USB: type commands at the "roomba>" prompt in the serial monitor.
 //   - Wi-Fi: the web app connects to ws://roomba.local/ws (see ws_server.h).
 //     Save the network once with: wifi <name> <password>
+// The onboard camera streams on port 81 (see camera.h).
 // Every move is timed and stops on its own. With the RX wire connected,
 // the robot also stops if a bumper is hit or it drops out of Safe mode.
 //
@@ -19,6 +20,7 @@
 #include <string.h>
 #include "esp_console.h"
 #include "esp_err.h"
+#include "camera.h"
 #include "motion.h"
 #include "roomba.h"
 #include "wifi.h"
@@ -129,6 +131,12 @@ static int cmd_beep(int argc, char **argv) {
 static int cmd_status(int argc, char **argv) {
     print_status();
     wifi_print_status();
+    camera_print_status();
+    return 0;
+}
+
+static int cmd_camera(int argc, char **argv) {
+    camera_print_status();
     return 0;
 }
 
@@ -203,6 +211,7 @@ void app_main(void) {
     add_command("status", NULL,      "Show OI mode, bumpers, wheel drops, encoders, and Wi-Fi", cmd_status);
     add_command("wifi",   "[<name> [password] | scan | forget]",
                 "Save a Wi-Fi network and join it; scan lists networks; no arguments shows the connection", cmd_wifi);
+    add_command("camera", NULL,      "Show the camera stream: frame rate and viewers", cmd_camera);
 
     printf("\nESP32 Roomba bridge ready.\n"
            "Wake the Roomba (press CLEAN once so the lights come on), then type: init\n"
@@ -210,6 +219,7 @@ void app_main(void) {
 
     ESP_ERROR_CHECK(wifi_start());
     ESP_ERROR_CHECK(ws_server_start());
+    camera_start();  // optional: prints why if there's no camera, and everything else still works
 
     ESP_ERROR_CHECK(esp_console_start_repl(repl));
 }

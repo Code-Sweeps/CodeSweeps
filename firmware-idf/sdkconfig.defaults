@@ -12,3 +12,13 @@ CONFIG_HTTPD_WS_SUPPORT=y
 # bigger than the default 1 MB app partition, so use the 1.5 MB one.
 CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
 CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Onboard OV2640 camera (camera.c). Frame buffers live in PSRAM. The Freenove
+# ESP32-S3 board has 8 MB of octal PSRAM. Boards without PSRAM still boot and
+# fall back to one buffer in internal RAM.
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_IGNORE_NOTFOUND=y
+
+# Two web servers (robot link on 80, camera on 81) need more sockets than the default 10.
+CONFIG_LWIP_MAX_SOCKETS=16
