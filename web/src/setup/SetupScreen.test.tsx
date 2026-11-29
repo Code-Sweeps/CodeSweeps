@@ -20,7 +20,7 @@ describe("robot target", () => {
 });
 
 describe("robot address", () => {
-  it("defaults to roomba.local, where firmware-idf serves its link", () => {
+  it("defaults to roomba.local, where firmware serves its link", () => {
     expect(DEFAULT_ESP32_URL).toBe("ws://roomba.local/ws");
     expect(loadUrl()).toBe(DEFAULT_ESP32_URL);
   });

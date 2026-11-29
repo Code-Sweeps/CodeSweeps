@@ -269,7 +269,7 @@ describe("WebSocket robot", () => {
   it("stops retrying when another tab takes the robot, and takes it back on connect", async () => {
     const { esp, robot } = setup();
     await connected(robot);
-    [...esp.sockets][0].drop(CLOSE_REPLACED); // what firmware-idf sends the old tab
+    [...esp.sockets][0].drop(CLOSE_REPLACED); // what firmware sends the old tab
     expect(robot.getStatus()).toBe("replaced");
     await new Promise((r) => setTimeout(r, 200)); // longer than the retry delay
     expect(robot.getStatus()).toBe("replaced");

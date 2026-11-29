@@ -1,6 +1,20 @@
+# Target chip: ESP32-S3.
+CONFIG_IDF_TARGET="esp32s3"
+
 # Run the console (printf + command prompt) over the ESP32-S3's built-in
 # USB-Serial/JTAG port: the same USB cable used for JTAG flashing.
 CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y
 
-# The smartboard tab talks to the robot over a WebSocket (main/ws_server.c).
+# Wi-Fi robot link (ws_server.c) needs WebSocket support in the HTTP server.
 CONFIG_HTTPD_WS_SUPPORT=y
+
+# Every ESP32-S3-WROOM-1 has at least 4 MB of flash. Wi-Fi makes the app
+# bigger than the default 1 MB app partition, so use the 1.5 MB one.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y
+CONFIG_PARTITION_TABLE_SINGLE_APP_LARGE=y
+
+# Skip re-calibrating the PLL at start-up. The PLL also clocks the USB port,
+# and with it on, the console went silent after a reset from USB (flash,
+# monitor). ESP-IDF says to turn it off when the bootloader is v5.2 or newer.
+# [suggested] Found on one board; not yet confirmed as the cause.
+CONFIG_ESP_SYSTEM_BBPLL_RECALIB=n
