@@ -4,7 +4,7 @@ import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
 import TrackView from "../levels/TrackView";
 import CameraView from "../frames/CameraView";
 import { generateProgram } from "../blocks/blocks";
-import { starterProgram } from "../blocks/toolbox";
+import { TEACH_BUTTON, starterProgram } from "../blocks/toolbox";
 import { emptyProgram, toolboxFor } from "../levels/toolbox";
 import { DEFAULT_CONFIG, ProgramRunner, type RunStatus } from "../runtime/runtime";
 import { createFakeRobot, type FakeRobot, type Pose } from "../robot/fakeRobot";
@@ -13,8 +13,10 @@ import { pathMm, rangeOf, toleranceMm } from "../levels/levels";
 import { PathTracker, type Pt } from "../levels/pathTracker";
 import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
-import { usePhoneVision } from "../vision/usePhoneVision";
-import { href } from "./routes";
+import { onPrediction, runOverlay, useLabels, useVisionStatus, useVisionView } from "../vision";
+import { linkBlocks } from "../teach/linkBlocks";
+import { recallFreePlay, rememberFreePlay } from "./freePlay";
+import { go, href } from "./routes";
 import { kidsTheme } from "./blocklyTheme";
 import Confetti from "./Confetti";
 
@@ -76,6 +78,8 @@ interface Props {
 export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const { fake, robot } = getSession();
   const workspaceRef = useRef<Blockly.WorkspaceSvg | null>(null);
+  /** Stops the block menu following the taught objects, for the workspace that is going away. */
+  const unlinkRef = useRef<(() => void) | null>(null);
   const [status, setStatus] = useState<RunStatus>("idle");
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<string[]>([]);
@@ -87,7 +91,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [showHint, setShowHint] = useState(false);
   const [fontLoaded, setFontLoaded] = useState(false);
   const [wins, setWins] = useState(0); // replays the confetti on each win
-  const vision = usePhoneVision();
+  // The robot looks for taught variables while this page is open and at least
+  // one has been taught. Boxes go on the camera; the readout says what it sees.
+  const labels = useLabels();
+  const seeing = useVisionView("run", labels.length > 0);
+  const vision = useVisionStatus();
 
   useEffect(() => {
     let alive = true;
@@ -103,15 +111,21 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
   const [runner] = useState(
     () =>
-      new ProgramRunner(robot, {
-        onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
-        onStatus: (s, m) => {
-          setStatus(s);
-          setMessage(m ?? "");
-          runningRef.current = s === "running";
-          if (s === "finished") judgeFinish();
+      new ProgramRunner(
+        robot,
+        {
+          onHighlight: (id) => workspaceRef.current?.highlightBlock(id),
+          onStatus: (s, m) => {
+            setStatus(s);
+            setMessage(m ?? "");
+            runningRef.current = s === "running";
+            if (s === "finished") judgeFinish();
+          },
         },
-      }),
+        {},
+        // What the robot sees, for the "when I see" and "if I see" blocks.
+        { onPrediction },
+      ),
   );
 
   function judgeFinish() {
@@ -138,6 +152,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
   // Stop the robot when leaving the page.
   useEffect(() => () => runner.stop(), [runner]);
+  useEffect(() => () => unlinkRef.current?.(), []);
 
   // Follow the robot: update the pose, the trail, and check the path.
   useEffect(() => {
@@ -181,11 +196,25 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
         });
       }
       resetAttempt();
-      ws.updateToolbox(toolboxFor(level ? level.blocks : null));
       ws.clear();
-      Blockly.serialization.workspaces.load(level ? emptyProgram : starterProgram, ws);
+      // Free play picks up where the kid left off, such as after teaching the robot an object.
+      Blockly.serialization.workspaces.load(level ? emptyProgram : (recallFreePlay() ?? starterProgram), ws);
+      // The Seeing menu's button goes to the Teach page.
+      ws.registerButtonCallback(TEACH_BUTTON, () => go({ page: "teach" }));
+      // The block menu, with a ready-made "when I see" for each taught object,
+      // kept up to date as objects are taught or forgotten.
+      unlinkRef.current?.();
+      unlinkRef.current = linkBlocks(ws, { toolbox: (taught) => toolboxFor(level ? level.blocks : null, taught) });
     },
     [level, resetAttempt],
+  );
+
+  /** Leaving free play: keep the blocks for when the kid comes back. */
+  const onDispose = useCallback(
+    (ws: Blockly.WorkspaceSvg) => {
+      if (!level) rememberFreePlay(Blockly.serialization.workspaces.save(ws));
+    },
+    [level],
   );
 
   const run = () => {
@@ -209,19 +238,19 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
           {level ? (
             <>
               <span className="toolbar-level">{level.custom ? "Class level" : `Level ${level.id}`}</span>
-              <strong>
-                {vision.target ? `Straight to the ${vision.target.label}` : level.title}
-              </strong>
+              <strong>{level.title}</strong>
               {range && <span className={`chip chip-${range.id}`}>{range.name}</span>}
             </>
           ) : (
-            <strong>
-              {vision.target
-                ? `Target locked: ${vision.goalIcon} ${vision.target.label}`
-                : "Free play"}
-            </strong>
+            <strong>Free play</strong>
           )}
         </div>
+        {/* Teaching makes a variable. The kid comes back here to code with it. */}
+        {!level && (
+          <a className="btn btn-teach" href={href({ page: "teach" })}>
+            📷 Teach the robot
+          </a>
+        )}
         <span className={`status status-${status}`}>{STATUS_TEXT[status]}</span>
         <button className="btn btn-run" onClick={run} disabled={status === "running"}>
           ▶ Run
@@ -232,18 +261,20 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       </div>
 
       <main className="main">
-        {fontLoaded ? <BlocklyWorkspace onReady={onReady} options={WORKSPACE_OPTIONS} /> : <div className="blockly-area" />}
+        {fontLoaded ? (
+          <BlocklyWorkspace onReady={onReady} onDispose={onDispose} options={WORKSPACE_OPTIONS} />
+        ) : (
+          <div className="blockly-area" />
+        )}
 
         <aside className="panel">
           <div className="panel-goal">
             <p className="instructions">
               {level
-                ? vision.target
-                  ? `Drive to the ${vision.goalIcon} ${vision.target.label} on the map. That is your target.`
-                  : `${level.instructions} Point the phone at a classroom object to set the target.`
-                : vision.target
-                  ? `Target locked: ${vision.goalIcon} ${vision.target.label}`
-                  : "Build anything you like! Point the phone at an object to set a target."}
+                ? level.instructions
+                : labels.length > 0
+                  ? "Build anything you like!"
+                  : "Build anything you like! To use the Seeing blocks, teach the robot an object first."}
             </p>
             {level?.bonusBlocks !== undefined && (
               <p className="bonus-goal">⭐ Bonus: use {level.bonusBlocks} blocks or fewer</p>
@@ -258,32 +289,32 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               pose={pose}
               trail={trail}
               offTrack={offTrack}
-              goalIcon={vision.goalIcon}
             />
-            <CameraView boxes={vision.boxes} />
+            <CameraView overlay={runOverlay(seeing)} />
           </div>
 
           <p className="vision-readout" aria-live="polite">
-            {!vision.ready && !vision.error && "Loading YOLOv8…"}
-            {vision.error && `Vision: ${vision.error}`}
-            {vision.ready && !vision.error && vision.target && (
+            {vision.status === "error" ? (
+              `Vision: ${vision.error}`
+            ) : labels.length === 0 ? (
               <>
-                Target {vision.goalIcon} {vision.target.label} (
-                {Math.round(vision.confidence * 100)}%) — boxed in the camera, drive to it on the
-                track
+                The robot hasn&apos;t learned any objects yet. <a href={href({ page: "teach" })}>Teach it one</a>.
               </>
-            )}
-            {vision.ready && !vision.error && !vision.target && (
+            ) : !seeing ? (
+              "Getting the robot's eyes ready…"
+            ) : seeing.prediction.variable ? (
               <>
-                Hold a classroom object in view (bottle, cup, book, backpack, laptop…). YOLOv8 draws
-                a box when it locks on.
+                Robot sees: <code>{seeing.prediction.variable}</code> ({Math.round(seeing.prediction.confidence * 100)}
+                %)
               </>
+            ) : (
+              "Robot sees: nothing"
             )}
           </p>
 
           {result && (
             <div className="result-wrap">
-              <ResultBanner result={result} goalIcon={vision.goalIcon} />
+              <ResultBanner result={result} />
               {result.kind === "success" && <Confetti burst={wins} />}
             </div>
           )}
@@ -335,13 +366,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   );
 }
 
-function ResultBanner({
-  result,
-  goalIcon,
-}: {
-  result: NonNullable<Result>;
-  goalIcon: string;
-}) {
+function ResultBanner({ result }: { result: NonNullable<Result> }) {
   if (result.kind === "success") {
     return (
       <div className="result result-success">
@@ -366,7 +391,7 @@ function ResultBanner({
   }
   return (
     <div className="result result-fail">
-      <strong>So close! The robot didn't reach the {goalIcon}.</strong>
+      <strong>So close! The robot didn't reach the ⭐.</strong>
       <span>Check how many steps each part of the path needs.</span>
     </div>
   );

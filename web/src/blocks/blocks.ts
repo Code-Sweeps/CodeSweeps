@@ -1,5 +1,6 @@
 import * as Blockly from "blockly";
 import { javascriptGenerator } from "blockly/javascript";
+import { listLabels } from "../vision";
 
 // Kid-facing blocks. Each one generates a call to a function the runtime
 // provides inside the interpreter (see runtime/runtime.ts):
@@ -7,12 +8,16 @@ import { javascriptGenerator } from "blockly/javascript";
 //   turn(dir)      1 = right, -1 = left, 90 degrees
 //   playSong(id)   song ids agreed with the hardware team
 //   wait(seconds)
+//   onSee(name, fn)   run fn when the robot sees a taught object
+//   seesNow(name)     true while the robot sees it
+//   __events()        runs waiting onSee functions; called before every block
 
 export const COLOURS = {
   events: "#FFBF00",
   move: "#4C97FF",
   sound: "#CF63CF",
   control: "#FFAB19",
+  see: "#0FBD8C",
 } as const;
 
 /** Song ids must match what the ESP32 firmware loads onto the Roomba. */
@@ -24,6 +29,54 @@ export const SONGS: [string, string][] = [
 ];
 
 export const START_BLOCK = "when_run";
+export const WHEN_I_SEE = "when_i_see";
+export const IF_I_SEE = "if_i_see";
+
+/** Shown in a Seeing dropdown before anything is taught. Its value is "". */
+const NOTHING_TAUGHT = "(teach something first)";
+
+// Where the Seeing dropdowns get their names: the objects taught on the Teach
+// page. Tests replace it.
+let taughtObjects: () => string[] = () => listLabels().map((l) => l.name);
+export function setTaughtObjects(source: () => string[]): void {
+  taughtObjects = source;
+}
+
+/**
+ * The choices in a Seeing dropdown: every taught object, read each time the
+ * dropdown opens. A name the block still uses stays in the list after that
+ * object is deleted, so deleting never rewrites a kid's program.
+ */
+function objectOptions(this: Blockly.FieldDropdown): Blockly.MenuOption[] {
+  const names = [...taughtObjects()];
+  const current = this.getValue();
+  if (current && !names.includes(current)) names.push(current);
+  // Blockly needs at least one option, hence the placeholder.
+  return names.length > 0 ? names.map((n): Blockly.MenuOption => [n, n]) : [[NOTHING_TAUGHT, ""]];
+}
+
+/**
+ * A dropdown of taught objects. A stock dropdown refuses any value that is not
+ * in its list when it is set, which would rename the object in a saved program
+ * if that object has since been forgotten. This one keeps whatever name it is
+ * given; linkBlocks puts a warning on blocks whose object is not taught.
+ */
+class ObjectDropdown extends Blockly.FieldDropdown {
+  constructor() {
+    super(objectOptions);
+  }
+
+  protected override doClassValidation_(newValue?: string): string | null {
+    return typeof newValue === "string" ? newValue : null;
+  }
+
+  protected override doValueUpdate_(newValue: string): void {
+    // Rebuild the list with the new name in it, so the block shows that name.
+    this.value_ = newValue;
+    this.getOptions(false);
+    super.doValueUpdate_(newValue);
+  }
+}
 
 let defined = false;
 
@@ -104,9 +157,44 @@ export function defineBlocks(): void {
     },
   ]);
 
+  // The Seeing blocks. Their dropdowns are filled when opened, so they are
+  // defined in code instead of JSON.
+  Blockly.Blocks[WHEN_I_SEE] = {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField("👁 when I see")
+        .appendField<string>(new ObjectDropdown(), "OBJECT");
+      this.setNextStatement(true);
+      this.setColour(COLOURS.see);
+      this.setTooltip("Runs the blocks below when the robot sees this object.");
+    },
+  };
+  Blockly.Blocks[IF_I_SEE] = {
+    init(this: Blockly.Block) {
+      this.appendDummyInput()
+        .appendField("👁 if I see")
+        .appendField<string>(new ObjectDropdown(), "OBJECT");
+      this.appendStatementInput("DO");
+      this.appendDummyInput().appendField("else");
+      this.appendStatementInput("ELSE");
+      this.setPreviousStatement(true);
+      this.setNextStatement(true);
+      this.setColour(COLOURS.see);
+      this.setTooltip("Does the first blocks if the robot sees this object right now, the others if not.");
+    },
+  };
+
   const g = javascriptGenerator;
 
   g.forBlock[START_BLOCK] = () => "";
+  // A "when I see" stack becomes a function in generateProgram, not inline code.
+  g.forBlock[WHEN_I_SEE] = () => "";
+  g.forBlock[IF_I_SEE] = (b, gen) => {
+    const name = JSON.stringify(String(b.getFieldValue("OBJECT") ?? ""));
+    const yes = gen.statementToCode(b, "DO");
+    const no = gen.statementToCode(b, "ELSE");
+    return `if (seesNow(${name})) {\n${yes}} else {\n${no}}\n`;
+  };
   g.forBlock["move_forward"] = (b) => `moveSteps(${Number(b.getFieldValue("STEPS"))});\n`;
   g.forBlock["move_backward"] = (b) => `moveSteps(${-Number(b.getFieldValue("STEPS"))});\n`;
   g.forBlock["turn_left"] = () => "turn(-1);\n";
@@ -120,21 +208,37 @@ export function defineBlocks(): void {
     return `for (var ${i} = 0; ${i} < ${times}; ${i}++) {\n${body}}\n`;
   };
 
-  // Every block announces itself before it runs, so the UI can light it up.
-  g.STATEMENT_PREFIX = "highlightBlock(%1);\n";
-  g.addReservedWords("highlightBlock,moveSteps,turn,playSong,wait");
+  // Before every block: run any "when I see" that is waiting, then announce
+  // the block so the UI can light it up.
+  g.STATEMENT_PREFIX = "__events();\nhighlightBlock(%1);\n";
+  g.addReservedWords("highlightBlock,moveSteps,turn,playSong,wait,onSee,seesNow,__events");
 }
 
 /**
- * Turn the workspace into code. Only blocks attached under a
- * "when Run is pressed" block run; loose blocks are ignored.
+ * Turn the workspace into code. Only blocks under a hat run: "when Run is
+ * pressed" or "when I see". Loose blocks are ignored.
+ *
+ * Each "when I see" stack becomes a function registered with `onSee`, ahead of
+ * the main program, so it is already listening during the first move.
  */
 export function generateProgram(workspace: Blockly.Workspace): string {
   defineBlocks();
-  const starts = workspace.getTopBlocks(true).filter((b) => b.type === START_BLOCK);
-  if (starts.length === 0) return "";
+  const tops = workspace.getTopBlocks(true);
+  const starts = tops.filter((b) => b.type === START_BLOCK);
+  // A hat with no object chosen, or with nothing under it, has nothing to do.
+  const sightings = tops.filter((b) => b.type === WHEN_I_SEE && b.getFieldValue("OBJECT") && b.getNextBlock());
+  if (starts.length === 0 && sightings.length === 0) return "";
+
   const g = javascriptGenerator;
   g.init(workspace);
-  const code = starts.map((b) => g.blockToCode(b)).join("\n");
-  return g.finish(typeof code === "string" ? code : "");
+  const handlers = sightings.map((hat, i) => {
+    const body = String(g.blockToCode(hat.getNextBlock()));
+    const lit = `highlightBlock(${g.quote_(hat.id)});\n`;
+    return (
+      `function on_see_${i}() {\n${g.prefixLines(lit + body, g.INDENT)}}\n` +
+      `onSee(${JSON.stringify(String(hat.getFieldValue("OBJECT")))}, on_see_${i});\n`
+    );
+  });
+  const main = starts.map((b) => g.blockToCode(b)).join("\n");
+  return g.finish([...handlers, typeof main === "string" ? main : ""].join("\n"));
 }

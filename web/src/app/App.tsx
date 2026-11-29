@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import HomePage from "./HomePage";
 import PlayPage from "./PlayPage";
+import TeachPanel from "../teach/TeachPanel";
 import TeacherCorner from "../levels/TeacherCorner";
 import LevelMaker from "../levels/LevelMaker";
 import { LEVELS } from "../levels/levels";
@@ -51,6 +52,8 @@ export default function App() {
         />
       );
     }
+  } else if (route.page === "teach") {
+    page = <TeachPanel />;
   } else if (route.page === "teacher") {
     page = <TeacherCorner levels={customLevels} onChange={refreshCustom} />;
   } else {
@@ -84,7 +87,8 @@ export default function App() {
           <a className={active === "home" || active === "play" ? "active" : ""} href={href({ page: "home" })}>
             Levels
           </a>
-          <a className={active === "free" ? "active" : ""} href={href({ page: "free" })}>
+          {/* Teaching is part of free play: its button there opens the Teach page. */}
+          <a className={active === "free" || active === "teach" ? "active" : ""} href={href({ page: "free" })}>
             Free play
           </a>
           <a className={active === "teacher" ? "active" : ""} href={href({ page: "teacher" })}>

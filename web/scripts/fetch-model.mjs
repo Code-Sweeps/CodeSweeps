@@ -1,67 +1,78 @@
 /**
- * Download offline models for vision:
- * - MobileNet v2 alpha 0.5 (optional / legacy classify)
- * - YOLOv8n ONNX (handheld detection + boxes)
- * - onnxruntime-web wasm bits into public/ort/
+ * Download the vision models once, so the kit works with no internet:
+ * - Hand Landmarker (finds the hand holding the object)
+ * - EfficientDet-Lite0 (boxes round things)
+ * - MobileNetV3-Large embedder (turns a crop into a feature vector)
+ * and copy the MediaPipe WebAssembly runtime next to them.
  *
  * Run once: npm run fetch-model
  */
-import { cp, mkdir, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+const OUT = path.join(ROOT, "public", "models", "mediapipe");
+const BASE = "https://storage.googleapis.com/mediapipe-models";
 
-async function fetchBytes(url) {
+// Pinned versions and checksums: a changed or damaged download fails loudly
+// instead of quietly changing what the robot sees.
+const MODELS = [
+  {
+    file: "hand_landmarker.task",
+    url: `${BASE}/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task`,
+    sha256: "fbc2a30080c3c557093b5ddfc334698132eb341044ccee322ccf8bcf3607cde1",
+  },
+  {
+    file: "efficientdet_lite0.tflite",
+    url: `${BASE}/object_detector/efficientdet_lite0/float16/1/efficientdet_lite0.tflite`,
+    sha256: "4b59100025bea1235a84c1038879a6cccc9f6c49f5e41144e91e74d99e780993",
+  },
+  {
+    file: "mobilenet_v3_large.tflite",
+    url: `${BASE}/image_embedder/mobilenet_v3_large/float32/1/mobilenet_v3_large.tflite`,
+    sha256: "11af3c560dfeed7737cb4c03c23bf52a8403020784192d4dea0b74862a12828d",
+  },
+];
+
+// The worker is an ES module, so it needs MediaPipe's module build of the runtime.
+const WASM_FILES = ["vision_wasm_module_internal.js", "vision_wasm_module_internal.wasm"];
+
+const sha256 = (buf) => createHash("sha256").update(buf).digest("hex");
+
+async function fetchModel({ file, url, sha256: want }) {
+  const dest = path.join(OUT, file);
+  try {
+    if (sha256(await readFile(dest)) === want) {
+      console.log(`Have ${file}`);
+      return;
+    }
+  } catch {
+    // not downloaded yet
+  }
+  console.log(`Fetching ${url}`);
   const res = await fetch(url);
   if (!res.ok) throw new Error(`${res.status} ${res.statusText} for ${url}`);
-  return Buffer.from(await res.arrayBuffer());
+  const buf = Buffer.from(await res.arrayBuffer());
+  const got = sha256(buf);
+  if (got !== want) throw new Error(`${file}: checksum ${got} does not match the pinned ${want}`);
+  await writeFile(dest, buf);
 }
 
-async function fetchMobilenet() {
-  const OUT = path.join(ROOT, "public", "models", "mobilenet_v2_0.5_224");
-  const BASE =
-    "https://tfhub.dev/google/imagenet/mobilenet_v2_050_224/classification/2";
-  await mkdir(OUT, { recursive: true });
-  const modelJsonUrl = `${BASE}/model.json?tfjs-format=file`;
-  console.log("Fetching", modelJsonUrl);
-  const modelBuf = await fetchBytes(modelJsonUrl);
-  const model = JSON.parse(modelBuf.toString("utf8"));
-  await writeFile(path.join(OUT, "model.json"), JSON.stringify(model));
-  const paths = new Set();
-  for (const w of model.weightsManifest ?? []) {
-    for (const p of w.paths ?? []) paths.add(p);
-  }
-  for (const rel of paths) {
-    console.log("Fetching", rel);
-    await writeFile(path.join(OUT, rel), await fetchBytes(`${BASE}/${rel}?tfjs-format=file`));
-  }
-  console.log(`MobileNet → ${OUT}`);
-}
-
-async function fetchYolo() {
-  const OUT = path.join(ROOT, "public", "models", "yolov8n");
-  await mkdir(OUT, { recursive: true });
-  // Small YOLOv8n ONNX used by onnxruntime-web demos (offline after fetch).
-  const url =
-    "https://cdn.jsdelivr.net/gh/Hyuto/yolov8-onnxruntime-web@master/public/model/yolov8n.onnx";
-  console.log("Fetching", url);
-  await writeFile(path.join(OUT, "yolov8n.onnx"), await fetchBytes(url));
-  console.log(`YOLOv8n → ${OUT}`);
-}
-
-async function copyOrtWasm() {
-  const src = path.join(ROOT, "node_modules", "onnxruntime-web", "dist");
-  const dest = path.join(ROOT, "public", "ort");
+async function copyWasm() {
+  const src = path.join(ROOT, "node_modules", "@mediapipe", "tasks-vision", "wasm");
+  const dest = path.join(OUT, "wasm");
   await mkdir(dest, { recursive: true });
-  await cp(src, dest, { recursive: true });
-  console.log(`onnxruntime wasm → ${dest}`);
+  for (const file of WASM_FILES) await copyFile(path.join(src, file), path.join(dest, file));
+  console.log(`MediaPipe runtime -> ${dest}`);
 }
 
 async function main() {
-  await fetchMobilenet();
-  await fetchYolo();
-  await copyOrtWasm();
+  await mkdir(OUT, { recursive: true });
+  for (const model of MODELS) await fetchModel(model);
+  await copyWasm();
+  console.log(`Models -> ${OUT}`);
 }
 
 main().catch((err) => {
