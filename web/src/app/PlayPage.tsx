@@ -15,6 +15,7 @@ import { recordProgress, type LevelProgress } from "../levels/progress";
 import type { Level } from "../levels/types";
 import { href } from "./routes";
 import { kidsTheme } from "./blocklyTheme";
+import Confetti from "./Confetti";
 
 // One level (or free play): blocks on the left, the track, camera and results
 // on the right. The robot is swapped for the real one here later; it only needs
@@ -40,14 +41,14 @@ const ORIGIN: Pose = { x: 0, y: 0, heading: 0 };
 const WORKSPACE_OPTIONS: Blockly.BlocklyOptions = {
   theme: kidsTheme,
   zoom: { controls: true, wheel: true, startScale: 1.1, maxScale: 2, minScale: 0.6 },
-  grid: { spacing: 36, length: 3, colour: "#ece4d8", snap: true },
+  grid: { spacing: 36, length: 3, colour: "#dfe5f2", snap: true },
 };
 
 // Blockly measures block text when it draws, so wait for the rounded font first.
 const fontsReady: Promise<unknown> =
   typeof document !== "undefined" && document.fonts
     ? Promise.race([
-        document.fonts.load('800 15pt "Nunito Variable"'),
+        document.fonts.load('600 15pt "Lexend Variable"'),
         new Promise((r) => setTimeout(r, 1500)),
       ])
     : Promise.resolve();
@@ -84,6 +85,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [result, setResult] = useState<Result>(null);
   const [showHint, setShowHint] = useState(false);
   const [fontLoaded, setFontLoaded] = useState(false);
+  const [wins, setWins] = useState(0); // replays the confetti on each win
 
   useEffect(() => {
     let alive = true;
@@ -116,6 +118,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       const blocks = workspaceRef.current?.getAllBlocks(false).length ?? 0;
       const bonus = level.bonusBlocks !== undefined && blocks <= level.bonusBlocks;
       setResult({ kind: "success", bonus, blocks, bonusBlocks: level.bonusBlocks });
+      setWins((w) => w + 1);
       onProgress(recordProgress(level.id, bonus));
     } else {
       setResult({ kind: "missed" });
@@ -243,7 +246,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             <CameraView />
           </div>
 
-          {result && <ResultBanner result={result} />}
+          {result && (
+            <div className="result-wrap">
+              <ResultBanner result={result} />
+              {result.kind === "success" && <Confetti burst={wins} />}
+            </div>
+          )}
           {result && result.kind !== "success" && (
             <div className="row">
               <button className="btn btn-small" onClick={resetAttempt}>
