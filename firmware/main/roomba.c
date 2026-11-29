@@ -148,11 +148,14 @@ void roomba_stop(void) {
 }
 
 bool roomba_play(int song) {
-    if (song < 0 || song >= ROOMBA_SONG_COUNT) return false;
+    const oi_song_t *tune = oi_song_by_id(song);
+    const int slot = oi_song_slot(song);
+    if (!tune || slot < 0) return false;
     uint8_t cmd[OI_MAX_COMMAND];
-    const size_t len = oi_play(cmd, song);
     lock();
-    send(cmd, len);
+    // Ids 4 to 7 are not stored at boot. Load the cue into the free slot, then play it.
+    if (slot != song) send(cmd, oi_song(cmd, slot, tune->notes, tune->count));
+    send(cmd, oi_play(cmd, slot));
     unlock();
     return true;
 }

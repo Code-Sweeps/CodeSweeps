@@ -33,9 +33,18 @@ typedef struct {
 } oi_song_t;
 
 // Songs 0 to 3, in the order of SONGS in web/src/blocks/blocks.ts:
-// happy, beep beep, victory, oh no. Slot 4 stays free.
+// happy, beep beep, victory, oh no. They are stored in those slots at boot.
+// Ids 4 to 7 (baby shark, clown horn, barbie, celebrate) are not stored:
+// oi_song_slot says to load them into the last slot when they are played.
 #define OI_SONG_COUNT 4
 extern const oi_song_t OI_SONGS[OI_SONG_COUNT];
+
+// The tune for a web song id, or NULL. Ids 0 to 3 are OI_SONGS.
+const oi_song_t *oi_song_by_id(int id);
+// Which Roomba slot Play should use, or -1. Ids 4 to 7 share the last slot.
+int oi_song_slot(int id);
+// How many web song ids there are (0 to this, exclusive).
+int oi_web_song_count(void);
 
 // Each function writes one command into `buf` (at least OI_MAX_COMMAND bytes)
 // and returns its length. A return of 0 means the arguments were out of range

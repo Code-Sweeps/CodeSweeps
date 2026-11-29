@@ -51,7 +51,8 @@ void roomba_beep(void);
 
 // Song ids, as sent in {"cmd":"sound","id":N}:
 //   0 to 3  the web app's songs stored on the Roomba: happy, beep beep, victory, oh no
-//   4 to 7  the web app's smartboard songs: the browser plays them, the Roomba stays quiet
+//   4 to 7  baby shark, clown horn, barbie, celebrate: a short cue loaded into slot 4,
+//           and the mp3 on the smartboard
 //   8       a longer test tune, the "Like That" intro riff (6 s)
 #define ROOMBA_SONG_LIKE_THAT 8
 

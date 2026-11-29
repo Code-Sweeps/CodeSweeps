@@ -117,7 +117,26 @@ int main(void) {
             const size_t n = ok ? oi_song(buf, i, song->notes, song->count) : 0;
             check(ok && n == 3 + 2 * song->count && buf[0] == 140 && buf[1] == i && buf[2] == song->count,
                   "song can be sent to its slot");
+            check(oi_song_slot(i) == i, "a stored song plays from its own slot");
         }
+    }
+
+    // Ids 4 to 7 are the smartboard songs. They share the one free slot.
+    {
+        static const char *const names[] = {"baby shark", "clown horn", "barbie", "celebrate"};
+        check(oi_web_song_count() == 8, "the web app has eight song ids");
+        for (int i = 0; i < 4; i++) {
+            const int id = 4 + i;
+            const oi_song_t *song = oi_song_by_id(id);
+            const bool named = song && song->name && strcmp(song->name, names[i]) == 0;
+            check(named, "extra song name matches the web app");
+            check(oi_song_slot(id) == OI_SONG_SLOTS - 1, "extra songs play from the free slot");
+            fresh();
+            const size_t n = song ? oi_song(buf, oi_song_slot(id), song->notes, song->count) : 0;
+            check(song && n == 3 + 2 * song->count && buf[0] == 140 && buf[1] == OI_SONG_SLOTS - 1,
+                  "extra song fits in the free slot");
+        }
+        check(oi_song_by_id(8) == NULL && oi_song_slot(8) < 0, "song 8 is refused");
     }
 
     printf("%d checks, %d failed\n", checks, failures);

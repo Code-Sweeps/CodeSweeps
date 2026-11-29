@@ -23,8 +23,8 @@
 //
 // The web app's play-song block sends {"cmd":"sound","id":N}. Slots 0 to 3 hold
 // its songs, in the order of SONGS in web/src/blocks/blocks.ts: happy, beep
-// beep, victory, oh no. Ids 4 to 7 are the web app's smartboard songs, which the
-// browser plays. Slot 4 on the Roomba holds the long song further down.
+// beep, victory, oh no. Ids 4 to 7 load a short cue into slot 4 (the smartboard
+// also plays the mp3). Slot 4 is shared with the long song further down.
 //
 // [suggested] The tunes are made up; only their names and order come from the
 // web app. Each song is [note][duration] pairs. Notes are MIDI numbers (72 = C5), and a
@@ -47,6 +47,26 @@ static const struct {
 #define SONG_COUNT (sizeof(SONGS) / sizeof(SONGS[0]))
 
 #define BEEP_SONG 1  // "beep beep"
+
+// Short cues for web ids 4 to 7. Same notes as firmware/main/oi.c. The mp3
+// plays on the smartboard; these load into slot 4 when the packet arrives.
+// shortcut: a Song command is ignored while a song is still playing, so a
+// second cue sent immediately can repeat the previous one.
+static const uint8_t CUE_BABY_SHARK[] = {67, 6, 67, 6, 71, 8, 0, 6, 74, 6, 74, 6, 79, 16};
+static const uint8_t CUE_CLOWN_HORN[] = {58, 14, 0, 6, 53, 28};
+static const uint8_t CUE_BARBIE[] = {88, 8, 91, 8, 96, 16, 91, 8, 96, 20};
+static const uint8_t CUE_CELEBRATE[] = {79, 8, 84, 8, 88, 8, 91, 16, 96, 24};
+
+static const struct {
+    const uint8_t *notes;
+    uint8_t len;
+} CUES[] = {
+    {CUE_BABY_SHARK, sizeof(CUE_BABY_SHARK)},
+    {CUE_CLOWN_HORN, sizeof(CUE_CLOWN_HORN)},
+    {CUE_BARBIE, sizeof(CUE_BARBIE)},
+    {CUE_CELEBRATE, sizeof(CUE_CELEBRATE)},
+};
+#define CUE_COUNT (sizeof(CUES) / sizeof(CUES[0]))
 
 // ---- Long song (slot 4) -----------------------------------------------------
 //
@@ -222,11 +242,21 @@ void roomba_stop(void) {
 
 void roomba_play_song(uint8_t id) {
     const bool is_long = id == ROOMBA_SONG_LIKE_THAT;
-    if (id >= SONG_COUNT && !is_long) return;  // 4 to 7 play on the smartboard
-    const uint8_t cmd[] = {OP_PLAY, id};
+    const bool is_cue = id >= SONG_COUNT && id < SONG_COUNT + CUE_COUNT;
+    if (id >= SONG_COUNT && !is_long && !is_cue) return;
     lock();
     s_long_song_on = is_long;  // any other song cancels the rest of the long one
-    if (!is_long) send(cmd, sizeof(cmd));
+    if (is_cue) {
+        const unsigned i = id - SONG_COUNT;
+        const uint8_t header[] = {OP_SONG, LONG_SONG_SLOT, CUES[i].len / 2};
+        const uint8_t play[] = {OP_PLAY, LONG_SONG_SLOT};
+        send(header, sizeof(header));
+        send(CUES[i].notes, CUES[i].len);
+        send(play, sizeof(play));
+    } else if (!is_long) {
+        const uint8_t cmd[] = {OP_PLAY, id};
+        send(cmd, sizeof(cmd));
+    }
     unlock();
     if (is_long) xTaskNotifyGive(s_long_song_task);  // the task sends the parts
 }
