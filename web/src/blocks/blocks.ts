@@ -165,7 +165,7 @@ export function defineBlocks(): void {
       previousStatement: null,
       nextStatement: null,
       colour: COLOURS.sound,
-      tooltip: "Play a tune. The last four are short beeps.",
+      tooltip: "Play a song on the robot.",
     },
     {
       type: "repeat_times",
