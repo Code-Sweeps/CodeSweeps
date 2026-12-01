@@ -113,7 +113,7 @@
           <tr><td>⬇ move back 1 step</td><td>↓ backward 150 mm/s, ≈ 100 mm</td></tr>
           <tr><td>↶ turn left</td><td>↺ turn left in place, 100 mm/s, ≈ 90°</td></tr>
           <tr><td>↷ turn right</td><td>↻ turn right in place, 100 mm/s, ≈ 90°</td></tr>
-          <tr><td>♪ play …</td><td>♪ song 0 happy, 1 beep beep, 2 victory, 3 oh no, 4 baby shark, 5 clown horn, 6 barbie, 7 celebrate</td></tr>
+          <tr><td>♪ play …</td><td>♪ song 0 happy, 1 beep beep, 2 victory, 3 oh no (stored); 4 baby shark, 5 clown horn, 6 barbie, 7 celebrate, 8 tung tung tung sahur (same notes as the smartboard, in parts); 9 like that</td></tr>
           <tr><td>⏱ wait</td><td>nothing: the robot just sits still</td></tr>
         </table>
         <p class="hint">Each move repeats its drive about every 200 ms and ends with a stop. A little over the
@@ -148,9 +148,10 @@
         <button data-song="5">♪ Clown horn</button>
         <button data-song="6">♪ Barbie</button>
         <button data-song="7">♪ Celebrate</button>
-        <button data-song="8">♪ Like That</button></div>
-      <p class="hint" style="text-align:center;margin:8px 0 0">The web app's songs, loaded onto the Roomba when
-        this page connects, plus a longer test tune. Silent? Wake the Roomba (press CLEAN), then Connect again.</p>
+        <button data-song="8">♪ Tung tung tung sahur</button>
+        <button data-song="9">♪ Like That</button></div>
+      <p class="hint" style="text-align:center;margin:8px 0 0">Songs 0 to 3 are stored on the Roomba. Songs 4 to 8
+        play the same notes as the smartboard, a part at a time. Song 9 is a firmware test tune. Silent? Wake the Roomba (press CLEAN), then Connect again.</p>
     </section>
 
     <section>
@@ -338,8 +339,9 @@ $("ping").onclick = async () => {
 // is the one driving. Times ("t") come from the ESP32's clock.
 const STEP_MM = 100, WHEEL_BASE_MM = 235;                  // web/src/runtime/runtime.ts, robot/encoders.ts
 const SONGS = ["happy", "beep beep", "victory", "oh no",
-               "baby shark", "clown horn", "barbie", "celebrate"];   // web/src/blocks/blocks.ts
-const TEST_SONGS = { 8: "like that (test tune)" };          // firmware only: roomba.c
+               "baby shark", "clown horn", "barbie", "celebrate",
+               "tung tung tung sahur"];   // web/src/blocks/blocks.ts, web/src/robot/songs.ts
+const TEST_SONGS = { 9: "like that (test tune)" };          // firmware only: roomba.c
 const WATCHDOG_MS = 500, MAX_ROWS = 200;
 let watch = null, watchRetry = null, everHello = false, controllerOn = false;
 let t0 = null, move = null, stats;
@@ -430,7 +432,7 @@ function onCmd(m) {
     stats.songs++;
     const name = SONGS[m.id] || TEST_SONGS[m.id];
     addRow(m.t, "♪ song " + m.id + (name ? ": " + name : ""),
-           name ? "" : "not a song the Roomba has (0 to 8), so it plays nothing", name ? "" : "warn");
+           name ? "" : "not a song the Roomba has (0 to 9), so it plays nothing", name ? "" : "warn");
   }
   drawStats();
 }

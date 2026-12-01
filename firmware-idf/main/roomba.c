@@ -23,7 +23,7 @@
 //
 // The web app's play-song block sends {"cmd":"sound","id":N}. Slots 0 to 3 hold
 // its songs, in the order of SONGS in web/src/blocks/blocks.ts: happy, beep
-// beep, victory, oh no. Ids 4 to 8 are the long songs further down, which borrow
+// beep, victory, oh no. Ids 4 to 9 are the long songs further down, which borrow
 // slot 3 while they play.
 //
 // [suggested] The tunes are made up; only their names and order come from the
@@ -58,43 +58,44 @@ static const struct {
 // asked for. The spec lists song numbers 0 to 4 but also says "up to four
 // songs", and on our Roomba a song stored in slot 4 played nothing.
 //
-// Ids 4 to 7 are the web app's extra songs, in the order of SONGS in
-// web/src/blocks/blocks.ts. Id 8 is a test tune that the web app doesn't list.
+// Ids 4 to 8 are the web app's extra songs, same notes as web/src/robot/songs.ts.
+// Id 9 is a test tune that the web app doesn't list.
 // A short rest splits two notes of the same pitch so they don't run together.
 #define LONG_SONG_SLOT 3
 
-// 4, baby shark. Three "baby shark, doo doo doo doo doo doo" lines, then
-// "baby shark!". D5, E5 and G5, ending on F#5.
-// [assumed] Rhythm from memory and the length of the web app's clip: 120 beats
-// a minute, with the "doo"s getting faster.
+// 4, baby shark. One verse in G: D4 E4, G4, six G4 doos, three times, then
+// G4 G4 F#4. Same notes as web/src/robot/songs.ts.
+// From the official Pinkfong recording (117.45 BPM, quantized to 117.25).
 static const uint8_t BABY_SHARK_LINE[] = {
-    74, 16, 76, 16,  79, 28, 0, 4,  79, 13, 0, 3, 79, 13, 0, 3,
-    79, 6, 0, 2, 79, 6, 0, 2, 79, 6, 0, 2, 79, 6,
+    62, 8, 64, 8, 67, 15, 0, 2, 67, 14, 0, 2, 67, 14, 0, 2, 67, 15, 0, 2,
+    67, 14, 0, 2, 67, 14, 0, 2, 67, 17,
 };
-static const uint8_t BABY_SHARK_END[] = {79, 13, 0, 3, 79, 16, 78, 64};
+static const uint8_t BABY_SHARK_END[] = {67, 14, 0, 2, 67, 14, 0, 3, 66, 32, 0, 32, 0, 32, 0, 2};
 
-// 5, clown horn. Two honks.
-// [suggested] Made up to match the two honks in the web app's clip.
-static const uint8_t CLOWN_HORN[] = {76, 5, 73, 46, 0, 26, 76, 5, 73, 46};
+// 5, clown horn. Two C#5-E5 honk phrases with a C5 in each, from the
+// SyentifikFilms / clip recording. Short rests so the wahs re-trigger.
+static const uint8_t CLOWN_HORN_0[] = {73, 7, 0, 2, 76, 5, 0, 3, 73, 6, 0, 2, 76, 5, 0, 2, 72, 6, 0, 3, 76, 8, 0, 27};
+static const uint8_t CLOWN_HORN_1[] = {73, 7, 0, 2, 76, 5, 0, 3, 73, 6, 0, 2, 76, 5, 0, 2, 72, 6, 0, 3, 76, 8};
 
-// 6, barbie. The "I'm a Barbie girl, in the Barbie world" hook of "Barbie
-// Girl" (Aqua), played twice.
-// [assumed] Notes and rhythm from memory, not checked against a score. The web
-// app's clip is the spoken start of the song, which has no tune to copy.
-static const uint8_t BARBIE_HOOK[] = {
-    80, 15, 76, 15, 80, 15, 85, 15, 81, 30, 0, 30,
-    78, 15, 75, 15, 78, 15, 83, 15, 80, 30, 0, 26,
-};
+// 6, barbie. The "I'm a Barbie girl" hook, then "Life in plastic, it's
+// fantastic," then "You can brush my hair..." Same notes as songs.ts.
+static const uint8_t BARBIE_0[] = {80, 12, 76, 12, 80, 12, 85, 12, 81, 24, 0, 16, 78, 12, 75, 12, 78, 12, 83, 12, 80, 24, 78, 12, 76, 16};
+static const uint8_t BARBIE_1[] = {76, 12, 73, 12, 78, 24, 73, 24, 0, 24, 78, 12, 76, 12, 80, 24, 78, 24};
+static const uint8_t BARBIE_2[] = {80, 12, 76, 12, 80, 12, 85, 12, 81, 24, 81, 16, 78, 12, 75, 12, 78, 12, 83, 12, 80, 24, 78, 12, 76, 16};
 
-// 7, celebrate. A fanfare.
-// [suggested] Made up. The web app's clip is a cheering sound, not a tune.
-static const uint8_t CELEBRATE[] = {
-    79, 10, 0, 6, 79, 10, 0, 6, 76, 12, 84, 30, 0, 10,
-    79, 10, 0, 6, 79, 10, 0, 6, 76, 12, 84, 30,
-    88, 8, 91, 8, 96, 40,
-};
+// 7, celebrate. "Celebrate good times, come on" hook in Ab from the official
+// Kool and the Gang recording, three times, then an Eb-C belt and an Ab cadence.
+static const uint8_t CELEBRATE_0[] = {70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32, 0, 16, 70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32};
+static const uint8_t CELEBRATE_1[] = {70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 75, 32};
+static const uint8_t CELEBRATE_2[] = {75, 24, 0, 8, 72, 32, 70, 8, 72, 6, 70, 5, 0, 2, 75, 8, 0, 2, 68, 32};
 
-// 8, like that. The intro riff of "Like That" (Future, Metro Boomin, Kendrick
+// 8, tung tung tung sahur. Nine "tung"s and "sa-hur", 3.0 s, from the
+// FX Studio Sounds YouTube Short (vwO4v_bB0RE), first 3 seconds. Same notes
+// as web/src/robot/songs.ts.
+static const uint8_t TUNG_TUNG_SAHUR_0[] = {0, 12, 61, 12, 0, 6, 61, 12, 0, 5, 60, 12, 0, 6, 60, 12, 0, 4, 60, 12, 0, 7, 60, 12, 0, 5, 59, 12, 0, 5};
+static const uint8_t TUNG_TUNG_SAHUR_1[] = {59, 12, 0, 5, 59, 8, 0, 3, 58, 15, 0, 3, 61, 12};
+
+// 9, like that. The intro riff of "Like That" (Future, Metro Boomin, Kendrick
 // Lamar), played twice: E5, C#5, G#4 from a guitar tab of the intro.
 // [assumed] The tab gives no rhythm. This plays even sixteenth notes at about
 // 80 beats a minute (12/64 s each), so each part is one bar, 3 s.
@@ -116,9 +117,10 @@ typedef struct {
 static const song_part_t BABY_SHARK_PARTS[] = {
     PART(BABY_SHARK_LINE), PART(BABY_SHARK_LINE), PART(BABY_SHARK_LINE), PART(BABY_SHARK_END),
 };
-static const song_part_t CLOWN_HORN_PARTS[] = {PART(CLOWN_HORN)};
-static const song_part_t BARBIE_PARTS[]     = {PART(BARBIE_HOOK), PART(BARBIE_HOOK)};
-static const song_part_t CELEBRATE_PARTS[]  = {PART(CELEBRATE)};
+static const song_part_t CLOWN_HORN_PARTS[] = {PART(CLOWN_HORN_0), PART(CLOWN_HORN_1)};
+static const song_part_t BARBIE_PARTS[]     = {PART(BARBIE_0), PART(BARBIE_1), PART(BARBIE_2)};
+static const song_part_t CELEBRATE_PARTS[]  = {PART(CELEBRATE_0), PART(CELEBRATE_1), PART(CELEBRATE_2)};
+static const song_part_t TUNG_TUNG_SAHUR_PARTS[] = {PART(TUNG_TUNG_SAHUR_0), PART(TUNG_TUNG_SAHUR_1)};
 static const song_part_t LIKE_THAT_PARTS[]  = {
     PART(LIKE_THAT_1), PART(LIKE_THAT_2), PART(LIKE_THAT_1), PART(LIKE_THAT_2),
 };
@@ -135,14 +137,17 @@ static const long_song_t LONG_SONGS[] = {
     LONG_SONG(5, CLOWN_HORN_PARTS),
     LONG_SONG(6, BARBIE_PARTS),
     LONG_SONG(7, CELEBRATE_PARTS),
+    LONG_SONG(8, TUNG_TUNG_SAHUR_PARTS),
     LONG_SONG(ROOMBA_SONG_LIKE_THAT, LIKE_THAT_PARTS),
 };
 #define LONG_SONG_COUNT (sizeof(LONG_SONGS) / sizeof(LONG_SONGS[0]))
 
 // Every part must fit one OI song.
 #define FITS(notes) _Static_assert(sizeof(notes) <= 32, #notes " has more than 16 notes")
-FITS(BABY_SHARK_LINE); FITS(BABY_SHARK_END); FITS(CLOWN_HORN); FITS(BARBIE_HOOK);
-FITS(CELEBRATE); FITS(LIKE_THAT_1); FITS(LIKE_THAT_2);
+FITS(BABY_SHARK_LINE); FITS(BABY_SHARK_END); FITS(CLOWN_HORN_0); FITS(CLOWN_HORN_1);
+FITS(BARBIE_0); FITS(BARBIE_1); FITS(BARBIE_2);
+FITS(CELEBRATE_0); FITS(CELEBRATE_1); FITS(CELEBRATE_2);
+FITS(TUNG_TUNG_SAHUR_0); FITS(TUNG_TUNG_SAHUR_1); FITS(LIKE_THAT_1); FITS(LIKE_THAT_2);
 
 // [suggested] Extra wait after a part before the next one is sent, in case the
 // Roomba's clock runs slower than ours. The spec doesn't say what Play does

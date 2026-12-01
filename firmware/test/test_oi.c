@@ -117,7 +117,47 @@ int main(void) {
             const size_t n = ok ? oi_song(buf, i, song->notes, song->count) : 0;
             check(ok && n == 3 + 2 * song->count && buf[0] == 140 && buf[1] == i && buf[2] == song->count,
                   "song can be sent to its slot");
+            check(oi_song_slot(i) == i, "a stored song plays from its own slot");
+            check(oi_cue_chunk_count(i) == 0, "stored songs are not cues");
         }
+    }
+
+    // Ids 4 to 8 are the smartboard songs. They share the one free slot,
+    // and a cue longer than 16 notes is sent as successive chunks.
+    {
+        static const char *const names[] = {"baby shark", "clown horn", "barbie", "celebrate", "tung tung tung sahur"};
+        static const int expect_chunks[] = {4, 2, 3, 3, 2};
+        check(oi_web_song_count() == 9, "the web app has nine song ids");
+        for (int i = 0; i < 5; i++) {
+            const int id = 4 + i;
+            const int nchunks = oi_cue_chunk_count(id);
+            const oi_song_t *first = oi_song_by_id(id);
+            const bool named = first && first->name && strcmp(first->name, names[i]) == 0;
+            check(named, "extra song name matches the web app");
+            check(nchunks == expect_chunks[i], "extra song has the expected chunk count");
+            check(nchunks >= 1 && nchunks <= OI_CUE_MAX_CHUNKS, "extra song has 1 to 4 chunks");
+            check(oi_song_slot(id) == OI_SONG_SLOTS - 1, "extra songs play from the free slot");
+            check(oi_cue_chunk(id, -1) == NULL && oi_cue_chunk(id, nchunks) == NULL,
+                  "chunk indices outside the cue are refused");
+            for (int c = 0; c < nchunks; c++) {
+                const oi_song_t *chunk = oi_cue_chunk(id, c);
+                bool ok = chunk && chunk->notes && chunk->count >= 1 && chunk->count <= OI_SONG_MAX_NOTES;
+                bool sounds = false;
+                for (size_t k = 0; ok && k < chunk->count; k++) {
+                    const oi_note_t note = chunk->notes[k];
+                    const bool playable = note.note >= OI_NOTE_MIN && note.note <= OI_NOTE_MAX;
+                    ok = (playable || note.note == OI_REST) && note.duration > 0 && note.duration <= 32;
+                    sounds |= playable;
+                }
+                check(ok && sounds, "each cue chunk has 1 to 16 notes, durations at most 32");
+                fresh();
+                const size_t n = ok ? oi_song(buf, oi_song_slot(id), chunk->notes, chunk->count) : 0;
+                check(ok && n == 3 + 2 * chunk->count && buf[0] == 140 && buf[1] == OI_SONG_SLOTS - 1,
+                      "each cue chunk fits in the free slot");
+            }
+        }
+        check(oi_song_by_id(9) == NULL && oi_song_slot(9) < 0 && oi_cue_chunk_count(9) == 0,
+              "song 9 is refused");
     }
 
     printf("%d checks, %d failed\n", checks, failures);

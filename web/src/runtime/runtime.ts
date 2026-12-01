@@ -1,6 +1,7 @@
 import Interpreter from "js-interpreter";
 import type { Robot, Telemetry } from "../robot/types";
 import { encoderDelta, MM_PER_COUNT, mmToCounts, turnCounts } from "../robot/encoders";
+import { stopBrowserSong } from "../robot/songs";
 
 // Runs the code generated from the blocks, one statement at a time, inside
 // JS-Interpreter so STOP can halt it anywhere (even mid-loop).
@@ -222,7 +223,7 @@ export class ProgramRunner {
 
   /** Start running generated code. Stops anything already running. */
   run(code: string): void {
-    this.halt();
+    this.halt(true);
     if (!code.trim()) {
       this.setStatus("error", "Add blocks under “when Run is pressed” first!");
       return;
@@ -247,7 +248,7 @@ export class ProgramRunner {
   /** The STOP button. */
   stop(): void {
     const wasActive = this._status === "running" || this._status === "rewinding";
-    this.halt();
+    this.halt(true);
     if (wasActive) this.setStatus("stopped");
   }
 
@@ -273,7 +274,7 @@ export class ProgramRunner {
    * carries on from there. A bump on the way stops with an error.
    */
   rewind(onHome?: () => void): void {
-    this.halt();
+    this.halt(true);
     const id = ++this.runId;
     const cfg = this.config;
     this.setStatus("rewinding");
@@ -365,7 +366,8 @@ export class ProgramRunner {
     if (!this.inHandler) this.interrupt?.();
   }
 
-  private halt(): void {
+  /** `silenceSong` cuts the smartboard beeps. A program that finishes lets them play out. */
+  private halt(silenceSong = false): void {
     this.runId++;
     if (this.tickTimer) clearTimeout(this.tickTimer);
     this.tickTimer = null;
@@ -383,12 +385,13 @@ export class ProgramRunner {
     this.onFirstFrame = null;
     this.interpreter = null;
     this.robot.stop();
+    if (silenceSong) stopBrowserSong();
     this.events.onHighlight?.(null);
   }
 
   private fail(id: number, message: string): void {
     if (id !== this.runId) return;
-    this.halt();
+    this.halt(true);
     this.setStatus("error", message);
   }
 

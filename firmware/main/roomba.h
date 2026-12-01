@@ -11,7 +11,7 @@
 #include "oi.h"
 
 #define ROOMBA_MAX_SPEED      500     // mm/s, OI limit
-#define ROOMBA_SONG_COUNT     OI_SONG_COUNT  // songs 0..3: happy, beep beep, victory, oh no
+#define ROOMBA_SONG_COUNT     OI_SONG_COUNT  // stored at boot: 0..3 happy, beep beep, victory, oh no
 #define ROOMBA_WHEEL_BASE_MM  235.0f  // distance between the drive wheels
 
 // OI modes, as reported by sensor packet 35.
@@ -51,10 +51,13 @@ void roomba_safe(void);
 void roomba_drive_direct(int left_mm_s, int right_mm_s);
 void roomba_stop(void);
 
-// Play one of the songs stored by roomba_start_safe(): 0 happy, 1 beep beep,
-// 2 victory, 3 oh no, as in the web app's play-song block. Returns false for
-// any other number. The Roomba only plays in Safe mode, so after a cliff or
-// wheel drop it stays quiet until the next move.
+// Play a web song id. 0 to 3 are stored by roomba_start_safe(). 4 to 8 (baby
+// shark, clown horn, barbie, celebrate, tung tung tung sahur) are loaded into
+// the free slot one chunk at a time by a background task, waiting for each
+// chunk to finish before the next. A new play request cancels a cue that is
+// still going.
+// Returns false for any other number. The Roomba only plays in Safe mode, so
+// after a cliff or wheel drop it stays quiet until the next move.
 bool roomba_play(int song);
 
 // Two short beeps (song 1). Checks the TX wire without moving the robot.

@@ -19,7 +19,7 @@ Phone (camera, HTTPS capture page) --WSS over local Wi-Fi--> Laptop relay (Node)
 | **WS2 Vision module** (`stream:vision`) | Vision module, Image model, Nearest-example classifier, Saved examples | T4, R3 | 3 | `web/src/vision/`, `web/public/models/`, `web/scripts/fetch-model.mjs` |
 | **WS3 Teach panel** (`stream:teach`) | Teach panel | T2, T5 | 2 | `web/src/teach/` |
 | **WS4 Block editor** (`stream:blocks`) | Block editor | R1 | 4 | `web/src/blocks/` |
-| **WS5 Program runtime and run controls** (`stream:runtime`) | Program runtime, Run controls | R4 | 3 | `web/src/runtime/`, `web/src/robot/`, `web/src/run/` |
+| **WS5 Program runtime and run controls** (`stream:runtime`) | Program runtime, Run controls | R4 | 4 | `web/src/runtime/`, `web/src/robot/`, `web/src/run/` |
 | **WS6 ESP32 firmware** (`stream:firmware`) | ESP32 | R5 | 4 | `firmware/`, `firmware-idf/` |
 | **WS7 Robot hardware** (`stream:hardware`) | Roomba 650 | — | 4 | `docs/hardware.md` |
 | **WS8 Integration and classroom demo** (`stream:integration`) | Student | — | 5 | `docs/` |
@@ -36,7 +36,7 @@ From the planning doc: Roomba Coding Kit: Hackathon Planning Doc (28 Nov 2026). 
 | Setup | hours 0 to 4 | blocks drive the simulator | WS0-1, WS0-2, WS0-3, WS0-4, WS7-1, WS8-3, WS9-1, WS10-1 |
 | Core | hours 4 to 12 | the real Roomba runs a kid's program (the make-or-break milestone) | WS0-5, WS5-2, WS5-3, WS6-1, WS6-2, WS6-3, WS6-4, WS7-2, WS8-5, WS9-2 |
 | Vision | hours 12 to 24 | teach an object, the robot reacts | WS1-1, WS1-2, WS1-3, WS2-1, WS2-2, WS2-3, WS3-1, WS3-2, WS4-1, WS4-2, WS4-3, WS5-1, WS7-3, WS8-1 |
-| Polish | hours 24 to 36 | feature freeze at hour 36, only fixes after | WS4-4, WS7-4, WS8-2, WS9-3 |
+| Polish | hours 24 to 36 | feature freeze at hour 36, only fixes after | WS4-4, WS5-4, WS7-4, WS8-2, WS9-3 |
 | Ship | hours 36 to 48 | backup video by hour 40, pitch rehearsed 3 times on the demo floor | WS8-4 |
 
 ## Which workstreams wait on which
@@ -81,7 +81,7 @@ flowchart LR
   WS9 --> WS5
 ```
 
-Tasks with no dependencies can start today: `WS0-1`, `WS0-2`, `WS0-4`, `WS4-3`, `WS7-1`, `WS7-2`, `WS7-3`, `WS8-3`, `WS9-1`, `WS10-1`.
+Tasks with no dependencies can start today: `WS0-1`, `WS0-2`, `WS0-4`, `WS4-3`, `WS5-4`, `WS7-1`, `WS7-2`, `WS7-3`, `WS8-3`, `WS9-1`, `WS10-1`.
 
 ## WS0 Contracts and scaffold
 
@@ -162,6 +162,7 @@ Run the student's program safely, react to what the robot sees, and drive the Ro
 | **WS5-1** Event hats in the runtime: when I see, if I see, when bumped | Vision | Barha: blocks and runtime | M | anyone or the agent | WS4-2, WS4-3, WS2-3 |
 | **WS5-2** Robot link to the ESP32 | Core | Partner: app and camera | M | anyone or the agent | WS0-3 |
 | **WS5-3** Run and STOP: simulator first, real robot on purpose | Core | Partner: app and camera | S | anyone or the agent | WS5-2, WS9-1 |
+| **WS5-4** Smartboard songs on the sound packet | Polish | Partner: app and camera | S | anyone or the agent | — |
 
 ## WS6 ESP32 firmware
 

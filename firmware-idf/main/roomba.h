@@ -51,14 +51,16 @@ void roomba_beep(void);
 
 // Song ids, as sent in {"cmd":"sound","id":N}:
 //   0 to 3  the web app's first songs, stored on the Roomba: happy, beep beep, victory, oh no
-//   4 to 7  the web app's longer songs: baby shark, clown horn, barbie, celebrate
-//   8       a test tune the web app doesn't list, the "Like That" intro riff (12 s)
-#define ROOMBA_SONG_LIKE_THAT 8
-#define ROOMBA_SONG_MAX       8
+//   4 to 8  the web app's longer songs (same notes as the smartboard): baby shark,
+//           clown horn, barbie, celebrate, tung tung tung sahur
+//   9       a test tune the web app doesn't list, the "Like That" intro riff (12 s)
+#define ROOMBA_SONG_LIKE_THAT 9
+#define ROOMBA_SONG_MAX       9
 
 // Play a song by id. Ids above ROOMBA_SONG_MAX do nothing. Songs 4 and up are
 // longer than one Roomba song, so a background task sends them a part at a
-// time; asking for another song cuts them short. Only works in Safe mode.
+// time (they borrow slot 3); asking for another song cuts them short. Only
+// works in Safe mode.
 void roomba_play_song(uint8_t id);
 
 // Read bumpers, wheel drops, OI mode and wheel encoders. Returns false if the Roomba did not

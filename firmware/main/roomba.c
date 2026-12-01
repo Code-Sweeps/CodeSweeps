@@ -18,8 +18,15 @@
 // so this allows for a few lost ones.
 #define SENSOR_FRESH_MS 100
 
+// Extra wait after a cue chunk, in case the Roomba's clock runs a little slow.
+#define CUE_GAP_MS 30
+#define CUE_SLOT (OI_SONG_SLOTS - 1)
+
 static uart_port_t s_port;
 static SemaphoreHandle_t s_uart_lock;  // guards sending; only reader_task receives
+static TaskHandle_t s_cue_task;
+static volatile int s_cue_id;
+static volatile uint32_t s_cue_gen;
 
 // The newest frame from the sensor stream, written by reader_task.
 static portMUX_TYPE s_sensor_mux = portMUX_INITIALIZER_UNLOCKED;
@@ -80,6 +87,39 @@ static void reader_task(void *arg) {
     }
 }
 
+static uint32_t cue_chunk_ms(const oi_song_t *chunk) {
+    uint32_t ticks = 0;
+    for (size_t i = 0; i < chunk->count; i++) ticks += chunk->notes[i].duration;
+    return ticks * 1000 / 64;
+}
+
+// Plays cue chunks one after another in the free slot. A new notification
+// starts a different cue and drops the rest of the one that was playing.
+static void cue_task(void *arg) {
+    (void)arg;
+    for (;;) {
+        ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+        const int id = s_cue_id;
+        const uint32_t gen = s_cue_gen;
+        const int nchunks = oi_cue_chunk_count(id);
+        for (int i = 0; i < nchunks; i++) {
+            if (s_cue_gen != gen) break;
+            const oi_song_t *chunk = oi_cue_chunk(id, i);
+            if (!chunk) break;
+            uint8_t cmd[OI_MAX_COMMAND];
+            lock();
+            if (s_cue_gen != gen) {
+                unlock();
+                break;
+            }
+            send(cmd, oi_song(cmd, CUE_SLOT, chunk->notes, chunk->count));
+            send(cmd, oi_play(cmd, CUE_SLOT));
+            unlock();
+            vTaskDelay(pdMS_TO_TICKS(cue_chunk_ms(chunk) + CUE_GAP_MS));
+        }
+    }
+}
+
 esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
     const uart_config_t cfg = {
         .baud_rate = 115200,
@@ -100,6 +140,7 @@ esp_err_t roomba_init(uart_port_t port, int tx_pin, int rx_pin) {
     s_uart_lock = xSemaphoreCreateMutex();
     if (!s_uart_lock) return ESP_ERR_NO_MEM;
     if (xTaskCreate(reader_task, "oi_reader", 3072, NULL, 5, NULL) != pdPASS) return ESP_ERR_NO_MEM;
+    if (xTaskCreate(cue_task, "cue_song", 3072, NULL, 5, &s_cue_task) != pdPASS) return ESP_ERR_NO_MEM;
     return ESP_OK;
 }
 
@@ -148,11 +189,18 @@ void roomba_stop(void) {
 }
 
 bool roomba_play(int song) {
-    if (song < 0 || song >= ROOMBA_SONG_COUNT) return false;
+    const int slot = oi_song_slot(song);
+    if (slot < 0) return false;
+    // A new request drops any cue that is still playing.
+    s_cue_gen++;
+    if (oi_cue_chunk_count(song) > 0) {
+        s_cue_id = song;
+        xTaskNotifyGive(s_cue_task);
+        return true;
+    }
     uint8_t cmd[OI_MAX_COMMAND];
-    const size_t len = oi_play(cmd, song);
     lock();
-    send(cmd, len);
+    send(cmd, oi_play(cmd, slot));
     unlock();
     return true;
 }
