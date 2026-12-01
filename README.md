@@ -4,6 +4,8 @@
 
 <br>
 
+<img alt="1st overall at BC Hacks 2026" src="https://img.shields.io/badge/%F0%9F%8F%86%201st%20overall-BC%20Hacks%202026-ffd166?style=for-the-badge&labelColor=1f2240">
+
 <a href="#-quickstart"><img alt="Run it" src="https://img.shields.io/badge/%E2%96%B6%20Run%20it-6fdcae?style=for-the-badge&labelColor=1f2240"></a>
 <a href="#-what-we-built-so-far"><img alt="What we built" src="https://img.shields.io/badge/What%20we%20built-86c5ff?style=for-the-badge&labelColor=1f2240"></a>
 <a href="#-plan-for-scaling"><img alt="Scaling plan" src="https://img.shields.io/badge/Scaling%20plan-b39cff?style=for-the-badge&labelColor=1f2240"></a>
@@ -21,6 +23,9 @@
 </div>
 
 ---
+
+> [!IMPORTANT]
+> 🏆 **CodeSweep placed 1st overall at BC Hacks 2026.** The theme was **"AfterLife"**: repurpose old tech and give it a second life.
 
 > [!NOTE]
 > **The pitch in one line:** kids drag code blocks in the web app, a retired Roomba drives their program across the floor, and a camera on its back lets them *teach it to see*. Every object they teach becomes a variable they can code with.
