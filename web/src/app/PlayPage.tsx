@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { ArrowLeft, ArrowRight, BackToStart, Bell, BlockLimit, Blocks, BothViews, Camera, Code, Hint, Info, MapView, Question, Party, Repeat, Star, type AppIcon } from "./icons";
 import * as Blockly from "blockly";
 import BlocklyWorkspace from "../blocks/BlocklyWorkspace";
@@ -30,11 +30,16 @@ import { href } from "./routes";
 import { getSession, logListeners, useTarget } from "./robotSession";
 import {
   codingLocked,
+  commandLabel,
+  debugPrompt,
   formatPose,
+  reasonReady,
   snapshotCommand,
   viewPose,
   viewTrail,
+  wrongStepEntry,
   type AuditEntry,
+  type StepFault,
 } from "./auditView";
 import ViewSwitch, { type View } from "./ViewSwitch";
 import TeachSlot from "./TeachSlot";
@@ -152,6 +157,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [status, setStatus] = useState<RunStatus>("idle");
   const [message, setMessage] = useState("");
   const [log, setLog] = useState<AuditEntry[]>([]);
+  const logRef = useRef<AuditEntry[]>([]);
   /** A websocket command the student is inspecting. The map then shows that spot, not the live robot. */
   const [audit, setAudit] = useState<AuditEntry | null>(null);
   const auditRef = useRef<AuditEntry | null>(null);
@@ -165,10 +171,20 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const [offTrack, setOffTrack] = useState(false);
   const [result, setResult] = useState<Result>(null);
   const [fails, setFails] = useState(0); // failed tries at this level, for hints and the answer
-  /** Show a failed try's result and count it. */
+  /** The go command pinned after a failed try, until the student says why. */
+  const [puzzle, setPuzzle] = useState<{ entryId: number; fault: StepFault } | null>(null);
+  const [why, setWhy] = useState("");
+  /** What they wrote. Kept on this page only, until the next try. */
+  const [idea, setIdea] = useState<string | null>(null);
+  /** Filled in once `lookAt` exists. The runner calls this from the first render. */
+  const debugRef = useRef<(fault: StepFault) => void>(() => {});
+  /** Show a failed try's result and count it. A step miss pins the block that sent it. */
   const failTry = (r: NonNullable<Result>) => {
     setResult(r);
     setFails((f) => f + 1);
+    if (r.kind === "off") debugRef.current("off");
+    else if (r.kind === "missed") debugRef.current(r.past ? "past" : "short");
+    else if (r.kind === "silent" || r.kind === "wrong-song") debugRef.current(r.kind);
   };
   const [fontLoaded, setFontLoaded] = useState(false);
   const [wins, setWins] = useState(0); // replays the confetti on each win
@@ -202,8 +218,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     const { recorder } = s;
     const events: RuntimeEvents = {
       onHighlight: (id) => {
-        if (modeRef.current === "code") setActiveLine(lineOfBlockId(id));
-        else workspaceRef.current?.highlightBlock(id);
+        // A pinned command keeps its block lit when the run stops and clears the highlight.
+        const show = id ?? auditRef.current?.blockId ?? null;
+        if (modeRef.current === "code") setActiveLine(lineOfBlockId(show));
+        else showBlock(workspaceRef.current, show, !id);
         if (id && id !== lastBlockRef.current) {
           const { kind, args } = blockInfo(workspaceRef.current, id);
           recorder.block(lastBlockRef.current, id, kind, args);
@@ -269,11 +287,19 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   }
 
 
-  // Command log for Code logic replay. Each line keeps the pose at that moment.
+  // Command log for Code logic replay. Each line keeps the pose and the block
+  // that sent it, so a wrong step can be pinned to that block.
   useEffect(() => {
     const add = (text: string) => {
-      const entry = snapshotCommand(auditSeq.current++, text, poseRef.current, trailRef.current);
-      setLog((l) => [...l.slice(-40), entry]);
+      const entry = snapshotCommand(
+        auditSeq.current++,
+        text,
+        poseRef.current,
+        trailRef.current,
+        lastBlockRef.current,
+      );
+      logRef.current = [...logRef.current.slice(-40), entry];
+      setLog(logRef.current);
     };
     logListeners.add(add);
     return () => {
@@ -284,10 +310,34 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
   const lookAt = (entry: AuditEntry) => {
     auditRef.current = entry;
     setAudit(entry);
+    if (modeRef.current === "code") setActiveLine(lineOfBlockId(entry.blockId));
+    else showBlock(workspaceRef.current, entry.blockId, true);
   };
   const backInSync = () => {
     auditRef.current = null;
     setAudit(null);
+    if (modeRef.current === "code") setActiveLine(null);
+    else workspaceRef.current?.highlightBlock(null);
+  };
+  useEffect(() => {
+    debugRef.current = (fault: StepFault) => {
+      const entry = wrongStepEntry(logRef.current, lastBlockRef.current, fault);
+      if (!entry) return;
+      setWhy("");
+      setIdea(null);
+      setPuzzle({ entryId: entry.id, fault });
+      setReplayOpen(true);
+      lookAt(entry);
+    };
+  });
+  const submitWhy = (event: FormEvent) => {
+    event.preventDefault();
+    const said = why.trim();
+    if (!reasonReady(said)) return;
+    setIdea(said);
+    setWhy("");
+    setPuzzle(null);
+    backInSync();
   };
 
   const stopAll = useCallback(() => {
@@ -373,6 +423,11 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     trailRef.current = [];
     auditRef.current = null;
     setAudit(null);
+    setPuzzle(null);
+    setWhy("");
+    setIdea(null);
+    if (modeRef.current === "code") setActiveLine(null);
+    else workspaceRef.current?.highlightBlock(null);
     setPose(ORIGIN);
     setTrail([]);
     setOffTrack(false);
@@ -387,6 +442,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
     runners.real.clearHistory();
     fake.reset(); // the pretend robot "gets carried"; the real one is moved by hand
     clearAttempt();
+    logRef.current = [];
     setLog([]);
   }, [stopAll, runners, fake, clearAttempt]);
 
@@ -480,6 +536,10 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       return;
     }
     const start = () => {
+      // This try's commands only. Rewind commands from the trip back are not part of it.
+      logRef.current = [];
+      setLog([]);
+      lastBlockRef.current = null;
       s.recorder.start(level ? level.id : null, target, level ? pathMm(level) : []);
       runner.run(program);
     };
@@ -488,6 +548,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
       goBack(start);
     } else {
       clearAttempt();
+      logRef.current = [];
       setLog([]);
       start();
     }
@@ -586,7 +647,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             target={target}
             status={shownStatus}
             link={link}
-            blocked={needsPlacing}
+            blocked={needsPlacing || puzzle !== null}
             onRun={run}
             onStop={stopAll}
           />
@@ -610,12 +671,32 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             />
           )}
           {audit && (
-            <div className="sync-lock">
-              <div className="sync-card">
-                <p>Out of sync</p>
-                <button type="button" className="btn btn-small" onClick={backInSync}>
-                  Back in sync
-                </button>
+            <div className={`sync-lock${puzzle ? " is-why" : ""}`}>
+              <div className={`sync-card${puzzle ? " sync-card-why" : ""}`}>
+                {puzzle && audit.id === puzzle.entryId ? (
+                  <WhyStep fault={puzzle.fault} command={audit.text} why={why} onWhy={setWhy} onSubmit={submitWhy} />
+                ) : puzzle ? (
+                  <>
+                    <p>This is a different step.</p>
+                    <button
+                      type="button"
+                      className="btn btn-small"
+                      onClick={() => {
+                        const pinned = log.find((entry) => entry.id === puzzle.entryId);
+                        if (pinned) lookAt(pinned);
+                      }}
+                    >
+                      Show the wrong step
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <p>Out of sync</p>
+                    <button type="button" className="btn btn-small" onClick={backInSync}>
+                      Back in sync
+                    </button>
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -741,7 +822,7 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
 
           {result && (
             <div className="result-wrap">
-              <ResultBanner result={result} />
+              <ResultBanner result={result} holdFix={puzzle !== null} />
               {(result.kind === "success" || result.kind === "star") && <Confetti burst={wins} />}
             </div>
           )}
@@ -754,9 +835,12 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
               </button>
             </div>
           )}
+          {idea && puzzle === null && (
+            <p className="debug-idea">You said: {idea}. Change that block, then press Run.</p>
+          )}
           {result && result.kind !== "success" && result.kind !== "star" && (
             <div className="row">
-              <button className="btn btn-small" onClick={() => goBack()} disabled={busy}>
+              <button className="btn btn-small" onClick={() => goBack()} disabled={busy || puzzle !== null}>
                 <BackToStart aria-hidden /> Try again
               </button>
             </div>
@@ -793,10 +877,23 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
             </button>
             {replayOpen && (
               <div className="replay-panel">
+                <p className="replay-note">Pick a command to light up the block that sent it.</p>
                 <p className="pose">{audit ? formatPose(audit.pose) : `${formatPose(pose)} (wheel encoders)`}</p>
-                {audit && (
+                {audit && !puzzle && (
                   <button className="btn btn-small sync-back" type="button" onClick={backInSync}>
                     Back in sync
+                  </button>
+                )}
+                {puzzle && audit?.id !== puzzle.entryId && (
+                  <button
+                    className="btn btn-small sync-back"
+                    type="button"
+                    onClick={() => {
+                      const pinned = log.find((entry) => entry.id === puzzle.entryId);
+                      if (pinned) lookAt(pinned);
+                    }}
+                  >
+                    Show the wrong step
                   </button>
                 )}
                 {target === "sim" && (
@@ -805,18 +902,24 @@ export default function PlayPage({ level, nextLevel, onProgress }: Props) {
                   </button>
                 )}
                 <ol className="log">
-                  {log.map((entry) => (
-                    <li key={entry.id}>
-                      <button
-                        type="button"
-                        className={`btn ${commandTone(entry.text)}${audit?.id === entry.id ? " is-on" : ""}`}
-                        aria-pressed={audit?.id === entry.id}
-                        onClick={() => lookAt(entry)}
-                      >
-                        {entry.text}
-                      </button>
-                    </li>
-                  ))}
+                  {log.map((entry) => {
+                    const wrong = puzzle?.entryId === entry.id;
+                    return (
+                      <li key={entry.id}>
+                        <button
+                          type="button"
+                          className={`btn ${commandTone(entry.text)}${audit?.id === entry.id ? " is-on" : ""}${wrong ? " is-wrong" : ""}`}
+                          aria-pressed={audit?.id === entry.id}
+                          aria-invalid={wrong || undefined}
+                          disabled={busy}
+                          onClick={() => lookAt(entry)}
+                        >
+                          {entry.text}
+                          {wrong && <span className="wrong-tag">Wrong step</span>}
+                        </button>
+                      </li>
+                    );
+                  })}
                 </ol>
                 <pre className="code">{code || "(press Run)"}</pre>
               </div>
@@ -884,7 +987,45 @@ function commandTone(line: string): string {
   return "tone-other";
 }
 
-function ResultBanner({ result }: { result: NonNullable<Result> }) {
+/** Light up one block. `center` scrolls it into view, for a pinned step. */
+function showBlock(ws: Blockly.WorkspaceSvg | null, blockId: string | null, center: boolean): void {
+  if (!ws) return;
+  if (blockId && ws.getBlockById(blockId)) {
+    ws.highlightBlock(blockId);
+    if (center) ws.centerOnBlock(blockId);
+    return;
+  }
+  ws.highlightBlock(null);
+}
+
+function WhyStep({
+  fault,
+  command,
+  why,
+  onWhy,
+  onSubmit,
+}: {
+  fault: StepFault;
+  command: string;
+  why: string;
+  onWhy: (text: string) => void;
+  onSubmit: (event: FormEvent) => void;
+}) {
+  return (
+    <form className="why-form" onSubmit={onSubmit}>
+      <p>{debugPrompt(fault, commandLabel(command))}</p>
+      <label htmlFor="why-step">
+        Why was this step wrong?
+        <textarea id="why-step" value={why} rows={3} onChange={(e) => onWhy(e.target.value)} />
+      </label>
+      <button className="btn btn-small" type="submit" disabled={!reasonReady(why)}>
+        That's my idea
+      </button>
+    </form>
+  );
+}
+
+function ResultBanner({ result, holdFix }: { result: NonNullable<Result>; holdFix: boolean }) {
   if (result.kind === "star") {
     return (
       <div className="result result-success">
@@ -917,7 +1058,7 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
     return (
       <div className="result result-fail">
         <strong>Oops! The robot left the path.</strong>
-        <span>Look at where the robot's line turned red, then fix your code.</span>
+        {!holdFix && <span>Look at where the robot's line turned red, then fix your code.</span>}
       </div>
     );
   }
@@ -925,10 +1066,12 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
     return (
       <div className="result result-fail">
         <strong>Too many blocks!</strong>
-        <span>
-          This level lets you use {result.max} blocks, and you have {result.blocks}. Which moves happen again and again?
-          Try a repeat block.
-        </span>
+        {!holdFix && (
+          <span>
+            This level lets you use {result.max} blocks, and you have {result.blocks}. Which moves happen again and again?
+            Try a repeat block.
+          </span>
+        )}
       </div>
     );
   }
@@ -938,7 +1081,7 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
         <strong>
           <Bell className="icon" aria-hidden /> The bell didn't ring!
         </strong>
-        <span>Stop right on the bell, then play “{songName(result.song)}”.</span>
+        {!holdFix && <span>Stop right on the bell, then play “{songName(result.song)}”.</span>}
       </div>
     );
   }
@@ -946,9 +1089,11 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
     return (
       <div className="result result-fail">
         <strong>Wrong tune!</strong>
-        <span>
-          You played “{songName(result.played)}”, but this bell needs “{songName(result.song)}”.
-        </span>
+        {!holdFix && (
+          <span>
+            You played “{songName(result.played)}”, but this bell needs “{songName(result.song)}”.
+          </span>
+        )}
       </div>
     );
   }
@@ -956,14 +1101,14 @@ function ResultBanner({ result }: { result: NonNullable<Result> }) {
     return (
       <div className="result result-fail">
         <strong>Whoa! The robot drove past the star.</strong>
-        <span>The middle of the robot has to stop on the star. Try fewer steps.</span>
+        {!holdFix && <span>The middle of the robot has to stop on the star. Try fewer steps.</span>}
       </div>
     );
   }
   return (
     <div className="result result-fail">
       <strong>So close! The robot stopped before the star.</strong>
-      <span>The middle of the robot has to stop on the star. Count the dots again.</span>
+      {!holdFix && <span>The middle of the robot has to stop on the star. Count the dots again.</span>}
     </div>
   );
 }
