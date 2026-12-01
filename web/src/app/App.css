@@ -1313,11 +1313,78 @@ svg.track {
 .log li {
   margin: 0;
 }
+.log button {
+  flex-direction: column;
+  gap: 2px;
+  white-space: normal;
+  padding: 8px 16px;
+  line-height: 1.2;
+}
 .log button.is-on,
 .log button.is-on:hover {
   transform: translateY(4px);
   box-shadow: 0 2px 0 var(--ink);
   filter: none;
+}
+.log button.is-wrong {
+  box-shadow: 0 0 0 3px var(--rose-deep), var(--key-drop);
+}
+.log button.is-wrong.is-on,
+.log button.is-wrong.is-on:hover {
+  box-shadow: 0 0 0 3px var(--rose-deep), 0 2px 0 var(--ink);
+}
+.wrong-tag {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--rose-deep);
+}
+.replay-note {
+  margin: 8px 0 0;
+  text-align: center;
+  color: var(--muted);
+  font-size: 15px;
+}
+.why-form {
+  display: grid;
+  gap: 10px;
+  width: min(440px, 86vw);
+  text-align: left;
+}
+.why-form p {
+  margin: 0;
+  font-weight: 700;
+  text-align: center;
+  color: var(--peach-deep);
+}
+.why-form label {
+  display: grid;
+  gap: 6px;
+  font-size: 16px;
+  font-weight: 700;
+}
+.why-form textarea {
+  font: inherit;
+  font-weight: 600;
+  color: var(--ink);
+  background: var(--paper);
+  border: var(--line);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  resize: vertical;
+}
+.why-form button {
+  justify-self: center;
+}
+.debug-idea {
+  margin: 8px 0 0;
+  text-align: center;
+  font-weight: 700;
+  color: var(--peach-deep);
+}
+.sync-card-why {
+  width: min(480px, 92vw);
 }
 .log button.tone-forward {
   background: var(--mint-key);
@@ -1349,6 +1416,11 @@ svg.track {
   place-items: center;
   background: rgba(255, 242, 204, 0.55);
 }
+.sync-lock.is-why {
+  place-items: end center;
+  padding: 12px;
+  background: rgba(255, 242, 204, 0.28);
+}
 .sync-card {
   display: grid;
   justify-items: center;
@@ -1360,7 +1432,7 @@ svg.track {
   border-radius: var(--radius);
   box-shadow: var(--sticker);
 }
-.sync-card p {
+.sync-card > p {
   margin: 0;
   font-weight: 800;
   color: var(--butter-deep);
